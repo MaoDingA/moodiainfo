@@ -41,7 +41,7 @@ println(container.label()) // 例如 "MP4"
 
 ## 从源码运行
 
-需要 MoonBit 工具链。开发环境是 moon 0.1.20261207 和 moonc 1.0.0-rc2。
+需要 MoonBit 工具链。开发环境是 moon 0.1.20261218 和 moonc 1.0.0-rc3。
 
 ```bash
 moon check --deny-warn
