@@ -74,6 +74,14 @@ b.wav: WAV
 
 规矩在 [AGENTS.md](AGENTS.md)：纯 MoonBit，提交前过官方 skill 校验。
 
+## 参考说明
+
+功能面对标 [MediaInfo](https://github.com/MediaArea/MediaInfo)（MediaInfoLib），基线版本 26.12。
+
+- 原项目许可证：BSD-2-Clause，允许以 Apache-2.0 再许可。
+- 参考范围：以它的输出为对照做差分测试、量覆盖率；不拷贝其源代码，全部代码为 MoonBit 原创实现，输出的字段名和结构自定。
+- 本项目许可证：Apache-2.0。
+
 ## 许可证
 
 Apache-2.0
