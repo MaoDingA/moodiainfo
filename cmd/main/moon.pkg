@@ -1,0 +1,9 @@
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/async/fs",
+  "MaoDingA/moodiainfo",
+}
+
+supported_targets = "-all+native"
+
+pkgtype(kind: "executable")

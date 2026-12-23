@@ -1,0 +1,7 @@
+# MoonBit generated interface summaries include a trailing blank line.
+**/pkg.generated.mbti whitespace=-blank-at-eof
+/pkg.generated.mbti whitespace=-blank-at-eof
+
+# Help GitHub classify MoonBit sources.
+*.mbt linguist-language=MoonBit
+*.mbti linguist-language=MoonBit

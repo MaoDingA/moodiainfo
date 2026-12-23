@@ -1,0 +1,39 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "MaoDingA/moodiainfo"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn sniff(BytesView) -> Container
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Container {
+  Isobmff(Array[String])
+  Matroska(String)
+  Riff(String)
+  Ogg
+  Flac
+  MpegAudio
+  Adts
+  MpegPs
+  MpegTs(Bool)
+  Mxf
+  Asf
+  RealMedia
+  Flv
+  Aiff
+  Caff
+  Dpx
+  Ivf
+  Unknown
+}
+pub fn Container::label(Self) -> String
+
+// Type aliases
+
+// Traits
