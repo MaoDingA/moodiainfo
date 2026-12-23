@@ -70,6 +70,10 @@ b.wav: WAV
 | `sniff_test.mbt` | `sniff` 的测试 |
 | `cmd/main` | 命令行入口 |
 
+## 参与
+
+规矩在 [AGENTS.md](AGENTS.md)：纯 MoonBit，提交前过官方 skill 校验。
+
 ## 许可证
 
 Apache-2.0

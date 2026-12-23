@@ -12,9 +12,7 @@
 !.github/workflows/*.yaml
 
 # Agent instructions and vendored/local agent material.
-AGENTS.md
 AGENT.md
-agents.md
 agent.md
 .agents/
 .moonagent/
