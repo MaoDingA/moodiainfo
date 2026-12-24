@@ -21,17 +21,22 @@
 
 ## 用法
 
-在你项目的 `moon.pkg` 里加：
+示例放在本仓库下：新建 `examples/sniff/` 目录，里面放两个文件。
+
+`examples/sniff/moon.pkg`：
 
 ```
 import {
   "MaoDingA/moodiainfo",
 }
+
+pkgtype(kind: "executable")
 ```
 
-最小示例，全部输入字节都在代码里定义：
+`examples/sniff/main.mbt`，最小示例，全部输入字节都在代码里定义：
 
 ```moonbit
+///|
 fn main {
   // 一个典型 MP4 文件的前 32 字节：ftyp 盒，主品牌 isom
   let head = b"\x00\x00\x00\x20ftypisom\x00\x00\x02\x00isomiso2avc1mp41"
@@ -43,6 +48,12 @@ fn main {
 }
 ```
 
+在仓库根目录运行：
+
+```bash
+moon run examples/sniff
+```
+
 预期输出：
 
 ```text
@@ -50,7 +61,7 @@ MP4
 Unknown
 ```
 
-数据不够或认不出时，`sniff` 返回 `Container::Unknown`，label 也是 `"Unknown"`——示例第二行就是这样。认不出的文件不报错，也不会读越界。
+认不出时，`sniff` 返回 `Container::Unknown`，label 也是 `"Unknown"`——示例第二行就是这样。注意：截断的数据可能被误判成别的容器，短输入不保证返回 Unknown。
 
 ## 参考说明
 
