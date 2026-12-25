@@ -1,0 +1,169 @@
+category	mi_type	mi_field	our_path	convert	tier	status	note
+container	General	Format	container.label	text_map:container_format	core	map	MediaInfo 的容器名 → 我们的 label
+container	General	Format_Profile	-	text	core	map	MI 的容器 profile（Base Media 等），我们暂无字段
+container	General	Format_Commercial_IfAny	-	text	longtail	out_of_scope	和视频轨的 Format_Commercial_IfAny（进分母）是同一事实，不重复计
+container	General	CodecID	container.brands[0]	text	core	map	ftyp 主品牌；"qt  " 带尾空格，两边都原样
+container	General	CodecID_Version	-	text	longtail	map	MOV 显示 0000.02，来源待核，我们暂无字段
+container	General	CodecID_Compatible	container.brands	brands_slash	core	map	兼容品牌用 "/" 连接
+container	General	FileExtension	-	text	longtail	out_of_scope	文件名后缀，不是文件内容
+container	General	FileSize	file_size	int	core	map	字节
+container	General	Duration	duration	duration_ms	core	map	MI 给秒、三位小数（毫秒精度）；我们的 Duration 换成秒后比到毫秒
+container	General	OverallBitRate	bitrate	int	core	map	MI 由 FileSize/Duration 算出；我们的 bitrate 按文件字节数 × 8 ÷ 时长计算（实测值，不取文件声明值）；两者口径不同的行只列数、不归因
+container	General	OverallBitRate_Mode	-	text	longtail	map	码率模式，暂无字段
+container	General	VideoCount	count:video	int	core	map	数视频轨
+container	General	AudioCount	count:audio	int	core	map	数音频轨
+container	General	TextCount	count:subtitle	int	core	map	数字幕轨
+container	General	OtherCount	count:other	int	core	map	数其它轨（时间码、数据、章节）
+container	General	FrameRate	-	fps	longtail	out_of_scope	第一条视频轨 FrameRate（进分母）的镜像，同一事实不重复计
+container	General	FrameCount	-	int	longtail	out_of_scope	第一条视频轨 FrameCount（进分母）的镜像，同一事实不重复计
+container	General	StreamSize	-	int	longtail	map	容器结构本身占的字节，暂无字段
+container	General	HeaderSize	-	int	longtail	map	暂无字段
+container	General	DataSize	-	int	longtail	map	暂无字段
+container	General	FooterSize	-	int	longtail	map	暂无字段
+container	General	IsStreamable	-	text	core	map	客观布局属性：moov 在 mdat 前为 Yes（faststart），在后为 No；不是主观评估。暂无布局字段
+container	General	Encoded_Date	-	text	core	map	mvhd 的创建时间；暂无时间类型字段（1904 纪元）
+container	General	Tagged_Date	-	text	core	map	mvhd 的修改时间；暂无时间类型字段
+container	General	File_Created_Date	-	text	longtail	out_of_scope	文件系统时间戳，不是文件内容
+container	General	File_Created_Date_Local	-	text	longtail	out_of_scope	同上
+container	General	File_Modified_Date	-	text	longtail	out_of_scope	同上
+container	General	File_Modified_Date_Local	-	text	longtail	out_of_scope	同上
+container	General	extra.ConformanceErrors	-	text	longtail	out_of_scope	完整性检查（项目立项时裁掉的超越项「文件完整性」），不扩项
+container	General	extra.IsTruncated	-	text	longtail	out_of_scope	完整性检查（项目立项时裁掉的超越项「文件完整性」），不扩项
+container	*	@type	track.kind	text_map:track_kind	core	map	轨道类型：Video→video、Audio→audio、Text→subtitle、Other(Time code)→timecode、Menu→chapter；一条规则管所有轨，不按流类型再写一条
+container	*	StreamOrder	-	int	longtail	out_of_scope	数组顺序就是顺序，不是文件里的事实；七个流类型里都有 StreamOrder，这一条全覆盖，不按流类型再写
+container	Other	Type	track.kind	text_map:tc_type	core	map	MI 的 "Time code" → 我们的 timecode
+container	Other	Format	track.codec	text_map:timecode_codec	core	map	QuickTime TC → tmcd
+container	Other	ID	track.id	int	core	map	轨道号
+container	Other	Duration	track.duration	duration_ms	core	map	毫秒
+container	Other	FrameRate	track.frame_rate	fps	core	map	帧率 = timescale / frame_duration，按 MI 的三位小数比
+container	Other	FrameRate_Num	track.timescale	rational_num	core	map	约分后的分子
+container	Other	FrameRate_Den	track.frame_duration	rational_den	core	map	约分后的分母
+container	Other	FrameCount	track.frame_count	int	core	map	帧数
+container	Other	TimeCode_FirstFrame	track.start_frame	tc_first_frame	core	map	按轨内帧率格式化成 HH:MM:SS:FF
+container	Other	TimeCode_LastFrame	track.start_frame	tc_last_frame	longtail	map	末帧时间码 = 首帧 + 帧数 − 1，按轨内帧率格式化；工装用我们的 start_frame / frame_count / timescale / frame_duration 算，不另要字段
+container	Other	TimeCode_Stripped	track.flags	tc_stripped	longtail	pending	待核：tmcd 标志位含义（Apple 规范）没核清；核过前按可见缺口计，不给相等、不算无样本
+container	Other	Language	track.language	text	core	map	语言代码原样
+container	Other	Default	-	text	longtail	map	tkhd 的默认标记，暂无字段
+container	Other	extra.Encoded_Date	-	text	core	map	时间码轨 tkhd 的创建时间；暂无时间类型字段
+container	Other	extra.Tagged_Date	-	text	core	map	时间码轨 tkhd 的修改时间；暂无时间类型字段
+video	Video	ID	track.id	int	core	map	轨道号
+video	Video	Format	track.codec	text_map:video_codec	core	map	MI 的编码名 → 我们的 codec
+video	Video	Format_Commercial_IfAny	-	text	longtail	map	商用名（DNxHD 90），暂无字段
+video	Video	Format_Version	-	text	longtail	map	暂无字段
+video	Video	Format_Profile	-	text	core	map	profile（Constrained Baseline / Main / 422 …），暂无字段
+video	Video	Format_Level	-	text	core	map	level，暂无字段
+video	Video	Format_Tier	-	text	longtail	map	HEVC tier，暂无字段
+video	Video	Format_Settings_CABAC	-	text	longtail	map	SPS 里的 CABAC，暂无字段
+video	Video	Format_Settings_RefFrames	-	text	longtail	map	SPS 参考帧数，暂无字段
+video	Video	CodecID	track.codec_id	text	core	map	采样描述里的类型（avc1 / hvc1 / apcn / AVdn）
+video	Video	Duration	track.duration	duration_ms	core	map	毫秒
+video	Video	BitRate	track.bitrate	int	core	map	MI 多由流大小 / 时长算出；我们按样本载荷 × 8 ÷ 源时长计算（实测值，不取文件声明值）；不同的行只列数、不归因
+video	Video	BitRate_Mode	-	text	longtail	map	暂无字段
+video	Video	Width	track.width	int	core	map	像素
+video	Video	Height	track.height	int	core	map	像素
+video	Video	Sampled_Width	-	int	longtail	pending	待核：本语料里和 Width 相同，clap（清 aperture）场景没样本；核过前按可见缺口计，不拿 width 冒充相等
+video	Video	Sampled_Height	-	int	longtail	pending	待核：同上
+video	Video	PixelAspectRatio	-	ratio	longtail	map	pasp 盒，暂无字段
+video	Video	DisplayAspectRatio	track.pixel_aspect_ratio	dar	longtail	map	显示比 = width/height × PAR（pasp 盒）；工装按我们的 width/height/PAR 算，PAR 字段暂无，记漏报。和 PixelAspectRatio 行是同一实测依据（pasp），不另造字段
+video	Video	Rotation	track.rotation	int	core	map	顺时针角度
+video	Video	FrameRate_Mode	-	text	core	map	CFR / VFR，要从 stts 判断，暂无字段
+video	Video	FrameRate	track.frame_rate	fps	core	map	三位小数；30000/1001 显示 29.970
+video	Video	FrameRate_Num	track.frame_rate	rational_num	core	map	约分后的分子
+video	Video	FrameRate_Den	track.frame_rate	rational_den	core	map	约分后的分母
+video	Video	FrameRate_Minimum	-	fps	longtail	map	变帧率（fMP4）的最小帧率，暂无字段
+video	Video	FrameRate_Maximum	-	fps	longtail	map	变帧率（fMP4）的最大帧率，暂无字段
+video	Video	FrameCount	-	int	core	map	采样数（stts），暂无字段
+video	Video	ColorSpace	-	text	longtail	map	YUV / RGB，暂无字段
+video	Video	ChromaSubsampling	track.chroma_subsampling	text	core	map	4:2:0 这种写法
+video	Video	BitDepth	track.bit_depth	int	core	map	位
+video	Video	ScanType	track.interlaced	scan_type	core	map	Progressive → false，Interlaced → true，MBAFF 未定
+video	Video	StreamSize	-	int	longtail	map	暂无字段
+video	Video	Encoded_Library	-	text	longtail	map	x264/x265 SEI 里的编码器串，暂无字段
+video	Video	Encoded_Library_Name	-	text	longtail	map	同上
+video	Video	Encoded_Library_Version	-	text	longtail	map	同上
+video	Video	Encoded_Library_Settings	-	text	longtail	map	同上，x264 的 options 串
+video	Video	Encoded_Date	-	text	core	map	tkhd 的创建时间；暂无时间类型字段
+video	Video	Tagged_Date	-	text	core	map	tkhd 的修改时间；暂无时间类型字段
+video	Video	colour_range	track.color.full_range	colour_range	core	map	Limited → false，Full → true
+video	Video	colour_primaries	track.color.primaries	int	core	map	H.273 代码；文件写 unspecified(2) 时 MI 不报，我们会多出，按 extra 记
+video	Video	transfer_characteristics	track.color.transfer	int	core	map	同上
+video	Video	matrix_coefficients	track.color.matrix	int	core	map	同上
+video	Video	colour_description_present	track.color	colour_present	longtail	map	文件里有没有色彩描述（colr / VUI）是事实：我们的 color 有值 → Yes。*_Source 才是 MI 的来源标注
+video	Video	colour_description_present_Source	-	text	longtail	out_of_scope	MI 标注自己从哪读的（Stream / Container），不是文件里的事实
+video	Video	colour_primaries_Source	-	text	longtail	out_of_scope	MI 标注自己从哪读的（Stream / Container），不是文件里的事实
+video	Video	transfer_characteristics_Source	-	text	longtail	out_of_scope	MI 标注自己从哪读的（Stream / Container），不是文件里的事实
+video	Video	matrix_coefficients_Source	-	text	longtail	out_of_scope	MI 标注自己从哪读的（Stream / Container），不是文件里的事实
+video	Video	colour_range_Source	-	text	longtail	out_of_scope	MI 标注自己从哪读的（Stream / Container），不是文件里的事实
+video	Video	Delay	-	int	longtail	map	elst 的媒体时间偏移，暂无字段
+video	Video	Delay_Source	-	text	longtail	out_of_scope	MI 标注自己从哪读的（Stream / Container），不是文件里的事实
+video	Video	Delay_DropFrame	-	text	longtail	map	暂无字段
+video	Video	Delay_Settings	-	text	longtail	map	暂无字段
+video	Video	extra.CodecConfigurationBox	-	text	longtail	out_of_scope	avcC / hvcC 由 codec_id（进分母）唯一决定，同一事实不重复计
+audio	Audio	ID	track.id	int	core	map	轨道号
+audio	Audio	Format	track.codec	text_map:audio_codec	core	map	AAC → aac；PCM 按 Endianness/Sign/BitDepth 拼成 pcm_s16le 这种
+audio	Audio	Format_Settings_Endianness	-	text	longtail	out_of_scope	并入 Format 行（codec=pcm_s16le 这种拼法，进分母），同一事实不重复计
+audio	Audio	Format_Settings_Sign	-	text	longtail	out_of_scope	同上
+audio	Audio	Format_AdditionalFeatures	-	text	longtail	map	AAC LC 这类，暂无字段
+audio	Audio	Format_Settings_SBR	-	text	longtail	map	暂无字段
+audio	Audio	CodecID	track.codec_id	text	core	map	MI 在 mp4a 后面拼 esds 的 objectType（mp4a-40-2），我们 codec_id 只放采样描述类型，差异登记
+audio	Audio	Duration	track.duration	duration_ms	core	map	毫秒
+audio	Audio	Source_Duration	-	duration	longtail	map	编辑表裁掉之前的时长，暂无字段
+audio	Audio	Source_Duration_LastFrame	-	duration	longtail	map	暂无字段
+audio	Audio	Source_StreamSize	-	int	longtail	map	暂无字段
+audio	Audio	extra.Source_Delay	-	int	longtail	map	暂无字段
+audio	Audio	extra.Source_Delay_Source	-	text	longtail	out_of_scope	MI 标注自己从哪读的（Stream / Container），不是文件里的事实
+audio	Audio	BitRate_Mode	-	text	longtail	map	暂无字段
+audio	Audio	BitRate	track.bitrate	int	core	map	MI 多由流大小 / 时长算出（分片 AAC 一例报 69000）；我们按样本载荷 × 8 ÷ 源时长计算（同例 69734）；只列数、不归因
+audio	Audio	Channels	track.channels	int	core	map	声道数
+audio	Audio	ChannelPositions	-	text	longtail	map	"Front: C" 这种位置描述，暂无字段
+audio	Audio	ChannelLayout	-	text	longtail	map	"M" / "C" 这种布局名，暂无字段
+audio	Audio	ChannelLayout_Original	-	text	longtail	map	暂无字段
+audio	Audio	SamplesPerFrame	-	int	longtail	map	AAC 每帧 1024，暂无字段
+audio	Audio	SamplingRate	track.sample_rate	int	core	map	Hz
+audio	Audio	SamplingCount	-	int	core	map	采样数（mdhd duration），暂无字段
+audio	Audio	FrameRate	track.samples_per_frame	audio_fps	longtail	map	音频帧率 = 采样率 / 每帧样本数（AAC 1024）；samples_per_frame 字段暂无，记漏报
+audio	Audio	FrameCount	-	int	longtail	map	暂无字段
+audio	Audio	Compression_Mode	track.codec	compression_mode	core	map	有损 / 无损是编码的属性（codec 决定），可核验；工装按 codec 名表算，不是主观判断
+audio	Audio	BitDepth	track.bit_depth	int	core	map	位
+audio	Audio	StreamSize	-	int	longtail	map	暂无字段
+audio	Audio	Default	-	text	longtail	map	tkhd 默认标记，暂无字段
+audio	Audio	AlternateGroup	-	int	longtail	map	tkhd 的 alternate group，暂无字段
+audio	Audio	Encoded_Date	-	text	core	map	tkhd 创建时间；暂无时间类型字段
+audio	Audio	Tagged_Date	-	text	core	map	tkhd 修改时间；暂无时间类型字段
+audio	Audio	Delay	-	int	longtail	map	暂无字段
+audio	Audio	Delay_DropFrame	-	text	longtail	map	暂无字段
+audio	Audio	Delay_Source	-	text	longtail	out_of_scope	MI 标注自己从哪读的（Stream / Container），不是文件里的事实
+audio	Audio	Video_Delay	-	int	longtail	map	暂无字段
+subtitle	Text	ID	track.id	int	core	map	轨道号
+subtitle	Text	Format	track.codec	text_map:subtitle_codec	core	map	Timed Text → tx3g
+subtitle	Text	MuxingMode	-	text	longtail	map	hdlr 的处理器类型（sbtl / text），是文件里写的；字幕轨暂无 handler 字段
+subtitle	Text	CodecID	track.codec_id	text	core	map	tx3g
+subtitle	Text	Duration	track.duration	duration_ms	core	map	毫秒
+subtitle	Text	Duration_FirstFrame	-	duration	longtail	map	暂无字段
+subtitle	Text	BitRate_Mode	-	text	longtail	map	暂无字段
+subtitle	Text	BitRate	-	int	longtail	map	字幕轨码率双方都是 64（直接比相等），但本行未接映射（我方路径为 -），正式记漏报、不加分
+subtitle	Text	StreamSize	-	int	longtail	map	暂无字段
+subtitle	Text	FrameRate	-	fps	longtail	map	字幕事件率，暂无字段
+subtitle	Text	FrameRate_Num	-	rational_num	longtail	map	暂无字段
+subtitle	Text	FrameRate_Den	-	rational_den	longtail	map	暂无字段
+subtitle	Text	FrameCount	-	int	longtail	map	字幕条数，暂无字段
+subtitle	Text	Events_Total	-	int	longtail	map	暂无字段
+subtitle	Text	Default	-	text	longtail	map	暂无字段
+subtitle	Text	Forced	-	text	longtail	map	暂无字段
+subtitle	Text	AlternateGroup	-	int	longtail	map	暂无字段
+subtitle	Text	Encoded_Date	-	text	core	map	tkhd 创建时间；暂无时间类型字段
+subtitle	Text	Tagged_Date	-	text	core	map	tkhd 修改时间；暂无时间类型字段
+tags	General	Encoded_Application	tags[tag:©too].value	text	core	map	ffmpeg 把 encoder 写进 ilst 的 ©too；udta 未解析，记漏报
+tags	General	Encoded_Library	-	text	longtail	map	只有 MKV 等把编码器放在容器层，本语料没有
+chapter	Menu	@typeorder	-	text	longtail	out_of_scope	MI 区分两条 Menu 轨的序号，结构信息，不是文件里的事实
+chapter	Menu	ID	track.id	int	core	map	章节轨的轨道号（typeorder=1）
+chapter	Menu	Format	track.codec	text_map:subtitle_codec	core	map	章节轨是 QuickTime text 采样描述（CodecID=text）→ quicktext
+chapter	Menu	CodecID	track.codec_id	text	core	map	text
+chapter	Menu	Duration	track.duration	duration_ms	core	map	章节轨时长
+chapter	Menu	Language	track.language	text	core	map	章节轨语言（ffmpeg 给 en）
+chapter	Menu	extra.Menu_For	-	text	longtail	map	章节表作用于哪些轨（ID 列表 "1,2"），暂无字段
+chapter	Menu	extra._HH_MM_SS_mmm	chapters[]	chapter_entries	core	map	每章一个键：键是起始时间（_00_00_01_000），值是标题；只从 @typeorder=2 的章节表轨取，和我们的 chapters[].start/title 整表比
+chapter	Menu	extra.BitRate_Mode	-	text	longtail	map	暂无字段
+chapter	Menu	extra.BitRate_Mode_String	-	text	longtail	out_of_scope	BitRate_Mode 的显示版（同一事实，BitRate_Mode 行进分母）
+chapter	Menu	extra.Encoded_Date	-	text	core	map	章节轨 tkhd 的创建时间；暂无时间类型字段
+chapter	Menu	extra.Tagged_Date	-	text	core	map	章节轨 tkhd 的修改时间；暂无时间类型字段

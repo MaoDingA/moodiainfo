@@ -1,0 +1,31 @@
+{
+  "env": {
+    "from_host": [
+      "PATH"
+    ]
+  },
+  "fs": {
+    "read": [
+      "../.."
+    ],
+    "write": [
+      "../../.oracle"
+    ]
+  },
+  "process": {
+    "allow": [
+      {
+        "program": "curl"
+      },
+      {
+        "program": "hdiutil"
+      },
+      {
+        "program": "pkgutil"
+      },
+      {
+        "program": ".oracle/bin/mediainfo"
+      }
+    ]
+  }
+}

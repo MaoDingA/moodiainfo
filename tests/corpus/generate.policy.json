@@ -1,0 +1,9 @@
+{
+  "env": { "from_host": ["PATH", "HOME", "MOON_HOME", "FFMPEG"] },
+  "fs": { "read": ["."], "write": ["."] },
+  "process": {
+    "allow": [
+      { "program": "ffmpeg", "args_prefix": ["-n", "-hide_banner", "-loglevel", "error"] }
+    ]
+  }
+}

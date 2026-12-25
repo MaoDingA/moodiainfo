@@ -1,4 +1,4 @@
-// MoodiaInfo：纯 MoonBit 写的媒体文件技术信息读取库。只读文件头，不解码。
+// MoodiaInfo：纯 MoonBit 写的媒体文件技术信息读取库。只读元数据，不解码。
 // 模块配置说明：
 // https://docs.moonbitlang.com/en/latest/toolchain/moon/module.html
 
@@ -30,4 +30,4 @@ keywords = [
 
 preferred_target = "wasm"
 
-description = "Read technical metadata from media files in pure MoonBit: container, tracks, codecs and timing, without decoding."
+description = "A pure MoonBit library that reads technical metadata from media files without decoding them."

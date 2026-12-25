@@ -16,6 +16,10 @@ pub fn sniff(data : BytesView) -> Container {
     return Riff(ascii(data, at=8, len=4))
   }
   if has_bytes(data, at=4, b"ftyp") {
+    // 不足 16 字节的截断 ftyp 读不出品牌：不兜底成 QuickTime，留未知
+    if data.length() < 16 {
+      return Unknown
+    }
     return Isobmff(ftyp_brands(data))
   }
   if bare_isobmff_types.contains(ascii(data, at=4, len=4)) {

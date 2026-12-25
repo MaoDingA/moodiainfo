@@ -1,0 +1,40 @@
+{
+  "env": {
+    "from_host": [
+      "PATH"
+    ]
+  },
+  "fs": {
+    "read": [
+      "../.."
+    ],
+    "write": [
+      ".",
+      "../../.oracle"
+    ]
+  },
+  "process": {
+    "allow": [
+      {
+        "program": "/ABS/PATH/TO/REPO/.oracle/bin/mediainfo"
+      },
+      {
+        "program": "false"
+      },
+      {
+        "program": "echo"
+      },
+      {
+        "program": "moon",
+        "args_prefix": [
+          "run",
+          "cmd/main",
+          "--target",
+          "native",
+          "--",
+          "--json"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,5089 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/crypto/sha256",
+  "moonbitlang/core/encoding/hex",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+// tests/oracle/oracle.mbtx — MediaInfo 26.12 与本库的逐字段差分工装（MoonBit 脚本）。
+//
+// 只读：跑 MediaInfo、跑我们的命令、比字段、写报告。不改任何文件，除非是本工装写出的报告 / expected/。
+// 在仓库根目录限权跑（官方指南）：moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx <dump|diff|official|selftest|explain> [选项]
+// 策略里的 mediainfo 一项按 README 填成本机仓库绝对路径（模板是占位）。字段映射在 mapping.tsv，本脚本只读映射、不改规则。
+
+///|
+let here_dir : String = "tests/oracle"
+
+///|
+let mapping_path : String = "tests/oracle/mapping.tsv"
+
+///|
+let expected_dir : String = "tests/oracle/expected"
+
+// 官方参数表不入库（上游文本，BSD-2-Clause）：由隔离安装的 26.12 二进制现生成到 .oracle/（gitignored），核 sha256。
+
+///|
+let official_path : String = ".oracle/mediainfo_26.12_Info-Parameters.txt"
+
+///|
+let official_sha256 : String = "f8569954f11bc9cfacff6bb2612531d748773689226732ea569f6075e2062650"
+
+///|
+let official_fields_path : String = ".oracle/official_fields.tsv"
+
+///|
+let stream_kinds : Array[String] = [
+  "General", "Video", "Audio", "Text", "Other", "Image", "Menu",
+]
+
+///|
+let corpus_default : String = "tests/corpus/samples"
+
+// 默认语料的样本表（独立依据）：缺样本核对以它为准，个数不写死
+
+///|
+let manifest_default : String = "tests/corpus/MANIFEST.md"
+
+///|
+let default_ours_cmd : String = "moon run cmd/main --target native -- --json {file}"
+
+///|
+let mediainfo_version : String = "26.12"
+
+///|
+let categories : Array[String] = [
+  "container", "video", "audio", "subtitle", "chapter", "tags", "output", "unmapped",
+]
+
+// 进分母的结果：相等、不同、漏报、待核（已报但含义没核清）、未接通（我们的 JSON 整个拿不到）
+
+///|
+let in_denominator : Array[String] = [
+  "equal", "diff", "missing", "pending", "unavailable",
+]
+
+// 丢帧时间码（SMPTE 12M）只定义在名义 30 帧（30000/1001）；每十分钟块 17982 个帧号 = 10×1800 − 9×2
+
+///|
+let df_fps : Int64 = 30L
+
+// 有损 / 无损按 codec 名表：MediaInfo 的 Compression_Mode 是编码属性，可核验
+
+///|
+let lossless_codecs : Array[String] = [
+  "pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_s8", "pcm_u8", "pcm_f32le", "pcm_s16be",
+  "pcm_s24be", "pcm_s32be", "flac", "alac", "wavpack", "ape", "mlp", "truehd", "dsd",
+  "lpcm",
+]
+
+// MediaInfo 的名字 → 我们的名字。方向固定：把 MI 的值翻过来，和我们的原值比。
+
+///|
+let container_format_map : Map[String, String] = {
+  let m = Map([])
+  for
+    k in [
+      "MP4", "QuickTime", "Matroska", "WebM", "AVI", "Wave", "BWF", "MPEG-PS", "MPEG-TS",
+      "M2TS", "Ogg", "FLAC", "MPEG Audio", "AIFF", "CAF", "MXF", "Windows Media",
+      "RealMedia", "FLV", "DPX", "IVF",
+    ] {
+    m[k] = if k == "Wave" || k == "BWF" {
+      "WAV"
+    } else if k == "MPEG Audio" {
+      "MP3"
+    } else if k == "Windows Media" {
+      "ASF"
+    } else {
+      k
+    }
+  }
+  m
+}
+
+///|
+let track_kind_map : Map[String, String] = {
+  "Video": "video",
+  "Audio": "audio",
+  "Text": "subtitle",
+  "Menu": "chapter",
+}
+
+///|
+let video_codec_map : Map[String, String] = {
+  "AVC": "h264",
+  "HEVC": "hevc",
+  "ProRes": "prores",
+  "VC-3": "dnxhd",
+  "MPEG Video": "mpeg2",
+  "MPEG-1 Video": "mpeg1",
+  "MPEG-4 Visual": "mpeg4",
+  "VP8": "vp8",
+  "VP9": "vp9",
+  "AV1": "av1",
+  "JPEG": "mjpeg",
+  "M-JPEG": "mjpeg",
+  "PNG": "png",
+  "DV": "dv",
+  "FFV1": "ffv1",
+  "Theora": "theora",
+  "VC-1": "vc1",
+  "VVC": "h266",
+}
+
+///|
+let audio_codec_map : Map[String, String] = {
+  "AAC": "aac",
+  "AC-3": "ac3",
+  "E-AC-3": "eac3",
+  "DTS": "dts",
+  "DTS-HD": "dts_hd",
+  "MLP FBA": "truehd",
+  "TrueHD": "truehd",
+  "Opus": "opus",
+  "Vorbis": "vorbis",
+  "FLAC": "flac",
+  "MPEG Audio": "mp3",
+  "MP3": "mp3",
+  "MP2": "mp2",
+  "MP1": "mp1",
+  "ALAC": "alac",
+  "WMA": "wma",
+  "RealAudio": "real_audio",
+  "AMR": "amr",
+  "WavPack": "wavpack",
+  "Monkey's Audio": "ape",
+  "DSD": "dsd",
+}
+
+///|
+let subtitle_codec_map : Map[String, String] = {
+  "Timed Text": "tx3g",
+  "UTF-8": "subrip",
+  "SubRip": "subrip",
+  "ASS": "ass",
+  "SSA": "ssa",
+  "PGS": "pgs",
+  "VobSub": "dvd_subtitle",
+  "DVB Subtitle": "dvb_subtitle",
+  "WebVTT": "webvtt",
+  "QuickTime Text": "quicktext",
+}
+
+///|
+fn text_map(name : String, v : String) -> String {
+  let m = match name {
+    "container_format" => Some(container_format_map)
+    "track_kind" => Some(track_kind_map)
+    "tc_type" => Some({ "Time code": "timecode" })
+    "timecode_codec" => Some({ "QuickTime TC": "tmcd" })
+    "video_codec" => Some(video_codec_map)
+    "audio_codec" => Some(audio_codec_map)
+    "subtitle_codec" => Some(subtitle_codec_map)
+    _ => None
+  }
+  match m {
+    Some(m) => m.get(v).unwrap_or(v)
+    None => v
+  }
+}
+
+// ---------------------------------------------------------------- 小工具
+
+///|
+fn[T] die(msg : String) -> T {
+  eprintln(msg)
+  @env.exit(1)
+}
+
+///|
+fn pad2(n : Int64) -> String {
+  let s = n.to_string()
+  if s.length() < 2 {
+    "0" + s
+  } else {
+    s
+  }
+}
+
+///|
+fn pad3(n : Int64) -> String {
+  let s = n.to_string()
+  if s.length() == 1 {
+    "00" + s
+  } else if s.length() == 2 {
+    "0" + s
+  } else {
+    s
+  }
+}
+
+// 按分隔符切成数组（标准库 split 返回惰性 Iter，这里要能下标）
+
+///|
+fn split_str(s : String, sep : String) -> Array[String] {
+  let out = []
+  if sep == "" {
+    for c in s {
+      out.push(c.to_string())
+    }
+    return out
+  }
+  let mut rest = s
+  let mut changed = true
+  while changed {
+    changed = false
+    let i = rest.find_or_empty(sep)
+    if i >= 0 {
+      out.push(rest[0:i].to_owned())
+      rest = rest[i + sep.length():rest.length()].to_owned()
+      changed = true
+    }
+  }
+  out.push(rest)
+  out
+}
+
+///|
+fn abs_small(d : Double) -> Bool {
+  let eps = 0.000000000001
+  d < eps && d > -eps
+}
+
+///|
+fn arr_tail(a : Array[String]) -> Array[String] {
+  let out = []
+  for i, x in a {
+    if i > 0 {
+      out.push(x)
+    }
+  }
+  out
+}
+
+///|
+fn starts_with(s : String, p : String) -> Bool {
+  s.length() >= p.length() && s[0:p.length()].to_owned() == p
+}
+
+///|
+fn ends_with(s : String, p : String) -> Bool {
+  s.length() >= p.length() &&
+  s[s.length() - p.length():s.length()].to_owned() == p
+}
+
+///|
+fn contains(s : String, p : String) -> Bool {
+  s.contains(p)
+}
+
+///|
+fn split_ws(s : String) -> Array[String] {
+  // 等价 Python 的 split_str(str, )：按任意空白切，丢空串
+  let out = []
+  let cur = StringBuilder()
+  for ch in s {
+    if ch == ' ' ||
+      ch == '\t' ||
+      ch == '\n' ||
+      ch == '\r' ||
+      ch == '\u{0b}' ||
+      ch == '\u{0c}' {
+      if cur.to_string() != "" {
+        out.push(cur.to_string())
+        cur.reset()
+      }
+    } else {
+      cur.write_char(ch)
+    }
+  }
+  if cur.to_string() != "" {
+    out.push(cur.to_string())
+  }
+  out
+}
+
+///|
+fn gcd(a : Int64, b : Int64) -> Int64 {
+  let mut a = if a < 0 { -a } else { a }
+  let mut b = if b < 0 { -b } else { b }
+  while b != 0L {
+    let t = a % b
+    a = b
+    b = t
+  }
+  if a == 0L {
+    1L
+  } else {
+    a
+  }
+}
+
+///|
+struct Fr {
+  num : Int64
+  den : Int64
+}
+
+///|
+fn fr_make(num : Int64, den : Int64) -> Fr {
+  let g = gcd(num, den)
+  let n = num / g
+  let d = den / g
+  if d < 0L {
+    { num: -n, den: -d, }
+  } else {
+    { num: n, den: d, }
+  }
+}
+
+///|
+fn fr_mul(a : Fr, b : Fr) -> Fr {
+  fr_make(a.num * b.num, a.den * b.den)
+}
+
+// Fraction → 三位小数的文本（四舍五入），和 MediaInfo 的写法一致。
+
+///|
+fn dec3(fr : Fr) -> String {
+  let neg = fr.num < 0L
+  let n = (if neg { -fr.num } else { fr.num }) * 1000L
+  let mut q = n / fr.den
+  let r = n % fr.den
+  if 2L * r >= fr.den {
+    q = q + 1L
+  }
+  let whole = q / 1000L
+  let frac = q % 1000L
+  (if neg { "-" } else { "" }) + whole.to_string() + "." + pad3(frac)
+}
+
+///|
+fn round_half_even(fr : Fr) -> Int64 {
+  // 等价 Python int(round(Fraction))：四舍六入五取偶（这里只用于帧率，值都很小）
+  let n = fr.num
+  let d = fr.den
+  let mut q = n / d
+  let r = n % d
+  let twice = 2L * r
+  if twice > d || (twice == d && q % 2L != 0L) {
+    q = q + 1L
+  }
+  q
+}
+
+///|
+// 本机路径的根：常见根目录都算（不只 /Users/），报告里一律换成 <path>
+let path_roots : Array[String] = [
+  "/Users/", "/home/", "/root/", "/tmp/", "/private/", "/var/", "/etc/", "/opt/",
+  "/usr/", "/srv/", "/mnt/", "/media/", "/data/", "/Volumes/", "/workspace/",
+]
+
+///|
+// 短文本截断不越界
+fn head(text : String, n : Int32) -> String {
+  if text.length() <= n {
+    text
+  } else {
+    text[0:n].to_owned()
+  }
+}
+
+///|
+fn sanitize(text : String) -> String {
+  // 去掉本机路径：常见根目录（/Users/ /home/ /tmp/ … /Volumes/）和 Windows 盘符路径（C:\… / D:/…）
+  // 一律换成 <path>；路径里带空格时，空格后紧接着的延续段一并换掉；报告里不留机器路径。
+  let mut s = text
+  let mut changed = true
+  while changed {
+    changed = false
+    for p in path_roots {
+      let idx = s.find_or_empty(p)
+      if idx >= 0 {
+        let end = path_run_end(s, idx + p.length())
+        s = s[0:idx].to_owned() + "<path>" + s[end:s.length()].to_owned()
+        s = merge_path_continuation(s, idx + 6)
+        changed = true
+      }
+    }
+    let w = windows_path_start(s)
+    if w >= 0 {
+      let end = path_run_end(s, w + 3)
+      s = s[0:w].to_owned() + "<path>" + s[end:s.length()].to_owned()
+      s = merge_path_continuation(s, w + 6)
+      changed = true
+    }
+  }
+  s
+}
+
+///|
+// <path> 后面紧跟「 空格 + 还含 / 的段」→ 当成同一路径的延续，合并进同一个 <path>（pos 指向 <path> 之后）
+fn merge_path_continuation(s : String, pos : Int32) -> String {
+  let mut out = s
+  let mut go = true
+  while go {
+    go = false
+    if pos < out.length() && out[pos] == ' ' {
+      let e = path_run_end(out, pos + 1)
+      let seg = out[pos + 1:e].to_owned()
+      if seg.length() > 0 && contains(seg, "/") {
+        out = out[0:pos].to_owned() + out[e:out.length()].to_owned()
+        go = true
+      }
+    }
+  }
+  out
+}
+
+///|
+// Windows 盘符路径的起点（字母 + : + \ 或 /，且前面不是字母数字，免得误吃 http://）；没有就 -1
+fn windows_path_start(s : String) -> Int32 {
+  for (i, c) in s.iter2() {
+    if i + 2 >= s.length() {
+      return -1
+    }
+    let is_letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+    let colon = s[i + 1]
+    let slash = s[i + 2]
+    let prev_alnum = if i == 0 {
+      false
+    } else {
+      let p = s[i - 1]
+      (p >= 'a' && p <= 'z') ||
+      (p >= 'A' && p <= 'Z') ||
+      (p >= '0' && p <= '9') ||
+      p == '/' ||
+      p == ':'
+    }
+    if is_letter &&
+      colon == ':' &&
+      (slash == '\\' || slash == '/') &&
+      !prev_alnum {
+      return i
+    }
+  }
+  -1
+}
+
+// 路径尾巴到哪结束：遇到空白或引号就停（等价正则 [^\s'"]*）
+
+///|
+fn path_run_end(s : String, start : Int32) -> Int32 {
+  for (i, c) in s.iter2() {
+    if i < start {
+      continue
+    }
+    if c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\'' || c == '"' {
+      return i
+    }
+  }
+  s.length()
+}
+
+// 去掉本机路径的正则等价实现用到了 find；MoonBit 标准库没有 find，补一个
+
+///|
+fn String::find_or_empty(self : String, p : String) -> Int32 {
+  let n = self.length()
+  let m = p.length()
+  if m == 0 {
+    return 0
+  }
+  let mut i = 0
+  while i + m <= n {
+    if self[i:i + m].to_owned() == p {
+      return i
+    }
+    i = i + 1
+  }
+  -1
+}
+
+// 章节表键：extra 里「_时_分_秒_毫秒 : 标题」
+
+///|
+fn chapter_key(key : String) -> Bool {
+  // ^_(\d{2})_(\d{2})_(\d{2})_(\d{3})$
+  if key.length() != 13 || !starts_with(key, "_") {
+    return false
+  }
+  let parts = split_str(key, "_")
+  if parts.length() != 5 {
+    return false
+  }
+  for i, p in parts {
+    if i == 0 {
+      if p != "" {
+        return false
+      }
+    } else {
+      let want = if i == 4 { 3 } else { 2 }
+      if p.length() != want {
+        return false
+      }
+      for c in p {
+        if c < '0' || c > '9' {
+          return false
+        }
+      }
+    }
+  }
+  true
+}
+
+///|
+fn chapter_key_groups(key : String) -> (String, String, String, String)? {
+  if !chapter_key(key) {
+    return None
+  }
+  let parts = split_str(key, "_")
+  Some((parts[1], parts[2], parts[3], parts[4]))
+}
+
+///|
+fn json_key_alias(field : String) -> String {
+  if field == "Channels" {
+    "Channel(s)"
+  } else {
+    field
+  }
+}
+
+///|
+fn json_key_unalias(name : String) -> String {
+  if name == "Channel(s)" {
+    "Channels"
+  } else {
+    name
+  }
+}
+
+// ---------------------------------------------------------------- JSON 小工具
+
+///|
+fn jobj(v : Json, key : String) -> Json? {
+  match v {
+    Json::Object(m) => m.get(key)
+    _ => None
+  }
+}
+
+///|
+fn jstr(v : Json?) -> String? {
+  match v {
+    Some(Json::String(s)) => Some(s)
+    _ => None
+  }
+}
+
+// JSON 数字是整数字面量（无小数点 / 指数）才算 int（Python 的 isinstance(x, int)）
+
+///|
+fn jint(v : Json?) -> Int64? {
+  match v {
+    Some(Json::Number(d, repr~)) =>
+      match repr {
+        Some(r) =>
+          if !contains(r, ".") &&
+            !contains(r, "e") &&
+            !contains(r, "E") &&
+            d == d.to_int64().to_double() {
+            Some(d.to_int64())
+          } else {
+            None
+          }
+        None =>
+          if d == d.to_int64().to_double() {
+            // 没带原文的数字（工装自己造的 count:）：整数才算 int
+            Some(d.to_int64())
+          } else {
+            None
+          }
+      }
+    _ => None
+  }
+}
+
+// Python 的 str()：字符串原样；整数不带小数点；布尔 True/False；其它按 JSON 文本
+
+///|
+fn py_str(v : Json) -> String {
+  match v {
+    Json::String(s) => s
+    Json::Number(_, repr~) => repr.unwrap_or(v.stringify())
+    Json::True => "True"
+    Json::False => "False"
+    _ => v.stringify()
+  }
+}
+
+///|
+fn py_dumps(v : Json) -> String {
+  // 等价 Python json.dumps(v, ensure_ascii=False)：数组/对象的分隔符是 ", " 和 ": "
+  match v {
+    Json::Object(m) => {
+      let parts = []
+      for k, x in m {
+        parts.push(json_quote(k) + ": " + py_dumps(x))
+      }
+      "{" + parts.join(", ") + "}"
+    }
+    Json::Array(a) => {
+      let parts = []
+      for x in a {
+        parts.push(py_dumps(x))
+      }
+      "[" + parts.join(", ") + "]"
+    }
+    Json::String(s) => json_quote(s)
+    Json::Number(_, repr~) => repr.unwrap_or(v.stringify())
+    Json::True => "true"
+    Json::False => "false"
+    Json::Null => "null"
+  }
+}
+
+///|
+fn json_quote(s : String) -> String {
+  let b = StringBuilder()
+  b.write_char('"')
+  for c in s {
+    match c {
+      '"' => b.write_string("\\\"")
+      '\\' => b.write_string("\\\\")
+      '\n' => b.write_string("\\n")
+      '\r' => b.write_string("\\r")
+      '\t' => b.write_string("\\t")
+      '\u{08}' => b.write_string("\\b")
+      '\u{0c}' => b.write_string("\\f")
+      _ =>
+        if c.to_int() < 0x20 {
+          b.write_string("\\u" + pad4_hex(c.to_int()))
+        } else {
+          b.write_char(c)
+        }
+    }
+  }
+  b.write_char('"')
+  b.to_string()
+}
+
+///|
+fn pad4_hex(n : Int32) -> String {
+  let h = n.to_string(radix=16)
+  let mut s = h
+  while s.length() < 4 {
+    s = "0" + s
+  }
+  s
+}
+
+// ---------------------------------------------------------------- 跑命令
+
+///|
+struct RunResult {
+  rc : Int32
+  out : String
+  err : String
+}
+
+// 等价 subprocess.run(cmd, capture_output=True, text=True, errors="replace")：没有超时
+
+///|
+async fn run_cmd(
+  prog : String,
+  args : Array[String],
+  cwd~ : String = "",
+) -> RunResult {
+  // 带目录的相对程序路径一律先按当前目录转成绝对路径：换了子进程工作目录后会按新目录找（找不到），
+  // 限权策略也要按同一个字面串放行。裸名字（false / echo / moon）仍交给 PATH。
+  let mut program = prog
+  if contains(prog, "/") && !starts_with(prog, "/") {
+    let cwd_abs = @env.current_dir().unwrap_or("")
+    if cwd_abs != "" {
+      program = cwd_abs + "/" + prog
+    }
+  }
+  let c = @process.Cmd::Cmd(
+    program,
+    args,
+    cwd?=if cwd == "" { None } else { Some(cwd) },
+  )
+  // 程序起不来（不存在、没权限、沙盒拒）→ 固定退出码 -1，不让原始异常（带本机路径）往外抛
+  let r = Some(
+    c.run(
+      stdout=@process.ProcessOutput::Collect,
+      stderr=@process.ProcessOutput::Collect,
+    ),
+  ) catch {
+    _ => None
+  }
+  if r is None {
+    return { rc: -1, out: "", err: "<spawn failed>", }
+  }
+  let r = r.unwrap()
+  let out = r.stdout_text() catch { _ => "<invalid utf-8>" }
+  let err = r.stderr_text() catch { _ => "<invalid utf-8>" }
+  { rc: r.exit_code, out, err, }
+}
+
+///|
+fn mi_version_of(out : String) -> String? {
+  for tok in split_ws(out.replace(old="\n", new=" ")) {
+    if starts_with(tok, "v") && tok.length() >= 2 {
+      let rest = tok[1:tok.length()].to_owned()
+      let parts = split_str(rest, ".")
+      let mut ok = parts.length() <= 2
+      for p in parts {
+        if p == "" || !all_digits(p) {
+          ok = false
+        }
+      }
+      if ok {
+        return Some(rest)
+      }
+    }
+  }
+  None
+}
+
+///|
+fn all_digits(s : String) -> Bool {
+  if s == "" {
+    return false
+  }
+  for c in s {
+    if c < '0' || c > '9' {
+      return false
+    }
+  }
+  true
+}
+
+///|
+async fn find_mediainfo() -> String? {
+  let local_bin = ".oracle/bin/mediainfo"
+  if @fs.exists(local_bin) && @fs.kind(local_bin) == @fs.FileKind::Regular {
+    return Some(local_bin)
+  }
+  // shutil.which("mediainfo")：在 PATH 里找
+  let path = @env.get_env_var("PATH").unwrap_or("")
+  for dir in split_str(path, ":") {
+    if dir == "" {
+      continue
+    }
+    let cand = dir + "/mediainfo"
+    if @fs.exists(cand) && @fs.kind(cand) == @fs.FileKind::Regular {
+      return Some(cand)
+    }
+  }
+  None
+}
+
+// ---------------------------------------------------------------- 映射表
+
+///|
+struct Rule {
+  category : String
+  mi_type : String
+  mi_field : String
+  our_path : String
+  convert : String
+  tier : String
+  status : String
+  note : String
+  idx : Int32 // 规则序号（替代 Python 的 id(r)）
+}
+
+///|
+async fn load_mapping() -> Array[Rule] {
+  let text = @fs.read_text(mapping_path) catch {
+    _ => die("mapping.tsv 读不了（权限或不是普通文件）")
+  }
+  let lines = split_str(text, "\n")
+  if lines.length() == 0 {
+    die("mapping.tsv 是空的")
+  }
+  let header = split_str(lines[0].trim_end().to_owned(), "\t")
+  let rows = []
+  for i, raw in lines {
+    let n = i + 1
+    if i == 0 {
+      continue
+    }
+    let line = trim_end(raw)
+    if line == "" || starts_with(line, "#") {
+      continue
+    }
+    let cells = split_str(line, "\t")
+    if cells.length() != header.length() {
+      die("mapping.tsv 第 \{n} 行列数不对：'\{line}'")
+    }
+    let m = Map([])
+    for j, h in header {
+      m[h] = cells[j]
+    }
+    rows.push({
+      category: m["category"],
+      mi_type: m["mi_type"],
+      mi_field: m["mi_field"],
+      our_path: m["our_path"],
+      convert: m["convert"],
+      tier: m["tier"],
+      status: m["status"],
+      note: m["note"],
+      idx: rows.length(),
+    })
+  }
+  rows
+}
+
+///|
+fn trim_end(s : String) -> String {
+  // Python rstrip("\n")：只去行尾换行
+  if ends_with(s, "\r\n") {
+    s[0:s.length() - 2].to_owned()
+  } else if ends_with(s, "\n") {
+    s[0:s.length() - 1].to_owned()
+  } else {
+    s
+  }
+}
+
+///|
+struct Ctx {
+  corpus : String
+  expected : String
+  mediainfo : String?
+  mut ours_cmd : String
+  mut ours_json : String?
+  corpus_label : String?
+  rows : Array[Rule]
+}
+
+///|
+// 语料目录在不在、是不是目录：不存在 / 读不了都回 false，不抛原始异常
+async fn corpus_dir_ok(corpus : String) -> Bool {
+  let kind = Some(@fs.kind(corpus)) catch { _ => None }
+  kind is Some(@fs.FileKind::Directory)
+}
+
+///|
+// 自测收尾用：只删本次独占创建的一个文件或空目录（不递归、不预删）；
+// 删不掉 → 返回 false；report=true 时点名留下（调用方计入自测失败）。
+// 自测里故意用非空目录验证「删不掉会被抓到」时传 report=false，预期失败不算残留。
+async fn remove_own(path : String, report~ : Bool = true) -> Bool {
+  try {
+    @fs.remove(path)
+    true
+  } catch {
+    _ => {
+      if report {
+        eprintln(
+          "注意：自测临时件没删掉，留在 \{path}（可手动删）",
+        )
+      }
+      false
+    }
+  }
+}
+
+///|
+// 目录里的普通文件名（排序、跳过点开头）；目录不存在或读不了就当空
+async fn samples(corpus : String) -> Array[String] {
+  let names = Some(@fs.readdir(corpus, sort=true)) catch { _ => None }
+  let out = []
+  match names {
+    None => return out
+    Some(ns) =>
+      for n in ns {
+        if starts_with(n, ".") {
+          continue
+        }
+        let p = corpus + "/" + n
+        let k = Some(@fs.kind(p)) catch { _ => None }
+        if k is Some(@fs.FileKind::Regular) {
+          out.push(n)
+        }
+      }
+  }
+  out
+}
+
+// ---------------------------------------------------------------- dump
+
+///|
+// dump 的一份对照合不合格：命令退出码 0、输出是 JSON、结构有效（expected_problem）。
+// 原因只写固定分类和退出码，不拼原始 stdout / stderr（里面常有本机路径）。
+fn dump_check(r : RunResult) -> Result[Json, String] {
+  if r.rc != 0 {
+    return Err("MediaInfo 退出码 \{r.rc}（诊断不进报告）")
+  }
+  let doc = Ok(@json.parse(r.out, preserve_number_repr=true)) catch {
+    e => Err(e)
+  }
+  match doc {
+    Err(_) => Err("MediaInfo 输出不是 JSON")
+    Ok(j) => {
+      let why = expected_problem(j)
+      if why != "" {
+        Err(why)
+      } else {
+        Ok(j)
+      }
+    }
+  }
+}
+
+///|
+async fn cmd_dump(ctx : Ctx) -> Unit {
+  if !corpus_dir_ok(ctx.corpus) {
+    die(
+      "语料目录不存在或不是目录（路径不进报告）；样本先在仓库根目录用 moonx --experimental-policy tests/corpus/generate.policy.json tests/corpus/generate.mbtx 生成",
+    )
+  }
+  // --expected 先校验、再创建或写入：绝对路径、父级穿越、Windows 盘符或反斜杠路径都拒绝；诊断不回显路径
+  if !inside_repo(ctx.expected) {
+    die(
+      "--expected 只接仓库内的相对路径（不给绝对路径、不含 .. 段、不用 Windows 盘符或反斜杠）；没有写入",
+    )
+  }
+  // 路径各级（按 / 分段、保留空格）：已存在的必须是普通目录，软链（含悬空）、文件、特殊文件都拒，不跟随链接写
+  match expected_components_ok(ctx.expected) {
+    Err(why) => die("--expected 不可用：\{why}；没有写入")
+    Ok(_) => ()
+  }
+  let list = samples(ctx.corpus)
+  if list.length() == 0 {
+    die("语料目录为空（0 个样本）；没有写入")
+  }
+  let ver = match mi_version(ctx) {
+    Ok(v) => v
+    Err(why) => die("MediaInfo 版本查询失败：\{why}")
+  }
+  if ver != mediainfo_version {
+    die(
+      "MediaInfo 版本不是 \{mediainfo_version}：\{ver}（先跑 tests/oracle/install_mediainfo.mbtx）",
+    )
+  }
+  // 先取齐并核对当批全部对照（命令成功、是 JSON、结构有效），全部通过才写：
+  // 任一样本失败都非零退出、整批不写，现有对照不动（旧版边跑边写，坏样本会留下半批新旧混杂的对照）。
+  // 在语料目录里用裸文件名跑，@ref 里就只有文件名，不带本机路径。
+  let docs : Array[(String, String)] = []
+  for name in list {
+    let r = run_cmd(
+      ctx.mediainfo.unwrap(),
+      ["--Output=JSON", name],
+      cwd=ctx.corpus,
+    )
+    match dump_check(r) {
+      Err(why) =>
+        die("\{name}: \{why}；整批没有写入，现有对照未动")
+      Ok(_) => docs.push((name, r.out))
+    }
+  }
+  // 整批目标文件先核一遍：不存在或普通文件才行（普通文件＝重新生成覆盖）；同名目录、软链、特殊文件都拒，
+  // 不跟随链接改写别的文件。只保证写前校验，不承诺断电 / 磁盘故障下的原子回滚。
+  for (name, _) in docs {
+    let dest = ctx.expected + "/" + name + ".mediainfo.json"
+    match target_ok(dest) {
+      Err(why) =>
+        die("\{name}: \{why}；整批没有写入，现有对照未动")
+      Ok(_) => ()
+    }
+  }
+  // 建目录 / 写文件失败（权限、策略拒、磁盘满）也说固定的话；写到一半失败时已写的保留、不回滚（写前校验能保证的到此为止）
+  @fs.mkdir(ctx.expected, recursive=true, allow_existing=true) catch {
+    _ =>
+      die(
+        "--expected 目录建不了（权限或策略拒；诊断不进报告）；没有写入",
+      )
+  }
+  let mut written = 0
+  for (name, text) in docs {
+    let dest = ctx.expected + "/" + name + ".mediainfo.json"
+    @fs.write_text(dest, text) catch {
+      _ =>
+        die(
+          "\{name}: 写入失败（权限、策略拒或磁盘满；诊断不进报告）；此前已写 \{written} 份保留、不回滚",
+        )
+    }
+    written += 1
+    println("ok   \{name} → \{rel_to_root(dest)}")
+  }
+  println("MediaInfo v\{ver}，\{list.length()} 个样本")
+}
+
+///|
+// 不跟软链看类型；读不了按 Unknown
+async fn kind_of(path : String) -> @fs.FileKind {
+  @fs.kind(path, follow_symlink=false) catch {
+    _ => @fs.FileKind::Unknown
+  }
+}
+
+///|
+// 一条路径的状态：不存在 / 普通文件 / 软链（含悬空）/ 目录 / 其它 / 读不了（同安装脚本的 classify）
+async fn classify(path : String) -> String {
+  let k = kind_of(path)
+  if k == @fs.FileKind::Regular {
+    return "regular"
+  }
+  if k == @fs.FileKind::SymLink {
+    return "symlink"
+  }
+  if k == @fs.FileKind::Directory {
+    return "dir"
+  }
+  if k != @fs.FileKind::Unknown {
+    return "other"
+  }
+  // Unknown：要么不存在，要么读不了
+  let there = @fs.exists(path) catch { _ => true }
+  if there {
+    "unreadable"
+  } else {
+    "missing"
+  }
+}
+
+///|
+// --expected 的每一级（按 / 分段，保留空格）：哪一级已存在，就必须是普通目录；碰到不存在的一级后面就不用看了
+async fn expected_components_ok(p : String) -> Result[Unit, String] {
+  let mut cur = ""
+  for seg in split_str(strip_dotslash(p), "/") {
+    cur = if cur == "" { seg } else { cur + "/" + seg }
+    match classify(cur) {
+      "missing" => return Ok(())
+      "dir" => ()
+      "symlink" =>
+        return Err(
+          "路径里有一级是软链（含悬空），不跟随链接写",
+        )
+      "regular" => return Err("路径里有一级是普通文件")
+      _ =>
+        return Err(
+          "路径里有一级不是普通目录（特殊文件或读不了）",
+        )
+    }
+  }
+  Ok(())
+}
+
+///|
+// 一个目标文件：不存在或普通文件才行；目录 / 软链（含悬空）/ 特殊文件都拒
+async fn target_ok(dest : String) -> Result[Unit, String] {
+  match classify(dest) {
+    "missing" | "regular" => Ok(())
+    "dir" => Err("目标位置已是同名目录")
+    "symlink" =>
+      Err("目标位置是软链（含悬空），不跟随链接改写")
+    _ => Err("目标位置是特殊文件或读不了")
+  }
+}
+
+///|
+// 版本查询：先看命令起没起来、退出码是不是 0，再看输出——退出码非零时哪怕输出里恰好有版本号也不认。
+// 原因全是固定说法，不拼原始 stdout / stderr。
+async fn mi_version(ctx : Ctx) -> Result[String, String] {
+  match ctx.mediainfo {
+    Some(bin) => {
+      let r = run_cmd(bin, ["--Version"])
+      if r.rc == -1 {
+        return Err(
+          "MediaInfo 程序起不来（不存在、没权限或被策略拒；诊断不进报告）",
+        )
+      }
+      if r.rc != 0 {
+        return Err("版本命令退出码 \{r.rc}（诊断不进报告）")
+      }
+      match mi_version_of(r.out) {
+        Some(v) => Ok(v)
+        None =>
+          Err("版本命令输出里没有版本号（诊断不进报告）")
+      }
+    }
+    None =>
+      Err(
+        "没给 --mediainfo，仓库里也没装（先跑 tests/oracle/install_mediainfo.mbtx）",
+      )
+  }
+}
+
+// 仓库内的相对路径：开头的 ./ 去掉后，不以 / 开头、没有 .. 段、不含冒号（限定输出路径：
+// Windows 盘符 C:relative / C:/x、./C:/x 这类一律拒）、不含反斜杠（Windows 上是分隔符，`..\x` 不能靠只认 / 放过）。
+// 目录名里带空格合法。
+
+///|
+fn strip_dotslash(p : String) -> String {
+  let mut q = p
+  while starts_with(q, "./") {
+    q = q[2:q.length()].to_owned()
+  }
+  q
+}
+
+///|
+fn inside_repo(p : String) -> Bool {
+  let q = strip_dotslash(p)
+  if q == "" || starts_with(q, "/") || contains(q, ":") || contains(q, "\\") {
+    return false
+  }
+  for seg in split_str(q, "/") {
+    if seg == ".." {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn rel_to_root(p : String) -> String {
+  if starts_with(p, "./") {
+    p[2:p.length()].to_owned()
+  } else {
+    p
+  }
+}
+
+// ---------------------------------------------------------------- 取两边的 JSON
+
+///|
+// 对照件的问题在哪（没问题 → ""）：轨列表非空；每条轨都是对象且 @type 是非空字符串、首尾不带空白
+//（比较按原串匹配，「 Video」「General 」这种都当坏对照拒绝，不当成合法类型放过去）；
+// 恰好一条 @type 精确等于 "General" 的轨（MediaInfo 只出一条）。其它类型（含不认识的）照常保留、不在这里丢。
+fn expected_problem(doc : Json) -> String {
+  let tracks = mi_tracks(doc)
+  if tracks.length() == 0 {
+    return "对照件缺有效轨列表（media.track 为空或缺失）"
+  }
+  let mut general = 0
+  for i, t in tracks {
+    match t {
+      Json::Object(_) => {
+        let ty = jstr(jobj(t, "@type")).unwrap_or("")
+        if ty.trim(chars=" \t\r\n").to_owned() == "" {
+          return "对照件第 \{i + 1} 条轨的 @type 为空或全是空白"
+        }
+        if ty.trim(chars=" \t\r\n").to_owned() != ty {
+          return "对照件第 \{i + 1} 条轨的 @type 首尾带空白（比较按原串匹配，不当合法类型）"
+        }
+        if ty == "General" {
+          general = general + 1
+        }
+      }
+      _ => return "对照件第 \{i + 1} 条轨不是对象"
+    }
+  }
+  if general == 0 {
+    return "对照件没有 @type 精确为 General 的轨（MediaInfo 输出一定带；只有 General 的空文件是合法的）"
+  }
+  if general > 1 {
+    return "对照件有 \{general} 条 General 轨（MediaInfo 只出一条，没法确定比哪条）"
+  }
+  ""
+}
+
+///|
+// 返回 (对照 JSON 或 None, 拿不到的原因)；原因是给报告 / 终端看的一句话，不带本机路径
+async fn load_expected(ctx : Ctx, sample : String) -> (Json?, String) {
+  let path = ctx.expected + "/" + sample + ".mediainfo.json"
+  if @fs.exists(path) {
+    let text = Ok(@fs.read_text(path)) catch { e => Err(e) }
+    match text {
+      Err(e) => {
+        let es = e.to_string()
+        let brief = if es.length() > 120 { es[0:120].to_owned() } else { es }
+        return (None, "对照件读不了：\{sanitize(brief)}")
+      }
+      Ok(t) => {
+        let doc = Ok(@json.parse(t, preserve_number_repr=true)) catch {
+          e => Err(e)
+        }
+        match doc {
+          Ok(j) => {
+            let why = expected_problem(j)
+            if why != "" {
+              return (None, why)
+            }
+            return (Some(j), "")
+          }
+          Err(_) => return (None, "对照件损坏：不是 JSON")
+        }
+      }
+    }
+  }
+  match ctx.mediainfo {
+    Some(bin) => {
+      // 对照件缺失：用已核的 MediaInfo 现跑一份兜底（行为不变）
+      let r = run_cmd(bin, ["--Output=JSON", sample], cwd=ctx.corpus)
+      if r.rc != 0 {
+        return (
+          None,
+          "对照件缺失，MediaInfo 兜底失败（退出码 \{r.rc}）",
+        )
+      }
+      let doc = Ok(@json.parse(r.out, preserve_number_repr=true)) catch {
+        e => Err(e)
+      }
+      match doc {
+        Ok(j) => {
+          let why = expected_problem(j)
+          if why != "" {
+            return (None, "对照件缺失，MediaInfo 兜底输出\{why}")
+          }
+          (Some(j), "")
+        }
+        Err(_) => (None, "对照件缺失，MediaInfo 兜底输出不是 JSON")
+      }
+    }
+    None => (None, "对照件缺失，且没有可用的 MediaInfo 兜底")
+  }
+}
+
+// 返回 (我们的 JSON 或 None, 拿不到的原因)
+
+///|
+// 先按空白拆命令模板，再逐个参数把 {file} 换成路径：含空格的语料目录 / 样本名不会被拆成多个参数
+fn expand_cmd(template : String, path : String) -> Array[String] {
+  let out = []
+  for tok in split_ws(template) {
+    out.push(tok.replace(old="{file}", new=path))
+  }
+  out
+}
+
+///|
+async fn load_ours(ctx : Ctx, sample : String) -> (Json?, String) {
+  match ctx.ours_json {
+    Some(dir) => {
+      let path = dir + "/" + sample + ".json"
+      if !@fs.exists(path) {
+        // 只报样本名，--ours-json 目录的路径不进报告
+        return (
+          None,
+          "没有 \{sample}.json（--ours-json 目录里缺这个文件）",
+        )
+      }
+      // 读不了（权限、不是普通文件）也只给固定原因，不抛原始异常
+      let text = Ok(@fs.read_text(path)) catch { e => Err(e) }
+      match text {
+        Err(_) =>
+          (
+            None,
+            "我们的 JSON 文件读不了（权限或不是普通文件）",
+          )
+        Ok(t) => {
+          let parsed = Ok(@json.parse(t, preserve_number_repr=true)) catch {
+            e => Err(e)
+          }
+          match parsed {
+            Ok(j) => (Some(j), "")
+            Err(_) => (None, "不是 JSON：解析失败")
+          }
+        }
+      }
+    }
+    None => {
+      // {file} 换成「语料目录/样本名」（等价 Python 的 str(sample)），不是裸文件名；
+      // 先拆模板再替换，路径里的空格不会把一个参数拆成几个
+      let cmd = expand_cmd(ctx.ours_cmd, ctx.corpus + "/" + sample)
+      if cmd.length() == 0 {
+        return (None, failure_note(1, "", "空命令"))
+      }
+      let r = run_cmd(cmd[0], arr_tail(cmd), cwd=".")
+      if r.rc != 0 {
+        return (None, failure_note(r.rc, r.out, r.err))
+      }
+      let parsed = Ok(@json.parse(r.out, preserve_number_repr=true)) catch {
+        e => Err(e)
+      }
+      match parsed {
+        Ok(j) => (Some(j), "")
+        Err(_) => (None, "输出不是 JSON：解析失败")
+      }
+    }
+  }
+}
+
+///|
+fn failure_note(rc : Int32, out : String, err : String) -> String {
+  // 报告里只写固定的原因分类和退出码：不拼原始 stdout/stderr（里面常有本机路径），也不猜根因。
+  // 唯一的判别是可核对的事实：输出里出现了编译器诊断（未解析导入）→ 记「CLI 编译不过」；什么都没写 → 「没有输出」。
+  let text = err + "\n" + out
+  let why = if contains(text, "is not imported") ||
+    contains(text, "unresolved package") {
+    "CLI 编译不过（输出里有编译器诊断；诊断原文不进报告，本机重跑可见）"
+  } else if out.trim(chars=" \t\r\n").is_empty() &&
+    err.trim(chars=" \t\r\n").is_empty() {
+    "没有输出（命令没写任何东西就退出了）"
+  } else {
+    "命令失败（诊断原文不进报告，本机重跑可见）"
+  }
+  "命令退出码 \{rc}：\{why}"
+}
+
+///|
+fn mi_kind(track : Json) -> String {
+  let t = jstr(jobj(track, "@type")).unwrap_or("")
+  if t == "Other" {
+    if jstr(jobj(track, "Type")) == Some("Time code") {
+      "timecode"
+    } else {
+      "data"
+    }
+  } else {
+    track_kind_map.get(t).unwrap_or("data")
+  }
+}
+
+///|
+fn get_path(obj : Json, path : String) -> Json? {
+  let mut cur = obj
+  for part in split_str(path, ".") {
+    match jobj(cur, part) {
+      Some(Json::Null) => return None
+      Some(v) => cur = v
+      None => return None
+    }
+  }
+  Some(cur)
+}
+
+// 把 mapping 里的 our_path 解析成 (有没有, 原值)
+
+///|
+fn lookup_ours(report : Json, track : Json?, path : String) -> (Bool, Json?) {
+  if path == "-" {
+    return (false, None)
+  }
+  if starts_with(path, "count:") {
+    let want = path[6:path.length()].to_owned()
+    if want == "chapters" {
+      let n = match jobj(report, "chapters") {
+        Some(Json::Array(a)) => a.length()
+        _ => 0
+      }
+      return (true, Some(Json::number(n.to_int64().to_double())))
+    }
+    let mut n = 0
+    for t in tracks_of(report) {
+      let k = jstr(jobj(t, "kind")).unwrap_or("")
+      if k == want ||
+        (want == "other" && (k == "timecode" || k == "data" || k == "chapter")) {
+        n = n + 1
+      }
+    }
+    return (true, Some(Json::number(n.to_int64().to_double())))
+  }
+  if starts_with(path, "tags[tag:") {
+    let rest = path[9:path.length()].to_owned()
+    let key = split_str(rest, "]")[0]
+    match jobj(report, "tags") {
+      Some(Json::Array(tags)) =>
+        for tag in tags {
+          if jstr(jobj(tag, "key")) == Some(key) {
+            let v = jobj(tag, "value")
+            return (true, v)
+          }
+        }
+      _ => ()
+    }
+    return (false, None)
+  }
+  if path == "chapters[]" {
+    return match jobj(report, "chapters") {
+      Some(v) => (true, Some(v))
+      None => (false, None)
+    }
+  }
+  if path == "container.brands[0]" {
+    let brands = match get_path(report, "container.brands") {
+      Some(Json::Array(a)) => a
+      _ => []
+    }
+    if brands.length() > 0 {
+      return (true, Some(brands[0]))
+    }
+    return (false, None)
+  }
+  if starts_with(path, "track.") {
+    match track {
+      None => (false, None)
+      Some(t) =>
+        match get_path(t, path[6:path.length()].to_owned()) {
+          Some(v) => (true, Some(v))
+          None => (false, None)
+        }
+    }
+  } else {
+    match get_path(report, path) {
+      Some(v) => (true, Some(v))
+      None => (false, None)
+    }
+  }
+}
+
+///|
+fn tracks_of(report : Json) -> Array[Json] {
+  match jobj(report, "tracks") {
+    Some(Json::Array(a)) => a
+    _ => []
+  }
+}
+
+///|
+fn tc_rational(track : Json) -> Fr? {
+  let ts = jint(jobj(track, "timescale"))
+  let fd = jint(jobj(track, "frame_duration"))
+  match (ts, fd) {
+    (Some(ts), Some(fd)) =>
+      if ts > 0L && fd > 0L {
+        Some(fr_make(ts, fd))
+      } else {
+        None
+      }
+    _ => None
+  }
+}
+
+///|
+fn tc_nominal_fps(track : Json) -> Int64? {
+  match tc_rational(track) {
+    Some(fr) => {
+      let n = round_half_even(fr)
+      if n > 0L {
+        Some(n)
+      } else {
+        None
+      }
+    }
+    None => None
+  }
+}
+
+///|
+fn tc_drop_frame(track : Json) -> Bool? {
+  // 丢帧标志：tmcd 条目的 flags bit0（1=丢帧，显示用 ';'）。flags 不是整数 → None（证据不足）。
+  match jint(jobj(track, "flags")) {
+    Some(flags) => Some((flags & 1L) == 1L)
+    None => None
+  }
+}
+
+///|
+fn as_fraction(v : Json?) -> Fr? {
+  match v {
+    Some(Json::Object(m)) =>
+      match (jint(m.get("num")), jint(m.get("den"))) {
+        (Some(n), Some(d)) => if d != 0L { Some(fr_make(n, d)) } else { None }
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+fn tc_format(frame : Int64, fps : Int64, drop : Bool) -> String {
+  if !drop {
+    let total = frame / fps
+    let ff = frame % fps
+    let h = total / 3600L
+    let rem = total % 3600L
+    let m = rem / 60L
+    let s = rem % 60L
+    "\{pad2(h)}:\{pad2(m)}:\{pad2(s)}:\{pad2(ff)}"
+  } else {
+    let block_len = df_fps * 600L - 18L
+    let block = frame / block_len
+    let mut rem = frame % block_len
+    let mut minute = 0L
+    let mut idx = 0L
+    if rem < df_fps * 60L {
+      idx = rem
+    } else {
+      rem = rem - df_fps * 60L
+      let d = df_fps * 60L - 2L
+      minute = rem / d + 1L
+      idx = rem % d + 2L
+    }
+    let hm = block * 10L + minute
+    let h = hm / 60L
+    let m = hm % 60L
+    let s = idx / fps
+    let ff = idx % fps
+    "\{pad2(h)}:\{pad2(m)}:\{pad2(s)};\{pad2(ff)}"
+  }
+}
+
+// Conv：换算结果。None = 转不了；Uncertain = 原始值在、换算证据不足；Text = 可比文本
+
+///|
+enum Conv {
+  ConvNone
+  Uncertain
+  ConvText(String)
+}
+
+// convert_ours 里用：返回 Conv
+
+///|
+fn tc_frame_conv(frame : Json?, track : Json?) -> Conv {
+  let f = jint(frame)
+  if f is None {
+    return ConvNone
+  }
+  let fps = match track {
+    Some(t) => tc_nominal_fps(t)
+    None => None
+  }
+  let drop = match track {
+    Some(t) => tc_drop_frame(t)
+    None => None
+  }
+  if fps is None || drop is None || (drop.unwrap() && fps.unwrap() != df_fps) {
+    return Uncertain
+  }
+  ConvText(tc_format(f.unwrap(), fps.unwrap(), drop.unwrap()))
+}
+
+///|
+fn convert_ours(convert : String, value : Json?, track : Json?) -> Conv {
+  if value is None {
+    return ConvNone
+  }
+  let v = value.unwrap()
+  let kind = match track {
+    Some(Json::Object(m)) => jstr(m.get("kind"))
+    _ => None
+  }
+  if convert == "int" {
+    return match jint(Some(v)) {
+      Some(i) => ConvText(i.to_string())
+      None => ConvNone
+    }
+  }
+  if convert == "text" {
+    return ConvText(py_str(v))
+  }
+  if convert == "duration_ms" {
+    let ts = jint(jobj(v, "timescale"))
+    let units = jint(jobj(v, "units"))
+    return match (units, ts) {
+      (Some(u), Some(t)) =>
+        if t > 0L {
+          ConvText(dec3(fr_make(u, t)))
+        } else {
+          ConvNone
+        }
+      _ => ConvNone
+    }
+  }
+  if convert == "fps" {
+    let mut fr = as_fraction(Some(v))
+    if fr is None && kind == Some("timecode") {
+      fr = match track {
+        Some(t) => tc_rational(t)
+        None => None
+      }
+    }
+    return match fr {
+      Some(f) => ConvText(dec3(f))
+      None => ConvNone
+    }
+  }
+  if convert == "rational_num" || convert == "rational_den" {
+    let mut fr = as_fraction(Some(v))
+    if fr is None && kind == Some("timecode") {
+      fr = match track {
+        Some(t) => tc_rational(t)
+        None => None
+      }
+    }
+    return match fr {
+      Some(f) =>
+        if convert == "rational_num" {
+          ConvText(f.num.to_string())
+        } else {
+          ConvText(f.den.to_string())
+        }
+      None => ConvNone
+    }
+  }
+  if convert == "scan_type" {
+    return match v {
+      Json::True => ConvText("Interlaced")
+      Json::False => ConvText("Progressive")
+      _ => ConvNone
+    }
+  }
+  if convert == "colour_range" {
+    return match v {
+      Json::True => ConvText("Full")
+      Json::False => ConvText("Limited")
+      _ => ConvNone
+    }
+  }
+  if convert == "tc_first_frame" {
+    return tc_frame_conv(Some(v), track)
+  }
+  if convert == "brands_slash" {
+    // 我们的 brands[0] 是 ftyp 主品牌；MediaInfo 的 CodecID_Compatible 只列兼容列表：去掉首项后原样连接，保留重复项，不去重
+    match v {
+      Json::Array(a) =>
+        if a.length() > 0 {
+          let mut all_str = true
+          for b in a {
+            if !(b is Json::String(_)) {
+              all_str = false
+            }
+          }
+          if all_str {
+            let parts = []
+            for i, b in a {
+              if i > 0 {
+                match b {
+                  Json::String(bs) => parts.push(bs)
+                  _ => ()
+                }
+              }
+            }
+            let joined = parts.join("/")
+            return if joined == "" { ConvNone } else { ConvText(joined) }
+          }
+        }
+      _ => ()
+    }
+    return ConvNone
+  }
+  if convert == "dar" {
+    // 显示比 = width / height × PAR；PAR 没有就算不了（记漏报），不拿 1.0 冒充
+    let par = match track {
+      Some(t) => as_fraction(jobj(t, "pixel_aspect_ratio"))
+      None => None
+    }
+    let w = match track {
+      Some(t) => jint(jobj(t, "width"))
+      None => None
+    }
+    let h = match track {
+      Some(t) => jint(jobj(t, "height"))
+      None => None
+    }
+    return match (par, w, h) {
+      (Some(p), Some(w), Some(h)) => ConvText(dec3(fr_mul(fr_make(w, h), p)))
+      _ => ConvNone
+    }
+  }
+  if convert == "audio_fps" {
+    let rate = match track {
+      Some(t) => jint(jobj(t, "sample_rate"))
+      None => None
+    }
+    let spf = jint(Some(v))
+    return match (spf, rate) {
+      (Some(s), Some(r)) =>
+        if s > 0L && r > 0L {
+          ConvText(dec3(fr_make(r, s)))
+        } else {
+          ConvNone
+        }
+      _ => ConvNone
+    }
+  }
+  if convert == "tc_last_frame" {
+    let fc = match track {
+      Some(t) => jint(jobj(t, "frame_count"))
+      None => None
+    }
+    let sf = jint(Some(v))
+    return match (fc, sf) {
+      (Some(c), Some(s)) =>
+        if c > 0L {
+          tc_frame_conv(Some(Json::number((s + c - 1L).to_double())), track)
+        } else {
+          ConvNone
+        }
+      _ => ConvNone
+    }
+  }
+  if convert == "compression_mode" {
+    return match jstr(Some(v)) {
+      Some(s) =>
+        if s == "" {
+          ConvNone
+        } else if lossless_codecs.contains(s.to_lower()) {
+          ConvText("Lossless")
+        } else {
+          ConvText("Lossy")
+        }
+      None => ConvNone
+    }
+  }
+  if convert == "colour_present" {
+    return match v {
+      Json::Object(_) => ConvText("Yes")
+      _ => ConvNone
+    }
+  }
+  if convert == "chapter_entries" {
+    // 我们的 chapters[] → "HH:MM:SS.mmm 标题" 的列表，按开始时间排
+    let items = []
+    match v {
+      Json::Array(a) =>
+        for ch in a {
+          let st = jobj(ch, "start")
+          let ts = match st {
+            Some(s) => jint(jobj(s, "timescale"))
+            None => None
+          }
+          let units = match st {
+            Some(s) => jint(jobj(s, "units"))
+            None => None
+          }
+          match (units, ts) {
+            (Some(u), Some(t)) =>
+              if t > 0L {
+                let ms = u * 1000L / t
+                let h = ms / 3600000L
+                let rem = ms % 3600000L
+                let m = rem / 60000L
+                let rem2 = rem % 60000L
+                let s = rem2 / 1000L
+                let milli = rem2 % 1000L
+                let title = jstr(jobj(ch, "title"))
+                  .unwrap_or("")
+                  .trim()
+                  .to_owned()
+                let line = "\{pad2(h)}:\{pad2(m)}:\{pad2(s)}.\{pad3(milli)} \{title}"
+                items.push(rstrip(line))
+              }
+            _ => ()
+          }
+        }
+      _ => ()
+    }
+    if items.length() > 0 {
+      sort_strings(items)
+      return ConvText(items.join(" | "))
+    }
+    return ConvNone
+  }
+  if starts_with(convert, "text_map:") {
+    return ConvText(py_str(v))
+  }
+  // tc_stripped / ratio / duration：没有可比的字段，留 None
+  ConvNone
+}
+
+///|
+fn rstrip(s : String) -> String {
+  let mut end = s.length()
+  while end > 0 {
+    let c = s[end - 1:end].to_owned()
+    if c == " " || c == "\t" || c == "\n" || c == "\r" {
+      end = end - 1
+    } else {
+      break
+    }
+  }
+  s[0:end].to_owned()
+}
+
+///|
+fn sort_strings(a : Array[String]) -> Unit {
+  // Python sorted()：稳定排序；字符串按码点比较
+  a.sort()
+}
+
+///|
+fn convert_mi(convert : String, mi_value : Json, mi_track : Json) -> String? {
+  // 把 MediaInfo 的值翻成我们的口径；翻不了就原样。
+  let v = match mi_value {
+    Json::String(s) => s
+    _ => py_dumps(mi_value)
+  }
+  if convert == "chapter_entries" {
+    let items = []
+    match mi_value {
+      Json::Object(m) =>
+        for key, title in m {
+          match chapter_key_groups(key) {
+            Some((hh, mm, ss, ms)) => {
+              let t = py_str(title).trim().to_owned()
+              let line = "\{hh}:\{mm}:\{ss}.\{ms} \{t}"
+              items.push(rstrip(line))
+            }
+            None => ()
+          }
+        }
+      _ => ()
+    }
+    if items.length() > 0 {
+      sort_strings(items)
+      return Some(items.join(" | "))
+    }
+    return None
+  }
+  if starts_with(convert, "text_map:") {
+    let name = convert[9:convert.length()].to_owned()
+    if name == "audio_codec" && v == "PCM" {
+      let endi = match jstr(jobj(mi_track, "Format_Settings_Endianness")) {
+        Some("Little") => "le"
+        Some("Big") => "be"
+        _ => ""
+      }
+      let sign = match jstr(jobj(mi_track, "Format_Settings_Sign")) {
+        Some("Signed") => "s"
+        Some("Unsigned") => "u"
+        _ => ""
+      }
+      let depth = jstr(jobj(mi_track, "BitDepth")).unwrap_or("")
+      if endi != "" && sign != "" && depth != "" {
+        return Some("pcm_\{sign}\{depth}\{endi}")
+      }
+      return Some(v)
+    }
+    if name == "track_kind" {
+      return Some(mi_kind(mi_track))
+    }
+    if name == "subtitle_codec" && v == "Timed Text" {
+      // 3GPP 定时文本（tx3g）和 QuickTime text 采样描述 MediaInfo 都叫 Timed Text，按 CodecID 分
+      let codec = jstr(jobj(mi_track, "CodecID")).unwrap_or("")
+      return Some(if codec == "text" { "quicktext" } else { "tx3g" })
+    }
+    return Some(text_map(name, v))
+  }
+  Some(v)
+}
+
+// 一行结果：(规则, MI 文本, 我们的文本, 结果, 说明)
+
+///|
+struct RowResult {
+  rule : Rule
+  mi : String?
+  ours : String?
+  result : String
+  note : String
+}
+
+///|
+fn mk_rule_unmapped(mi_type : String, field : String) -> Rule {
+  {
+    category: "unmapped",
+    mi_type,
+    mi_field: field,
+    our_path: "-",
+    convert: "text",
+    tier: "undetermined",
+    status: "map",
+    note: "MediaInfo 报了、mapping.tsv 没登记 —— 按漏报计，补进映射表后再归类",
+    idx: -1,
+  }
+}
+
+///|
+fn mi_value_of(rule : Rule, mi_t : Json?) -> Json? {
+  if mi_t is None || starts_with(rule.mi_field, "Chapter_") {
+    return None
+  }
+  let t = mi_t.unwrap()
+  if rule.convert == "chapter_entries" {
+    let extra = jobj(t, "extra")
+    match extra {
+      Some(Json::Object(m)) => {
+        let mut any = false
+        for k, _ in m {
+          if chapter_key(k) {
+            any = true
+          }
+        }
+        if any {
+          return Some(Json::object(m))
+        }
+      }
+      _ => ()
+    }
+    return None
+  }
+  if starts_with(rule.mi_field, "extra.") {
+    let ek = rule.mi_field[6:rule.mi_field.length()].to_owned()
+    return match jobj(t, "extra") {
+      Some(Json::Object(m)) => m.get(ek)
+      _ => None
+    }
+  }
+  jobj(t, rule.mi_field)
+}
+
+///|
+fn compare_row(
+  rule : Rule,
+  mi_t : Json?,
+  our_t : Json?,
+  ours : Json?,
+) -> RowResult {
+  let mi_value = mi_value_of(rule, mi_t)
+  if rule.status == "unverified" {
+    return {
+      rule,
+      mi: None,
+      ours: None,
+      result: "unverified",
+      note: rule.note,
+    }
+  }
+  if rule.status == "pending" {
+    // 已报但含义没核清：可见缺口，进分母，不给相等；MediaInfo 没报就不算
+    if mi_value is None {
+      return { rule, mi: None, ours: None, result: "na", note: "", }
+    }
+    return {
+      rule,
+      mi: Some(py_value_text(mi_value.unwrap())),
+      ours: None,
+      result: "pending",
+      note: rule.note,
+    }
+  }
+  if ours is None {
+    // 我们的 JSON 整个没有：MediaInfo 报了的记「未接通」，没报的不算
+    if mi_value is None {
+      return { rule, mi: None, ours: None, result: "na", note: "", }
+    }
+    return {
+      rule,
+      mi: Some(py_value_text(mi_value.unwrap())),
+      ours: None,
+      result: "unavailable",
+      note: "",
+    }
+  }
+  let (present, raw) = lookup_ours(ours.unwrap(), our_t, rule.our_path)
+  let conv = if present {
+    convert_ours(rule.convert, raw, our_t)
+  } else {
+    ConvNone
+  }
+  if conv is Uncertain {
+    // 原始事实有、换算证据不足：可见缺口，进分母，不给相等也不冒充漏报
+    if mi_value is None {
+      return { rule, mi: None, ours: None, result: "na", note: "", }
+    }
+    return {
+      rule,
+      mi: Some(py_value_text(mi_value.unwrap())),
+      ours: None,
+      result: "pending",
+      note: "原始值在、换算证据不足，留待核",
+    }
+  }
+  let ours_txt = match conv {
+    ConvText(s) => Some(s)
+    _ => None
+  }
+  let mi_txt = match mi_value {
+    Some(mv) =>
+      convert_mi(rule.convert, mv, mi_t.unwrap_or(Json::empty_object()))
+    None => None
+  }
+  if mi_txt is None && ours_txt is None {
+    return { rule, mi: None, ours: None, result: "na", note: "", }
+  }
+  if mi_txt is Some(_) && ours_txt is None {
+    let note = if rule.our_path == "-" { rule.note } else { "" }
+    return { rule, mi: mi_txt, ours: None, result: "missing", note, }
+  }
+  if mi_txt is None && ours_txt is Some(_) {
+    return { rule, mi: None, ours: ours_txt, result: "extra", note: "", }
+  }
+  if same_value(mi_txt.unwrap(), ours_txt.unwrap()) {
+    return { rule, mi: mi_txt, ours: ours_txt, result: "equal", note: "", }
+  }
+  { rule, mi: mi_txt, ours: ours_txt, result: "diff", note: rule.note, }
+}
+
+// 报告里 mi 一列：字符串原样；其它按 Python json.dumps 的写法
+
+///|
+fn py_value_text(v : Json) -> String {
+  match v {
+    Json::String(s) => Some(s).unwrap()
+    _ => py_dumps(v)
+  }
+}
+
+///|
+fn same_value(mi_txt : String, ours_txt : String) -> Bool {
+  // 文本相等，或者两边都是数字且数值相等（MediaInfo 的 Rotation 写 0.000、我们写 0）
+  if mi_txt.trim().to_owned() == ours_txt.trim().to_owned() {
+    return true
+  }
+  match (parse_decimal(mi_txt), parse_decimal(ours_txt)) {
+    (Some(a), Some(b)) => a == b
+    _ => false
+  }
+}
+
+///|
+fn parse_decimal(s : String) -> String? {
+  // 十进制文本 → 规范化键（符号 + 去前导零的数字串 + 小数位），不是十进制就 None。
+  // 等价 Python 的 Decimal(a) == Decimal(b)：按数值比，0.000 与 0 相等。
+  let t = s.trim().to_owned().to_string()
+  if t == "" {
+    return None
+  }
+  let mut neg = false
+  let mut i = 0
+  let head = t[0:1].to_owned()
+  if head == "-" || head == "+" {
+    neg = head == "-"
+    i = 1
+  }
+  let mut int_part = ""
+  let mut frac_part = ""
+  let mut seen_dot = false
+  while i < t.length() {
+    let c = t[i:i + 1].to_owned()
+    if c == "." {
+      if seen_dot {
+        return None
+      }
+      seen_dot = true
+    } else if all_digits(c) {
+      if seen_dot {
+        frac_part = frac_part + c
+      } else {
+        int_part = int_part + c
+      }
+    } else {
+      return None
+    }
+    i = i + 1
+  }
+  if int_part == "" && frac_part == "" {
+    return None
+  }
+  let mut digits = (int_part + frac_part).trim_start(chars="0").to_owned()
+  let mut fl = frac_part.length()
+  while digits.length() > 0 &&
+        digits[digits.length() - 1:digits.length()].to_owned() == "0" &&
+        fl > 0 {
+    digits = digits[0:digits.length() - 1].to_owned()
+    fl = fl - 1
+  }
+  if digits == "" {
+    return Some("0") // 零就是零：0.000、-0、0 都相等
+  }
+  let sign = if neg { "-" } else { "" }
+  Some("\{sign}\{digits}e\{fl}")
+}
+
+///|
+fn compare_sample(
+  ctx : Ctx,
+  mi_doc : Json,
+  ours : Json?,
+  ours_note : String,
+) -> Array[RowResult] {
+  let results = []
+  let tracks = match
+    jobj(jobj(mi_doc, "media").unwrap_or(Json::empty_object()), "track") {
+    Some(Json::Array(a)) => a
+    _ => []
+  }
+  let general = {
+    let mut g = Json::empty_object()
+    for t in tracks {
+      if jstr(jobj(t, "@type")) == Some("General") {
+        g = t
+        break
+      }
+    }
+    g
+  }
+  let mi_media = []
+  for t in tracks {
+    if jstr(jobj(t, "@type")) != Some("General") {
+      mi_media.push(t)
+    }
+  }
+  let our_tracks = match ours {
+    Some(o) => tracks_of(o)
+    None => []
+  }
+  for rule in ctx.rows {
+    if rule.status == "out_of_scope" {
+      continue
+    }
+    if rule.mi_type == "*" {
+      for i, mi_t in mi_media {
+        // 章节表（Menu @typeorder=2）不是轨道，是我们的 chapters[]；通配行不拿它当轨比，索引仍按原位置对齐
+        if jstr(jobj(mi_t, "@type")) == Some("Menu") &&
+          jstr(jobj(mi_t, "@typeorder")) == Some("2") {
+          continue
+        }
+        let our_t = if i < our_tracks.length() {
+          Some(our_tracks[i])
+        } else {
+          None
+        }
+        results.push(compare_row(rule, Some(mi_t), our_t, ours))
+      }
+      continue
+    }
+    if rule.mi_type == "General" {
+      results.push(compare_row(rule, Some(general), None, ours))
+      continue
+    }
+    let mut targets = []
+    for t in tracks {
+      if jstr(jobj(t, "@type")) == Some(rule.mi_type) {
+        targets.push(t)
+      }
+    }
+    if rule.mi_type == "Menu" {
+      // 章节表轨（@typeorder=2）只用来比章节表；其余行只看章节轨本身
+      if rule.convert == "chapter_entries" {
+        let filtered = []
+        for t in targets {
+          if jstr(jobj(t, "@typeorder")) == Some("2") {
+            filtered.push(t)
+          }
+        }
+        if filtered.length() > 0 {
+          targets = filtered
+        } else {
+          let alt = []
+          for t in targets {
+            match jobj(t, "extra") {
+              Some(Json::Object(m)) => {
+                let mut any = false
+                for k, _ in m {
+                  if chapter_key(k) {
+                    any = true
+                  }
+                }
+                if any {
+                  alt.push(t)
+                }
+              }
+              _ => ()
+            }
+          }
+          targets = alt
+        }
+      } else {
+        let filtered = []
+        for t in targets {
+          if jstr(jobj(t, "@typeorder")) != Some("2") {
+            filtered.push(t)
+          }
+        }
+        targets = filtered
+      }
+    }
+    if targets.length() == 0 {
+      results.push({
+        rule,
+        mi: None,
+        ours: None,
+        result: "na",
+        note: "样本没有这种轨",
+      })
+      continue
+    }
+    for mi_t in targets {
+      let mut idx = -1
+      for i, t in mi_media {
+        if json_same_ref(t, mi_t) {
+          idx = i
+          break
+        }
+      }
+      let our_t = if idx >= 0 && idx < our_tracks.length() {
+        Some(our_tracks[idx])
+      } else {
+        None
+      }
+      results.push(compare_row(rule, Some(mi_t), our_t, ours))
+    }
+  }
+  // 语料里出现了、mapping.tsv 没登记的键：按漏报计，进分母。防止「没映射的字段被排出分母」。
+  let mapped_by_type : Map[String, Array[String]] = Map([])
+  for rule in ctx.rows {
+    if rule.mi_type == "*" {
+      for t in mi_media {
+        let ty = jstr(jobj(t, "@type")).unwrap_or("")
+        add_to_set(mapped_by_type, ty, rule.mi_field)
+      }
+    } else {
+      add_to_set(mapped_by_type, rule.mi_type, rule.mi_field)
+    }
+  }
+  // General 的键：按 JSON 文本里的出现顺序
+  match general {
+    Json::Object(gm) =>
+      for key, _ in gm {
+        if key == "@type" {
+          continue
+        }
+        if key == "extra" {
+          match gm.get("extra") {
+            Some(Json::Object(em)) =>
+              for ek, ev in em {
+                if !set_has(mapped_by_type, "General", "extra." + ek) {
+                  results.push(
+                    unmapped_result("General", "extra." + ek, ev, ours),
+                  )
+                }
+              }
+            _ => ()
+          }
+          continue
+        }
+        if !set_has(mapped_by_type, "General", key) {
+          results.push(
+            unmapped_result(
+              "General",
+              key,
+              gm.get(key).unwrap_or(Json::null()),
+              ours,
+            ),
+          )
+        }
+      }
+    _ => ()
+  }
+  for mi_t in mi_media {
+    let ty = jstr(jobj(mi_t, "@type")).unwrap_or("")
+    match mi_t {
+      Json::Object(tm) =>
+        for key, _ in tm {
+          if key == "@type" {
+            continue
+          }
+          if key == "extra" {
+            match tm.get("extra") {
+              Some(Json::Object(em)) =>
+                for ek, ev in em {
+                  if ty == "Menu" && chapter_key(ek) {
+                    continue // 章节表的键，由 extra._HH_MM_SS_mmm 那行负责
+                  }
+                  if !set_has(mapped_by_type, ty, "extra." + ek) {
+                    results.push(unmapped_result(ty, "extra." + ek, ev, ours))
+                  }
+                }
+              _ => ()
+            }
+            continue
+          }
+          if !set_has(mapped_by_type, ty, key) &&
+            !set_has(mapped_by_type, "*", key) {
+            results.push(
+              unmapped_result(
+                ty,
+                key,
+                tm.get(key).unwrap_or(Json::null()),
+                ours,
+              ),
+            )
+          }
+        }
+      _ => ()
+    }
+  }
+  if ours is None {
+    // 我们的 JSON 敹个没有：可比的行全部记「未接通」，理由写清楚。
+    let fixed = []
+    for r in results {
+      if r.result == "unavailable" && r.note == "" {
+        fixed.push({
+          rule: r.rule,
+          mi: r.mi,
+          ours: r.ours,
+          result: r.result,
+          note: ours_note,
+        })
+      } else {
+        fixed.push(r)
+      }
+    }
+    return fixed
+  }
+  results
+}
+
+///|
+fn add_to_set(m : Map[String, Array[String]], ty : String, f : String) -> Unit {
+  match m.get(ty) {
+    Some(arr) => if !arr.contains(f) { arr.push(f) }
+    None => m[ty] = [f]
+  }
+}
+
+///|
+fn set_has(m : Map[String, Array[String]], ty : String, f : String) -> Bool {
+  match m.get(ty) {
+    Some(arr) => arr.contains(f)
+    None => false
+  }
+}
+
+///|
+fn json_same_ref(a : Json, b : Json) -> Bool {
+  // Python list.index 按 == 比较；这里用结构相等替代（MediaInfo 轨不会出现两条完全相同的轨）
+  Json::equal(a, b)
+}
+
+///|
+fn unmapped_result(
+  mi_type : String,
+  field : String,
+  mi_value : Json,
+  ours : Json?,
+) -> RowResult {
+  let rule = mk_rule_unmapped(mi_type, field)
+  // 我们的 JSON 敹个没有 → 未接通；有但没这个键 → 正常漏报。两种都进分母，分开呈现。
+  if mi_value is Json::Null {
+    return { rule, mi: None, ours: None, result: "na", note: "", }
+  }
+  let res = if ours is None { "unavailable" } else { "missing" }
+  {
+    rule,
+    mi: Some(py_value_text(mi_value)),
+    ours: None,
+    result: res,
+    note: rule.note,
+  }
+}
+
+// 一行报告记录（样本 + 规则 + 两边值 + 结果 + 说明）
+
+///|
+struct Rec {
+  sample : String
+  r : RowResult
+}
+
+///|
+// 语料路径的规范形：去掉所有 ./ 段、重复斜线和结尾的 /（路径中间的 ./ 和 // 也算），仓库内绝对路径转相对，方便和默认语料比
+fn normalized_corpus(corpus : String) -> String {
+  let absolute = starts_with(corpus, "/")
+  let parts = []
+  for seg in split_str(corpus, "/") {
+    if seg != "" && seg != "." {
+      parts.push(seg)
+    }
+  }
+  let mut rel = parts.join("/")
+  if absolute {
+    rel = "/" + rel
+    let cwd = @env.current_dir().unwrap_or("")
+    if cwd != "" && starts_with(rel, cwd + "/") {
+      rel = rel[cwd.length() + 1:rel.length()].to_owned()
+    }
+  }
+  rel
+}
+
+///|
+fn is_default_corpus(corpus : String) -> Bool {
+  normalized_corpus(corpus) == "tests/corpus/samples"
+}
+
+///|
+// 标签能不能当普通文字显示：含路径分隔符、盘符路径、控制字符（含换行、制表、DEL）就不行
+fn label_unsafe(l : String) -> Bool {
+  if windows_path_start(l) >= 0 {
+    return true
+  }
+  for (_, c) in l.iter2() {
+    if c == '/' || c == '\\' || c < ' ' || c == '\u{7f}' {
+      return true
+    }
+  }
+  false
+}
+
+///|
+// 只有普通文件名才回显：含空白、路径分隔符、盘符、控制字符的一律整体隐去（不猜它是不是路径）
+fn plain_name(s : String) -> Bool {
+  if label_unsafe(s) {
+    return false
+  }
+  for (_, c) in s.iter2() {
+    if c == ' ' || c == '\t' {
+      return false
+    }
+  }
+  true
+}
+
+///|
+// 去掉表格单元里的反引号与空白（和 tests/corpus/generate.mbtx 的清单读法一致）
+fn manifest_cell(s : String) -> String {
+  s.trim(chars=" `").to_owned()
+}
+
+///|
+// 读 tests/corpus/MANIFEST.md 的样本表（`| \`文件名\` | 字节数 | sha256 | 用途 |`），只取样本名；
+// 表行一条都没有、名字为空 / 带路径分隔符 / 以 . 开头、重名、列数不足都拒绝。默认语料的缺样本核对以它为准。
+async fn manifest_names(path : String) -> Result[Array[String], String] {
+  if !@fs.exists(path) {
+    return Err("清单不存在：\{path}")
+  }
+  let names : Array[String] = []
+  let text = Ok(@fs.read_text(path)) catch { e => Err(e) }
+  match text {
+    Err(_) => return Err("清单读不了：\{path}")
+    Ok(t) =>
+      for line in split_str(t, "\n") {
+        let l = line.trim().to_owned()
+        if !starts_with(l, "| `") {
+          continue
+        }
+        let cols = split_str(l, "|")
+        if cols.length() < 5 {
+          return Err("表格行列数不足 5：\{head(l, 60)}")
+        }
+        let name = manifest_cell(cols[1])
+        if name == "" ||
+          contains(name, "/") ||
+          contains(name, "\\") ||
+          starts_with(name, ".") {
+          return Err("样本名不合法：\{head(name, 60)}")
+        }
+        if names.contains(name) {
+          return Err("重复条目：\{name}")
+        }
+        names.push(name)
+      }
+  }
+  if names.length() == 0 {
+    return Err("清单里没有样本表行：\{path}")
+  }
+  Ok(names)
+}
+
+///|
+// 对照件目录里有、语料里没有的样本名（对照件名核对；目录不存在就当没有）
+async fn missing_samples(
+  expected : String,
+  names : Array[String],
+) -> Array[String] {
+  let missing = []
+  if !@fs.exists(expected) {
+    return missing
+  }
+  for name in @fs.readdir(expected, sort=true) {
+    if !ends_with(name, ".mediainfo.json") {
+      continue
+    }
+    let sample = name[0:name.length() - ".mediainfo.json".length()].to_owned()
+    if !names.contains(sample) {
+      missing.push(sample)
+    }
+  }
+  missing
+}
+
+///|
+async fn cmd_diff(ctx : Ctx, only : String?) -> Unit {
+  if !corpus_dir_ok(ctx.corpus) {
+    die(
+      "语料目录不存在或不是目录（路径不进报告）；样本先在仓库根目录用 moonx --experimental-policy tests/corpus/generate.policy.json tests/corpus/generate.mbtx 生成",
+    )
+  }
+  let names = samples(ctx.corpus)
+  // 出报告前的门禁：缺证、空语料、--sample 无匹配、默认语料少样本——都点名并非零退出，原有报告不动
+  match only {
+    Some(x) =>
+      if !names.contains(x) {
+        // 名字只在是普通文件名时回显，带空白 / 路径 / 控制字符的整体隐去
+        let shown = if plain_name(x) { x } else { "<path>" }
+        die(
+          "--sample \{shown}：语料里没有这个样本（语料共 \{names.length()} 个）；没出报告，原有报告未动",
+        )
+      }
+    None => {
+      if names.length() == 0 {
+        die(
+          "语料目录为空（0 个样本）；没出报告，原有报告未动",
+        )
+      }
+      if is_default_corpus(ctx.corpus) {
+        // 独立依据：tests/corpus/MANIFEST.md 的样本表（个数不写死）；语料里缺哪个点名哪个，
+        // 不靠 expected/ 目录清点——样本和对照件同时缺时这里照样能抓到
+        let manifest = manifest_names(manifest_default)
+        match manifest {
+          Err(msg) =>
+            die(
+              "默认语料清单 \{manifest_default} 读不了或格式不对——\{msg}；没出报告，原有报告未动",
+            )
+          Ok(wanted) => {
+            let absent = []
+            for n in wanted {
+              if !names.contains(n) {
+                absent.push(n)
+              }
+            }
+            if absent.length() > 0 {
+              die(
+                "默认语料缺样本（\{manifest_default} 列了、语料里没有）：\{absent.join("、")}；没出报告，原有报告未动",
+              )
+            }
+          }
+        }
+        // 对照件名核对照旧：对照件有、语料没有也点名
+        let missing = missing_samples(ctx.expected, names)
+        if missing.length() > 0 {
+          die(
+            "默认语料缺样本（对照件有、语料里没有）：\{missing.join("、")}；没出报告，原有报告未动",
+          )
+        }
+      }
+    }
+  }
+  let rows = []
+  let notes = []
+  // 本次实际参与比较的对照文档（含 MediaInfo 兜底出来的那份），报告里的语料观测按它统计
+  let docs : Array[Json] = []
+  for name in names {
+    if only is Some(_) && only.unwrap() != name {
+      continue
+    }
+    let (mi_doc, mi_why) = load_expected(ctx, name)
+    if mi_doc is None {
+      // 对照件缺证不能静默缩分母：全部样本都要有对照才出报告
+      die(
+        "\{name}: 对照件缺证——\{mi_why}；全部样本都要有对照才出报告，原有报告未动",
+      )
+    }
+    docs.push(mi_doc.unwrap())
+    let (ours, ours_note) = load_ours(ctx, name)
+    let ours_note = sanitize(ours_note)
+    if ours is None {
+      notes.push("\{name}: 我们的 JSON 拿不到 —— \{ours_note}")
+    }
+    for r in compare_sample(ctx, mi_doc.unwrap(), ours, ours_note) {
+      rows.push({ sample: name, r, })
+    }
+  }
+  write_report(ctx, rows, notes, only, docs)
+}
+
+// ---------------------------------------------------------------- 报告
+
+// 计数器：按首次出现的顺序记（等价 Python Counter 的插入序）
+
+///|
+struct Counter {
+  keys : Array[String]
+  counts : Map[String, Int32]
+}
+
+///|
+fn Counter::new() -> Counter {
+  { keys: [], counts: Map([]), }
+}
+
+///|
+fn Counter::add(self : Counter, k : String, n~ : Int32 = 1) -> Unit {
+  match self.counts.get(k) {
+    Some(c) => self.counts[k] = c + n
+    None => {
+      self.keys.push(k)
+      self.counts[k] = n
+    }
+  }
+}
+
+///|
+fn Counter::get(self : Counter, k : String) -> Int32 {
+  self.counts.get(k).unwrap_or(0)
+}
+
+// most_common()：按次数降序，次数相同按首次出现顺序
+
+///|
+fn Counter::most_common(self : Counter) -> Array[(String, Int32)] {
+  let items = []
+  for k in self.keys {
+    items.push((k, self.counts[k]))
+  }
+  // 稳定排序：按次数降序
+  let mut i = 1
+  while i < items.length() {
+    let x = items[i]
+    let mut j = i - 1
+    while j >= 0 && items[j].1 < x.1 {
+      items[j + 1] = items[j]
+      j = j - 1
+    }
+    items[j + 1] = x
+    i = i + 1
+  }
+  items
+}
+
+///|
+fn Counter::py_dict(self : Counter) -> String {
+  let parts = []
+  for k in self.keys {
+    parts.push("'\{k}': \{self.counts[k]}")
+  }
+  "{" + parts.join(", ") + "}"
+}
+
+///|
+fn in_den(c : Counter) -> Int32 {
+  let mut d = 0
+  for k in in_denominator {
+    d = d + c.get(k)
+  }
+  d
+}
+
+///|
+fn cov(c : Counter) -> String {
+  let d = in_den(c)
+  let eq = c.get("equal")
+  if d > 0 {
+    "\{eq}/\{d}"
+  } else {
+    "0/0"
+  }
+}
+
+///|
+fn add_counter(dst : Counter, src : Counter) -> Unit {
+  for k in src.keys {
+    dst.add(k, n=src.get(k))
+  }
+}
+
+///|
+fn str_or_none(s : String?) -> String {
+  s.unwrap_or("None")
+}
+
+///|
+async fn write_report(
+  ctx : Ctx,
+  rows : Array[Rec],
+  notes : Array[String],
+  only : String?,
+  docs : Array[Json],
+) -> Unit {
+  // docs：本次实际参与比较的对照文档（含 MediaInfo 兜底），语料观测按它统计、不重扫 expected/
+  let by_cat : Map[String, Counter] = Map([])
+  let missing = Counter::new()
+  let unavailable = Counter::new()
+  let pend = Counter::new()
+  let extras = Counter::new()
+  let unver = Counter::new()
+  let diffs = []
+  for rec in rows {
+    let rule = rec.r.rule
+    let res = rec.r.result
+    let ck = rule.category + "\u{1f}" + rule.tier
+    let c = match by_cat.get(ck) {
+      Some(c) => c
+      None => {
+        let c = Counter::new()
+        by_cat[ck] = c
+        c
+      }
+    }
+    c.add(res)
+    let key = rule.category +
+      "\u{1f}" +
+      rule.mi_type +
+      "\u{1f}" +
+      rule.mi_field +
+      "\u{1f}" +
+      rule.our_path
+    if res == "missing" {
+      missing.add(key)
+    } else if res == "unavailable" {
+      unavailable.add(key)
+    } else if res == "pending" {
+      pend.add(key)
+    } else if res == "diff" {
+      diffs.push(rec)
+    } else if res == "extra" {
+      extras.add(key)
+    } else if res == "unverified" {
+      unver.add(
+        rule.category + "\u{1f}" + rule.mi_type + "\u{1f}" + rule.mi_field,
+      )
+    }
+  }
+  let total = Counter::new()
+  let core = Counter::new()
+  let longtail = Counter::new()
+  let undet = Counter::new()
+  for ck, c in by_cat {
+    add_counter(total, c)
+    let tier = split_str(ck, "\u{1f}")[1]
+    if tier == "core" {
+      add_counter(core, c)
+    } else if tier == "longtail" {
+      add_counter(longtail, c)
+    } else {
+      add_counter(undet, c)
+    }
+  }
+  // 输出来源：默认命令原样写；自定义命令 / --ours-json 目录的路径与命令文本不进报告
+  let src = match ctx.ours_json {
+    Some(_) => "`<自定义 --ours-json 目录（路径不进报告）>`"
+    None =>
+      if ctx.ours_cmd == default_ours_cmd {
+        "`\{default_ours_cmd}`"
+      } else {
+        "`<自定义 --ours-cmd（命令文本不进报告）>`"
+      }
+  }
+  // --corpus-label 只当普通标签用：普通中文和空格照写；含路径分隔符、盘符、控制字符（含换行、制表）的只写 <path>
+  let where_ = match ctx.corpus_label {
+    Some(l) =>
+      if label_unsafe(l) {
+        "`<path>`（自定义语料标签里含路径或控制字符，不进报告）"
+      } else {
+        "`\{sanitize(l)}`"
+      }
+    None => corpus_where(ctx.corpus)
+  }
+  let n_samples = distinct_samples(rows)
+  let n_unwired = distinct_unwired(rows)
+  let out = []
+  out.push("# MediaInfo 26.12 对照报告\n")
+  out.push(
+    "语料：\{where_}（\{n_samples} 个样本）；我们的输出来源：\{src}。",
+  )
+  out.push(
+    "覆盖率 = 相等 ÷ (相等 + 不同 + 漏报 + 待核 + 未接通)，只算 mapping.tsv 里 status=map / pending 的行；out_of_scope 不进分母，unverified（没样本）单列，多报单列。" +
+    "\n\n**未接通 \{n_unwired}/\{n_samples} 个样本**（我们的 JSON 整个拿不到：命令失败、输出不是 JSON、或还没接 CLI）——" +
+    "这些字段进分母、记「未接通」，和「正常漏报」分开列。\n",
+  )
+  out.push(
+    "| 类别 | 核心 相等/可验证 | 长尾 相等/可验证 | 未定 相等/可验证 | 全部 |",
+  )
+  out.push("|---|---|---|---|---|")
+  for cat in categories {
+    let has = cat_has(by_cat, cat)
+    if has {
+      let c = Counter::new()
+      add_counter(c, cat_counter(by_cat, cat, "core"))
+      add_counter(c, cat_counter(by_cat, cat, "longtail"))
+      add_counter(c, cat_counter(by_cat, cat, "undetermined"))
+      let cc = cat_counter(by_cat, cat, "core")
+      let cl = cat_counter(by_cat, cat, "longtail")
+      let cu = cat_counter(by_cat, cat, "undetermined")
+      out.push("| \{cat} | \{cov(cc)} | \{cov(cl)} | \{cov(cu)} | \{cov(c)} |")
+    } else if cat == "unmapped" {
+      out.push(
+        "| \{cat} | — | — | — | 0（语料里出现的键都已登记进 mapping.tsv） |",
+      )
+    } else {
+      out.push("| \{cat} | — | — | — | 无样本（未验证） |")
+    }
+  }
+  out.push(
+    "| **合计** | **\{cov(core)}** | \{cov(longtail)} | \{cov(undet)} | **\{cov(total)}** |\n",
+  )
+  out.push("结果分布（全部）：\{total.py_dict()}\n")
+  if notes.length() > 0 {
+    out.push(
+      "## 未接通 / 命令失败（我们的 JSON 整个拿不到；进分母）\n",
+    )
+    for n in notes {
+      out.push("- \{n}")
+    }
+    out.push("")
+  }
+  out.push(
+    "## 未接通的字段（按出现次数；样本级原因见上）\n",
+  )
+  out.push("| 次数 | 类别 | MI 轨 | MI 字段 |")
+  out.push("|---|---|---|---|")
+  for (k, n) in unavailable.most_common() {
+    let p = split_str(k, "\u{1f}")
+    out.push("| \{n} | \{p[0]} | \{p[1]} | `\{p[2]}` |")
+  }
+  out.push(
+    "\n## 正常漏报（我们的 JSON 有，这个字段没有；按出现次数）\n",
+  )
+  out.push("| 次数 | 类别 | MI 轨 | MI 字段 | 我们的字段 |")
+  out.push("|---|---|---|---|---|")
+  for (k, n) in missing.most_common() {
+    let p = split_str(k, "\u{1f}")
+    out.push("| \{n} | \{p[0]} | \{p[1]} | `\{p[2]}` | `\{p[3]}` |")
+  }
+  out.push(
+    "\n## 待核（MediaInfo 报了、含义没核清；进分母，不给相等）\n",
+  )
+  out.push("| 次数 | 类别 | MI 轨 | MI 字段 | 我们的字段 |")
+  out.push("|---|---|---|---|---|")
+  for (k, n) in pend.most_common() {
+    let p = split_str(k, "\u{1f}")
+    out.push("| \{n} | \{p[0]} | \{p[1]} | `\{p[2]}` | `\{p[3]}` |")
+  }
+  out.push("\n## 差异登记（两边都有、值不同）\n")
+  out.push("| 样本 | MI 轨 | MI 字段 | MI 值 | 我们 | 说明 |")
+  out.push("|---|---|---|---|---|---|")
+  for rec in diffs {
+    let r = rec.r.rule
+    out.push(
+      "| \{rec.sample} | \{r.mi_type} | `\{r.mi_field}` | \{str_or_none(rec.r.mi)} | \{str_or_none(rec.r.ours)} | \{rec.r.note} |",
+    )
+  }
+  out.push("\n## 多报（我们有、MediaInfo 没报；不进分母）\n")
+  out.push("| 次数 | 类别 | MI 轨 | MI 字段 | 我们的字段 |")
+  out.push("|---|---|---|---|---|")
+  for (k, n) in extras.most_common() {
+    let p = split_str(k, "\u{1f}")
+    out.push("| \{n} | \{p[0]} | \{p[1]} | `\{p[2]}` | `\{p[3]}` |")
+  }
+  out.push("\n## 未验证（没样本；不进分母）\n")
+  out.push("| 次数 | 类别 | MI 轨 | MI 字段 |")
+  out.push("|---|---|---|---|")
+  for (k, n) in sorted_items(unver) {
+    let p = split_str(k, "\u{1f}")
+    out.push("| \{n} | \{p[0]} | \{p[1]} | `\{p[2]}` |")
+  }
+  out.push("")
+  if only is Some(_) {
+    let name = only.unwrap()
+    out.push("## 逐字段：\{name}\n")
+    out.push(
+      "| 类别 | 层 | MI 轨 | MI 字段 | 我们的字段 | MI 值 | 我们 | 结果 |",
+    )
+    out.push("|---|---|---|---|---|---|---|---|")
+    for rec in rows {
+      let r = rec.r.rule
+      out.push(
+        "| \{r.category} | \{r.tier} | \{r.mi_type} | `\{r.mi_field}` | `\{r.our_path}` | \{str_or_none(rec.r.mi)} | \{str_or_none(rec.r.ours)} | \{rec.r.result} |",
+      )
+    }
+    out.push("")
+    println(out.join("\n"))
+    return
+  }
+  let results = []
+  for rec in rows {
+    results.push({
+      mi_type: rec.r.rule.mi_type,
+      mi_field: rec.r.rule.mi_field,
+      result: rec.r.result,
+    })
+  }
+  let text = out.join("\n") +
+    "\n" +
+    explain_text(ctx, results, observed_keys_of_docs(docs))
+  @fs.write_text(here_dir + "/report.md", text)
+  @fs.write_text(here_dir + "/report.json", report_json(rows))
+  let marker = "\n## 未接通 / 命令失败"
+  let idx = text.find_or_empty(marker)
+  println(if idx >= 0 { text[0:idx].to_owned() } else { text })
+  println("→ \{here_dir}/report.md")
+}
+
+// 报告里的记录：Python json.dumps(..., ensure_ascii=False, indent=1) 的同一组键
+
+///|
+fn report_json(rows : Array[Rec]) -> String {
+  let arr = []
+  for rec in rows {
+    let r = rec.r.rule
+    let m = Map([])
+    m["sample"] = Json::string(rec.sample)
+    m["category"] = Json::string(r.category)
+    m["tier"] = Json::string(r.tier)
+    m["mi_type"] = Json::string(r.mi_type)
+    m["mi_field"] = Json::string(r.mi_field)
+    m["our_path"] = Json::string(r.our_path)
+    m["mi"] = match rec.r.mi {
+      Some(s) => Json::string(s)
+      None => Json::null()
+    }
+    m["ours"] = match rec.r.ours {
+      Some(s) => Json::string(s)
+      None => Json::null()
+    }
+    m["result"] = Json::string(rec.r.result)
+    m["note"] = Json::string(rec.r.note)
+    arr.push(Json::object(m))
+  }
+  Json::array(arr).stringify(indent=1)
+}
+
+///|
+fn sorted_items(c : Counter) -> Array[(String, Int32)] {
+  let items = []
+  for k in c.keys {
+    items.push((k, c.counts[k]))
+  }
+  items.sort()
+  items
+}
+
+///|
+fn cat_has(by_cat : Map[String, Counter], cat : String) -> Bool {
+  for t in ["core", "longtail", "undetermined"] {
+    if by_cat.get(cat + "\u{1f}" + t) is Some(_) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn cat_counter(
+  by_cat : Map[String, Counter],
+  cat : String,
+  tier : String,
+) -> Counter {
+  match by_cat.get(cat + "\u{1f}" + tier) {
+    Some(c) => c
+    None => Counter::new()
+  }
+}
+
+///|
+fn distinct_samples(rows : Array[Rec]) -> Int32 {
+  let seen = []
+  for r in rows {
+    if !seen.contains(r.sample) {
+      seen.push(r.sample)
+    }
+  }
+  seen.length()
+}
+
+///|
+fn distinct_unwired(rows : Array[Rec]) -> Int32 {
+  let seen = []
+  for r in rows {
+    if r.r.result == "unavailable" && !seen.contains(r.sample) {
+      seen.push(r.sample)
+    }
+  }
+  seen.length()
+}
+
+// 报告里的语料标识：默认相对路径（含 ./ 前缀）标成仓库内默认语料；别的只写「自定义」，路径不进报告，也不假称同一语料
+
+///|
+fn corpus_where(corpus : String) -> String {
+  let rel = normalized_corpus(corpus)
+  if rel == "tests/corpus/samples" {
+    return "`tests/corpus/samples`（仓库内默认语料；样本以 tests/corpus/generate.mbtx 重生成，sha256 见 tests/corpus/MANIFEST.md）"
+  }
+  "自定义语料目录（路径不进报告；不保证与仓库默认语料相同，请按 tests/corpus/MANIFEST.md 的 sha256 核对）"
+}
+
+// ---------------------------------------------------------------- 分母对账（explain）
+
+///|
+let reason_rules : Array[(String, Array[String])] = [
+  (
+    "文件系统派生（文件名后缀、文件时间戳），不是文件里写的事实",
+    ["文件系统", "文件名后缀"],
+  ),
+  (
+    "完整性检查（项目立项时裁掉的超越项），不扩项",
+    ["完整性检查"],
+  ),
+  (
+    "MediaInfo 标注自己的读取来源，不是文件里的事实",
+    ["标注自己", "来源标注", "读取来源"],
+  ),
+  (
+    "同一事实已在别处进分母（镜像 / 并入 / 显示版 / 由 codec_id 唯一决定），不重复计",
+    ["不重复计", "同一事实"],
+  ),
+  (
+    "结构信息（数组顺序、两条 Menu 轨的序号），不是文件里的事实",
+    ["数组顺序", "序号，结构信息"],
+  ),
+]
+
+// 口径校正（22:33 指挥令）之前被当作「派生量 / 判断」排除、现在进分母的行，留档用
+
+///|
+let reclassified_in : Array[String] = [
+  "General.IsStreamable", "Other.TimeCode_LastFrame", "Other.extra.Encoded_Date",
+  "Other.extra.Tagged_Date", "Video.DisplayAspectRatio", "Video.colour_description_present",
+  "Audio.FrameRate", "Audio.Compression_Mode", "Text.MuxingMode", "Menu.extra.Encoded_Date",
+  "Menu.extra.Tagged_Date",
+]
+
+// 把 out_of_scope 的理由归到几大类；「同上」沿用上一行的类。
+
+///|
+fn reason_group(note : String, previous : String?) -> String {
+  if starts_with(note, "同上") {
+    return previous.unwrap_or("其它（理由见 note）")
+  }
+  for (name, keys) in reason_rules {
+    for k in keys {
+      if contains(note, k) {
+        return name
+      }
+    }
+  }
+  "其它（理由见 note）"
+}
+
+// 进 explain 的结果：只带 (流类型, 字段, 结果)
+
+///|
+struct ExplainRow {
+  mi_type : String
+  mi_field : String
+  result : String
+}
+
+///|
+// results：report.json 的逐行结果；observed：语料观测（diff 报告按本次实际比较的对照文档算，explain 子命令按 expected/ 目录算）
+async fn explain_text(
+  ctx : Ctx,
+  results : Array[ExplainRow],
+  observed : Counter,
+) -> String {
+  // 分母对账：进分母的每行多少次、不进分母的每行为什么；31 与 36、旧新分母的差别。
+  let occ = Counter::new()
+  for r in results {
+    occ.add(r.mi_type + "\u{1f}" + r.mi_field + "\u{1f}" + r.result)
+  }
+  let out = []
+  out.push("## 分母对账（mapping.tsv × 本次结果）\n")
+  out.push(
+    "进分母的只有 status=map / pending 的行；每行的「可比次数」= 相等 + 不同 + 漏报 + 待核 + 未接通，也就是 MediaInfo 在语料上报出这个字段的次数。\n",
+  )
+  out.push(
+    "| 层 | 类别 | MI 轨 | MI 字段 | 我们的字段 | 可比次数 | 结果 |",
+  )
+  out.push("|---|---|---|---|---|---|---|")
+  let sums = Counter::new()
+  for row in ctx.rows {
+    if row.status != "map" && row.status != "pending" {
+      continue
+    }
+    let mut n = 0
+    for k in in_denominator {
+      n = n + occ.get(row.mi_type + "\u{1f}" + row.mi_field + "\u{1f}" + k)
+    }
+    sums.add(row.tier, n~)
+    let res = []
+    for k in in_denominator {
+      let c = occ.get(row.mi_type + "\u{1f}" + row.mi_field + "\u{1f}" + k)
+      if c > 0 {
+        res.push("\{k}=\{c}")
+      }
+    }
+    let mark = if row.status == "pending" { "（待核）" } else { "" }
+    out.push(
+      "| \{row.tier}\{mark} | \{row.category} | \{row.mi_type} | `\{row.mi_field}` | `\{row.our_path}` | \{n} | \{res.join("，")} |",
+    )
+  }
+  let total_n = in_den_all(sums) // sums 按层级计，不是按结果计
+  let sc = sums.get("core")
+  let sl = sums.get("longtail")
+  let su = sums.get("undetermined")
+  out.push(
+    "\n小计：核心 \{sc}，长尾 \{sl}，未定 \{su}，全部 \{total_n}。\n",
+  )
+  out.push("### status=out_of_scope：不进分母的行，按理由归类\n")
+  let group_names = []
+  let groups : Map[String, Array[String]] = Map([])
+  let mut prev : String? = None
+  for row in ctx.rows {
+    if row.status == "out_of_scope" {
+      let g = reason_group(row.note, prev)
+      prev = Some(g)
+      match groups.get(g) {
+        Some(items) => items.push(row.mi_type + ".`" + row.mi_field + "`")
+        None => {
+          group_names.push(g)
+          groups[g] = [row.mi_type + ".`" + row.mi_field + "`"]
+        }
+      }
+    }
+  }
+  let total_oos = {
+    let mut t = 0
+    for g in group_names {
+      t = t + groups[g].length()
+    }
+    t
+  }
+  // sorted(groups.items(), key=lambda kv: -len(kv[1]))：稳定排序，按组大小降序
+  let ordered = []
+  for g in group_names {
+    ordered.push(g)
+  }
+  let mut i = 1
+  while i < ordered.length() {
+    let x = ordered[i]
+    let mut j = i - 1
+    while j >= 0 && groups[ordered[j]].length() < groups[x].length() {
+      ordered[j + 1] = ordered[j]
+      j = j - 1
+    }
+    ordered[j + 1] = x
+    i = i + 1
+  }
+  for g in ordered {
+    out.push("- **\{g}**（\{groups[g].length()}）：\{groups[g].join("、")}")
+  }
+  out.push("\n小计 \{total_oos} 行。\n")
+  // 官方表里有名字的 out_of_scope 行 vs mapping 里全部：差的是运行时动态键
+  let official_res = load_official(ctx)
+  let official_names = Map([]) // kind -> 字段名集合（JSON 键名）
+  let all_names = []
+  match official_res {
+    Ok(official) =>
+      for k in stream_kinds {
+        let arr = []
+        match official.kinds.get(k) {
+          Some(items) =>
+            for (n, _) in items {
+              let jn = json_key_unalias(n)
+              arr.push(jn)
+              if !all_names.contains(jn) {
+                all_names.push(jn)
+              }
+            }
+          None => ()
+        }
+        official_names[k] = arr
+      }
+    Err(_) => ()
+  }
+  let in_official = fn(r : Rule) -> Bool {
+    let name = json_key_alias(r.mi_field)
+    let hit = match official_names.get(r.mi_type) {
+      Some(arr) => arr.contains(name)
+      None => false
+    }
+    hit || (r.mi_type == "*" && all_names.contains(name))
+  }
+  let oos_rows = []
+  for r in ctx.rows {
+    if r.status == "out_of_scope" {
+      oos_rows.push(r)
+    }
+  }
+  let mut n_in_official = 0
+  let oos_dynamic = []
+  for r in oos_rows {
+    if in_official(r) {
+      n_in_official = n_in_official + 1
+    } else {
+      oos_dynamic.push(r.mi_type + ".`" + r.mi_field + "`")
+    }
+  }
+  let reclassified_text = {
+    let parts = []
+    for k in reclassified_in {
+      parts.push("`" + k + "`")
+    }
+    parts.join("、")
+  }
+  out.push(
+    "### 官方表计数与 mapping 计数的差别（之前的 31 与 36）\n",
+  )
+  out.push(
+    "`oracle.mbtx official` 只对**官方参数表里有名字的行**计数：现在是 \{n_in_official} 行 out_of_scope；mapping.tsv 里一共 \{total_oos} 行，多出来的是 MediaInfo 运行时才生成的键（\{if oos_dynamic.length() > 0 { oos_dynamic.join("、") } else { "无" }}），不在 `--Info-Parameters` 里。" +
+    "口径校正前这两个数是 31 和 36（当时多出的 5 个动态键里有 4 个是章节相关的 extra.* / @typeorder / StreamOrder，现在 Menu 的两个 extra 日期已进分母；`Menu.StreamOrder`、`Menu.@type` 两条和通配行重复，已删，由 `*` 行管）。" +
+    "校正后从 out_of_scope 回到分母的有 \{reclassified_in.length()} 行：" +
+    reclassified_text +
+    "。\n",
+  )
+  out.push(
+    "### status=pending：已报但含义没核清，进分母、不给相等\n",
+  )
+  let mut npend = 0
+  for row in ctx.rows {
+    if row.status == "pending" {
+      let n = occ.get(row.mi_type + "\u{1f}" + row.mi_field + "\u{1f}pending")
+      npend = npend + n
+      out.push(
+        "- \{row.mi_type}.`\{row.mi_field}`：语料上 \{n} 次 —— \{row.note}",
+      )
+    }
+  }
+  out.push(
+    "\n小计 \{npend} 次。以前按「未验证」单列、不进分母，会让满分虚高；现在是可见缺口。（之前报的 23 次多算了 2 次：旧逻辑在 MediaInfo 没报这个字段的样本上也记了一次未验证，现在只在它真报了时记待核。）\n",
+  )
+  out.push(
+    "### 历史基线与当前分母（同一批 14 个样本；前两行仅为历史）\n",
+  )
+  out.push("| 版本 | 口径 | 核心 | 长尾 | 合计 |")
+  out.push("|---|---|---|---|---|")
+  out.push(
+    "| 历史：第 1 轮基线（无 JSON 输出） | 只按语料出现的键映射，31 项排除、6 项未验证不进分母 | 0/521 | 0/313 | 0/834 |",
+  )
+  out.push(
+    "| 历史：官方全表守门（无 JSON 输出） | 语料出现未登记的键按漏报计，补 4 个键；章节键改正 | 0/522 | 0/318 | 0/840 |",
+  )
+  out.push(
+    "| 当前口径分母 | 口径校正：\{reclassified_in.length()} 项技术事实回归分母、3 项改待核进分母、未映射键层级「未定」 | \{sc} | \{sl} | \{total_n} |",
+  )
+  out.push(
+    "\n旧基线记录保留不改，数字只增不减：每次口径变化都把之前被排除的事实请回分母，所以覆盖率不会因为改口径而变高。\n",
+  )
+  out.push("### 未接通 vs 正常漏报\n")
+  out.push(
+    "未接通 = 我们的 JSON 整个拿不到（命令失败、输出不是 JSON、CLI 还没接），样本级原因在报告开头；正常漏报 = 我们的 JSON 有、这个字段没有。两种都进分母，分开列是为了看清楚缺口在哪一层。\n",
+  )
+  let mut na = 0
+  for r in results {
+    if r.result == "na" {
+      na = na + 1
+    }
+  }
+  out.push("### 缺样本 / 没报（na）：\{na} 次\n")
+  out.push(
+    "MediaInfo 在该样本上没报这个字段（没有章节轨、ProRes 没有 Format_Level…）。既不算相等也不算漏报。章节的键格式已在本地用 ffmpeg 造的 2 章节 MP4/MOV 上核过（样本不入库，造法见 README），语料补了章节样本这些行就从 na 变成可比。\n",
+  )
+  out.push("### 官方参数表对账（四个口径分开数，再桥接）\n")
+  match official_res {
+    Ok(official) => {
+      let acc = official_accounting(official, ctx.rows, observed)
+      for line in accounting_text(acc) {
+        out.push(line)
+      }
+      out.push("")
+    }
+    Err(msg) =>
+      out.push(
+        "（官方参数表还没生成：\{msg}。装好 MediaInfo 26.12 后跑 `oracle.mbtx official` 再看这一节。）\n",
+      )
+  }
+  out.push("### 基线说明\n")
+  out.push(
+    "0/N 是本库还没有 JSON 输出时的漏报基线，**仅为历史**；当前成绩以本次 diff 结果为准（相等 ÷ 分母，见上表）。命令跑不起来 / 输出不是 JSON 的样本记「未接通」进分母，与正常漏报分开列。\n",
+  )
+  out.join("\n")
+}
+
+// ---------------------------------------------------------------- 官方参数表
+
+///|
+struct Official {
+  kinds : Map[String, Array[(String, String)]] // 流类型 -> [(参数名, 说明)]
+}
+
+// 读 --Info-Parameters 的导出。先核 sha256，换了版本就拒。
+// 导出文件不入库：没有就用隔离安装的 26.12 二进制现生成，写到 .oracle/。
+
+///|
+async fn load_official(ctx : Ctx) -> Result[Official, String] {
+  if !@fs.exists(official_path) {
+    match ctx.mediainfo {
+      Some(bin) => {
+        let v = match mi_version(ctx) {
+          Ok(v) => v
+          Err(_) => ""
+        }
+        if v != mediainfo_version {
+          return Err(
+            "官方参数表没生成，且找不到 MediaInfo \{mediainfo_version}（先跑 tests/oracle/install_mediainfo.mbtx）",
+          )
+        }
+        @fs.mkdir(".oracle", recursive=true, allow_existing=true)
+        let r = run_cmd(bin, ["--Info-Parameters"])
+        if r.rc != 0 {
+          return Err(
+            "--Info-Parameters 失败（退出码 \{r.rc}；诊断不回显）",
+          )
+        }
+        @fs.write_text(official_path, r.out)
+      }
+      None =>
+        return Err(
+          "官方参数表没生成，且找不到 MediaInfo \{mediainfo_version}（先跑 tests/oracle/install_mediainfo.mbtx）",
+        )
+    }
+  }
+  // 读不了（权限等）只给固定原因，不抛原始异常
+  let data_opt = Some(@fs.read_binary(official_path)) catch { _ => None }
+  let text_opt = Some(@fs.read_text(official_path)) catch { _ => None }
+  guard data_opt is Some(data) else {
+    return Err("官方参数表读不了（权限）")
+  }
+  guard text_opt is Some(text) else {
+    return Err("官方参数表读不了（权限）")
+  }
+  let got = @hex.encode(@sha256.sum256(data))
+  if got != official_sha256 {
+    return Err(
+      "官方参数表 sha256 对不上：\{got}（不是 26.12 的导出？重新导出并更新 SOURCES.md）",
+    )
+  }
+  let kinds = Map([])
+  let mut cur : String? = None
+  for raw in split_str(text, "\n") {
+    let line = rstrip(raw)
+    let (name_raw, note_raw) = if contains(line, "  :") {
+      let i = line.find_or_empty("  :")
+      (line[0:i].to_owned(), line[i + 3:line.length()].to_owned())
+    } else {
+      (line, "")
+    }
+    let name = name_raw.trim().to_owned()
+    let note = note_raw.trim().to_owned()
+    if cur is None && stream_kinds.contains(name) && note == "" {
+      cur = Some(name)
+      let empty : Array[(String, String)] = []
+      kinds[name] = empty
+      continue
+    }
+    if cur is Some(c) && name != "" {
+      if stream_kinds.contains(name) &&
+        note == "" &&
+        !exists_named(kinds[c], name) {
+        // 下一段的标题行
+        cur = Some(name)
+        let empty : Array[(String, String)] = []
+        kinds[name] = empty
+        continue
+      }
+      kinds[c].push((name, note))
+    }
+  }
+  Ok({ kinds, })
+}
+
+///|
+fn exists_named(items : Array[(String, String)], name : String) -> Bool {
+  for (n, _) in items {
+    if n == name {
+      return true
+    }
+  }
+  false
+}
+
+// 语料里 MediaInfo 实际报过的键：{(流类型, 键): 出现次数}。extra.X 合成 'extra.X'。
+
+///|
+// 一份对照文档里出现的 (流类型, 键)：同类型多轨按序号对应，extra.* 展开成 extra.<键>
+fn observed_add_doc(counts : Counter, doc : Json) -> Unit {
+  for t in mi_tracks(doc) {
+    let ty = jstr(jobj(t, "@type")).unwrap_or("")
+    match t {
+      Json::Object(m) =>
+        for k, v in m {
+          if k == "@type" {
+            continue
+          }
+          if k == "extra" && v is Json::Object(_) {
+            match v {
+              Json::Object(em) =>
+                for ek, _ in em {
+                  counts.add(ty + "\u{1f}" + "extra." + ek)
+                }
+              _ => ()
+            }
+          } else {
+            counts.add(ty + "\u{1f}" + k)
+          }
+        }
+      _ => ()
+    }
+  }
+}
+
+///|
+// 扫 expected/ 目录统计语料观测（official 子命令用，语义不变：以目录里的对照件为准）
+async fn observed_keys(expected : String) -> Counter {
+  let counts = Counter::new()
+  if !@fs.exists(expected) {
+    return counts
+  }
+  for name in @fs.readdir(expected, sort=true) {
+    if !ends_with(name, ".mediainfo.json") {
+      continue
+    }
+    let doc = @json.parse(
+      @fs.read_text(expected + "/" + name),
+      preserve_number_repr=true,
+    ) catch {
+      _ => Json::null()
+    }
+    observed_add_doc(counts, doc)
+  }
+  counts
+}
+
+///|
+// diff 报告用：按本次实际参与比较的对照文档统计（含 MediaInfo 兜底出来的那份；自定义子集只算子集）
+fn observed_keys_of_docs(docs : Array[Json]) -> Counter {
+  let counts = Counter::new()
+  for d in docs {
+    observed_add_doc(counts, d)
+  }
+  counts
+}
+
+///|
+fn mi_tracks(doc : Json) -> Array[Json] {
+  match jobj(jobj(doc, "media").unwrap_or(Json::empty_object()), "track") {
+    Some(Json::Array(a)) => a
+    _ => []
+  }
+}
+
+// 一条映射规则是否覆盖官方表里的 (流类型, 参数名) 条目；通配规则（mi_type=*）覆盖所有流类型。
+
+///|
+fn rule_matches_entry(rule : Rule, kind : String, name : String) -> Bool {
+  let fname = json_key_alias(rule.mi_field)
+  (rule.mi_type == kind || rule.mi_type == "*") && fname == name
+}
+
+///|
+struct Acc {
+  entries : Int32
+  covered : Int32
+  unlisted : Int32
+  rules : Int32
+  rules_by_status : Counter
+  rules_covering_entries : Int32
+  rule_entries : Int32
+  wildcard_rules : Array[(String, String, Int32)]
+  dynamic_rules : Array[String]
+  multi_rule_entries : Array[(String, Array[(String, String, String)])]
+  duplicate_rules : Array[String]
+  observed_keys : Int32
+  observed_occurrences : Int32
+  per_kind_entries : Map[String, Int32]
+  per_kind_covered : Map[String, Int32]
+}
+
+// 官方参数表 × 映射规则 × 语料观测 的对账。四个口径分开数，再给桥接（口径同 mapping.tsv，不另立）。
+
+///|
+fn official_accounting(
+  official : Official,
+  rows : Array[Rule],
+  observed : Counter,
+) -> Acc {
+  let entry_keys = [] // (kind, name) 首次出现顺序
+  let entry_rules : Map[String, Array[Rule]] = Map([]) // key -> Array[Rule]
+  for kind in stream_kinds {
+    match official.kinds.get(kind) {
+      Some(items) =>
+        for (name, _) in items {
+          let key = kind + "\u{1f}" + name
+          let rs = []
+          for r in rows {
+            if rule_matches_entry(r, kind, name) {
+              rs.push(r)
+            }
+          }
+          if rs.length() > 0 {
+            entry_keys.push(key)
+            entry_rules[key] = rs
+          }
+        }
+      None => die("官方表缺流类型段：\{kind}")
+    }
+  }
+  let entries = {
+    let mut e = 0
+    for kind in stream_kinds {
+      e = e + official.kinds.get(kind).unwrap().length()
+    }
+    e
+  }
+  let covered = entry_keys.length()
+  let rule_entry_count : Map[Int32, Int32] = Map([]) // rule idx -> 覆盖条目数
+  for key in entry_keys {
+    for r in entry_rules[key] {
+      rule_entry_count[r.idx] = rule_entry_count.get(r.idx).unwrap_or(0)
+      rule_entry_count[r.idx] = rule_entry_count[r.idx] + 1
+    }
+  }
+  let by_status = Counter::new()
+  for r in rows {
+    by_status.add(r.status)
+  }
+  let multi = []
+  for key in entry_keys {
+    let rs = entry_rules[key]
+    if rs.length() > 1 {
+      let p = split_str(key, "\u{1f}")
+      let list = []
+      for r in rs {
+        list.push((r.mi_type, r.mi_field, r.status))
+      }
+      multi.push((p[0] + "." + p[1], list))
+    }
+  }
+  let dup_counter = Counter::new()
+  for r in rows {
+    dup_counter.add(r.mi_type + "." + r.mi_field)
+  }
+  // dup 按首次出现顺序（Counter.most_common 同次数时按插入序）
+  let dup = {
+    let d = []
+    for k in dup_counter.keys {
+      if dup_counter.get(k) > 1 {
+        d.push(k)
+      }
+    }
+    d
+  }
+  let wildcard = []
+  let dynamic = []
+  for r in rows {
+    let c = rule_entry_count.get(r.idx).unwrap_or(0)
+    if r.mi_type == "*" && c > 0 {
+      wildcard.push((r.mi_type, r.mi_field, c))
+    }
+    if c == 0 {
+      dynamic.push(r.mi_type + "." + r.mi_field)
+    }
+  }
+  let rules_covering = {
+    let mut n = 0
+    for _, c in rule_entry_count {
+      if c > 0 {
+        n = n + 1
+      }
+    }
+    n
+  }
+  let rule_entries = {
+    let mut n = 0
+    for _, c in rule_entry_count {
+      n = n + c
+    }
+    n
+  }
+  let per_kind_entries = Map([])
+  let per_kind_covered = Map([])
+  for kind in stream_kinds {
+    per_kind_entries[kind] = official.kinds.get(kind).unwrap().length()
+    let mut cv = 0
+    match official.kinds.get(kind) {
+      Some(items) =>
+        for (name, _) in items {
+          if entry_rules.get(kind + "\u{1f}" + name) is Some(_) {
+            cv = cv + 1
+          }
+        }
+      None => ()
+    }
+    per_kind_covered[kind] = cv
+  }
+  let acc : Acc = {
+    entries,
+    covered,
+    unlisted: entries - covered,
+    rules: rows.length(),
+    rules_by_status: by_status,
+    rules_covering_entries: rules_covering,
+    rule_entries,
+    wildcard_rules: wildcard,
+    dynamic_rules: dynamic,
+    multi_rule_entries: multi,
+    duplicate_rules: dup,
+    observed_keys: observed.keys.length(),
+    observed_occurrences: in_den_all(observed),
+    per_kind_entries,
+    per_kind_covered,
+  }
+  // 互斥分类加总断言：条目 = 覆盖 + 未列出；规则 = 各状态之和；覆盖对数 ≥ 覆盖条目数
+  if acc.covered + acc.unlisted != entries {
+    die("条目分类不互斥")
+  }
+  let mut status_sum = 0
+  for k in by_status.keys {
+    status_sum = status_sum + by_status.get(k)
+  }
+  if status_sum != rows.length() {
+    die("规则分类不互斥")
+  }
+  if acc.rule_entries < covered {
+    die("覆盖对数不能少于覆盖条目数")
+  }
+  acc
+}
+
+///|
+fn in_den_all(c : Counter) -> Int32 {
+  let mut n = 0
+  for k in c.keys {
+    n = n + c.get(k)
+  }
+  n
+}
+
+// 把对账写成几行人话，报告和 official 共用。
+
+///|
+fn accounting_text(acc : Acc) -> Array[String] {
+  let out = []
+  let per = []
+  for k in stream_kinds {
+    per.push("\{k} \{acc.per_kind_entries[k]}/\{acc.per_kind_covered[k]}")
+  }
+  out.push(
+    "- 官方参数条目 **\{acc.entries}**（按 (流类型, 参数名) 逐条数；同名键在不同流类型里算不同条目） = 被规则覆盖 **\{acc.covered}** + 没规则 **\{acc.unlisted}**。各流类型条目 / 已覆盖：" +
+    per.join("，") +
+    "。",
+  )
+  let st = acc.rules_by_status
+  let sm = st.get("map")
+  let sp = st.get("pending")
+  let so = st.get("out_of_scope")
+  let su2 = st.get("unverified")
+  out.push(
+    "- 映射规则 **\{acc.rules}** 条（mapping.tsv 一行一条，同一条只数一次） = 进分母 map \{sm} + 待核 pending \{sp} + 排除 out_of_scope \{so} + 没样本 unverified \{su2}。",
+  )
+  let wild = []
+  for (t, f, n) in acc.wildcard_rules {
+    wild.push("`\{t}.\{f}` 覆盖 \{n} 个条目")
+  }
+  out.push(
+    "- 桥接：覆盖条目的规则只有 **\{acc.rules_covering_entries}** 条，却覆盖了 \{acc.covered} 个条目，差 \{acc.covered - acc.rules_covering_entries} 来自通配规则（mi_type=*，一条管所有流类型）：" +
+    (if wild.length() > 0 { wild.join("、") } else { "无" }) +
+    "。",
+  )
+  let dyn_list = []
+  for k in acc.dynamic_rules {
+    dyn_list.push("`" + k + "`")
+  }
+  out.push(
+    "- 不在官方表里的运行时动态键 **\{acc.dynamic_rules.length()}** 条规则（extra.*、@type、@typeorder、章节表），覆盖 0 个官方条目：" +
+    dyn_list.join("、") +
+    "。",
+  )
+  if acc.multi_rule_entries.length() > 0 {
+    let parts = []
+    for (k, v) in acc.multi_rule_entries {
+      let inner = []
+      for (t, f, s) in v {
+        inner.push("('\{t}', '\{f}', '\{s}')")
+      }
+      parts.push("\{k} ← [\{inner.join(", ")}]")
+    }
+    out.push(
+      "- 被多条规则覆盖的官方条目（同一事实可能被比两次，要清）：" +
+      parts.join("；"),
+    )
+  }
+  out.push(
+    "- 重复规则：" +
+    (if acc.duplicate_rules.length() > 0 {
+      acc.duplicate_rules.join("、")
+    } else {
+      "无"
+    }) +
+    "。",
+  )
+  out.push(
+    "- 语料观测：**\{acc.observed_keys}** 个不同的 (流类型, 键)，共 **\{acc.observed_occurrences}** 次出现。",
+  )
+  out.push(
+    "- 这四个口径互不相加：覆盖率分母（909）按「样本 × 规则 × MediaInfo 报了的字段」数，和上面的条目数 / 规则数是两套账。",
+  )
+  out
+}
+
+// 官方全表 × 语料实际输出 × mapping.tsv → .oracle/official_fields.tsv，并打印四口径对账。
+
+///|
+async fn cmd_official(ctx : Ctx) -> Unit {
+  let official = match load_official(ctx) {
+    Ok(o) => o
+    Err(msg) => die(msg)
+  }
+  let observed = observed_keys(ctx.expected)
+  let acc = official_accounting(official, ctx.rows, observed)
+  let out = [
+    "kind\tfield\tdeprecated\tobserved_in_corpus\tin_mapping\trule_status\tcategory\ttier\tnote",
+  ]
+  for kind in stream_kinds {
+    match official.kinds.get(kind) {
+      Some(items) =>
+        for (name, note) in items {
+          let dep = if starts_with(note.to_lower(), "deprecated") {
+            "Deprecated"
+          } else {
+            ""
+          }
+          let json_name = json_key_unalias(name)
+          let obs = observed.get(kind + "\u{1f}" + json_name)
+          let rules = []
+          for r in ctx.rows {
+            if rule_matches_entry(r, kind, name) {
+              rules.push(r)
+            }
+          }
+          if rules.length() > 0 {
+            let r0 = rules[0]
+            let descs = []
+            for r in rules {
+              let d = "\{r.mi_type}.\{r.mi_field}=\{r.status}"
+              if !descs.contains(d) {
+                descs.push(d)
+              }
+            }
+            sort_strings(descs)
+            out.push(
+              "\{kind}\t\{name}\t\{dep}\t\{obs}\tY\t\{r0.status}\t\{r0.category}\t\{r0.tier}\t\{descs.join("；")}",
+            )
+          } else if obs == 0 {
+            out.push(
+              "\{kind}\t\{name}\t\{dep}\t0\tN\tunlisted\t\tundetermined\t官方全表有；语料没出现、也没映射 → 未定（undetermined），不进分母",
+            )
+          } else {
+            out.push(
+              "\{kind}\t\{name}\t\{dep}\t\{obs}\tN\tunlisted\t\tundetermined\t语料出现了但 mapping.tsv 没登记 → diff 时按漏报计（category=unmapped，层级未定）",
+            )
+          }
+        }
+      None => die("官方表缺流类型段：\{kind}")
+    }
+  }
+  @fs.mkdir(".oracle", recursive=true, allow_existing=true)
+  @fs.write_text(official_fields_path, out.join("\n") + "\n")
+  println(
+    "官方全表 \{acc.entries} 个参数条目（mediainfo_26.12_Info-Parameters.txt，sha256 已核）；语料实际出现 \{acc.observed_keys} 个不同的 (流类型, 键)",
+  )
+  for line in accounting_text(acc) {
+    println(line)
+  }
+  println(
+    "→ \{official_fields_path}（生成物，不入库；重新生成：moonx tests/oracle/oracle.mbtx official）",
+  )
+}
+
+// ---------------------------------------------------------------- 自测
+
+///|
+struct Summary {
+  c : Counter
+  cov : Double
+}
+
+///|
+fn summarize(res : Array[RowResult]) -> Summary {
+  let c = Counter::new()
+  for r in res {
+    c.add(r.result)
+  }
+  let verifiable = in_den(c)
+  let cv = if verifiable > 0 {
+    c.get("equal").to_int64().to_double() / verifiable.to_int64().to_double()
+  } else {
+    0.0
+  }
+  { c, cov: cv, }
+}
+
+///|
+fn find(
+  res : Array[RowResult],
+  field : String,
+  mi_type~ : String = "",
+) -> Array[RowResult] {
+  let out = []
+  for r in res {
+    if r.rule.mi_field == field && (mi_type == "" || r.rule.mi_type == mi_type) {
+      out.push(r)
+    }
+  }
+  out
+}
+
+///|
+fn pj(s : String) -> Json {
+  @json.parse(s, preserve_number_repr=true) catch {
+    e => die("自测 JSON 字面量解析失败：\{e}")
+  }
+}
+
+// 工装自测：命令失败、无效 JSON、漏轨、漏字段、未登记键、待核、派生量都不能把覆盖率抬高。
+
+///|
+async fn cmd_selftest(ctx : Ctx) -> Unit {
+  let mi_doc_s =
+    #|{"media": {"@ref": "synthetic.mp4", "track": [
+    #|  {"@type": "General", "Format": "MP4", "CodecID": "isom", "FileSize": "10", "Duration": "2.000",
+    #|   "VideoCount": "1", "AudioCount": "1", "IsStreamable": "Yes"},
+    #|  {"@type": "Video", "ID": "1", "Format": "AVC", "CodecID": "avc1", "Width": "320", "Height": "240",
+    #|   "Duration": "2.000", "FrameRate": "25.000", "FrameRate_Num": "25", "FrameRate_Den": "1",
+    #|   "ChromaSubsampling": "4:2:0", "BitDepth": "8", "ScanType": "Progressive", "Rotation": "0.000",
+    #|   "DisplayAspectRatio": "1.333", "colour_description_present": "Yes", "Foo_Unmapped": "1"},
+    #|  {"@type": "Audio", "ID": "2", "Format": "AAC", "CodecID": "mp4a-40-2", "Channels": "2", "SamplingRate": "48000",
+    #|   "FrameRate": "46.875", "Compression_Mode": "Lossy"}
+    #|]}}
+  let mi_doc = pj(mi_doc_s)
+
+  let ours_full_s =
+    #|{"schema_version": "0.1", "container": {"kind": "isobmff", "label": "MP4", "brands": ["isom"]},
+    #| "file_size": 10, "duration": {"units": 2, "timescale": 1}, "bitrate": null, "tags": [], "chapters": [],
+    #| "tracks": [
+    #|   {"kind": "video", "id": 1, "codec": "h264", "codec_id": "avc1", "duration": {"units": 2, "timescale": 1},
+    #|    "width": 320, "height": 240, "frame_rate": {"num": 25, "den": 1}, "bit_depth": 8,
+    #|    "chroma_subsampling": "4:2:0", "interlaced": false, "rotation": 0,
+    #|    "pixel_aspect_ratio": {"num": 1, "den": 1}, "color": {"primaries": 1, "transfer": 1, "matrix": 1, "full_range": false}},
+    #|   {"kind": "audio", "id": 2, "codec": "aac", "codec_id": "mp4a", "channels": 2, "sample_rate": 48000,
+    #|    "samples_per_frame": 1024}]}
+  let checks = []
+  // A. 我们的 JSON 没有 → MediaInfo 报了的全部「未接通」，一个 missing 都不算，覆盖率 0
+  let sA = summarize(compare_sample(ctx, mi_doc, None, "没有 JSON"))
+  let covA = sA.cov
+  let cA = sA.c
+  checks.push(
+    (
+      "A 无 JSON：equal=0、全部记 unavailable、没有 missing、cov=0",
+      cA.get("equal") == 0 &&
+      cA.get("missing") == 0 &&
+      cA.get("unavailable") > 0 &&
+      covA == 0.0,
+    ),
+  )
+  // B. 无效 JSON / 文件不存在 / 命令失败 → load_ours 给 None（和 A 一样）
+  // 临时目录：每次独占新建（名字带时间戳、必须不存在），不预删、不递归删任何已有东西；
+  // 建不成 / 写不成就停下并点名，不动旧件；结束时只删本次所建的那一个文件和空目录。
+  // 自测全程的临时件删除失败都记在 leftover 里（最后的清理检查按它判过不过）
+  let mut leftover = 0
+  let tmp = here_dir + "/.selftest_tmp-" + @async.now().to_string()
+  @fs.mkdir(tmp, recursive=false, allow_existing=false) catch {
+    e =>
+      die(
+        "自测临时目录建不了（已存在或不可写），不动已有文件：\{tmp}：\{e}",
+      )
+  }
+  let tmp_file = tmp + "/synthetic.mp4.json"
+  @fs.write_text(tmp_file, "{not json", create_mode=@fs.CreateMode::CreateNew) catch {
+    e => die("自测临时文件写不了，目录保留：\{tmp}：\{e}")
+  }
+  ctx.ours_json = Some(tmp)
+  let (oursB, noteB) = load_ours(ctx, "synthetic.mp4")
+  checks.push(
+    ("B1 无效 JSON → None", oursB is None && contains(noteB, "不是 JSON")),
+  )
+  ctx.ours_json = Some(tmp + "/missing_dir")
+  let (oursB2, noteB2) = load_ours(ctx, "synthetic.mp4")
+  checks.push(
+    (
+      "B2 文件不存在 → None",
+      oursB2 is None && contains(noteB2, "没有"),
+    ),
+  )
+  ctx.ours_json = None
+  ctx.ours_cmd = "false" // 退出码 1
+  let (oursB3, noteB3) = load_ours(ctx, "synthetic.mp4")
+  checks.push(
+    (
+      "B3 命令失败 → None",
+      oursB3 is None && contains(noteB3, "退出码 1"),
+    ),
+  )
+  ctx.ours_cmd = "echo not-json"
+  let (oursB4, noteB4) = load_ours(ctx, "synthetic.mp4")
+  checks.push(
+    (
+      "B4 输出不是 JSON → None",
+      oursB4 is None && contains(noteB4, "不是 JSON"),
+    ),
+  )
+  ctx.ours_cmd = default_ours_cmd
+  // 名字对应的是个目录（读不了）→ 固定原因，不抛原始异常；目录是本次独占新建，用完只删这个空目录
+  let tmp_dir = tmp + "/dir.mp4.json"
+  @fs.mkdir(tmp_dir, recursive=false, allow_existing=false) catch {
+    e => die("自测临时目录建不了，目录保留：\{tmp_dir}：\{e}")
+  }
+  ctx.ours_json = Some(tmp)
+  let (oursB5, noteB5) = load_ours(ctx, "dir.mp4")
+  ctx.ours_json = None
+  checks.push(
+    (
+      "B5 我们的 JSON 位置是个目录 → None、固定原因、无原始异常",
+      oursB5 is None && contains(noteB5, "读不了"),
+    ),
+  )
+  if !remove_own(tmp_dir) {
+    leftover = leftover + 1
+  }
+  // 只清理本次独占新建的那一个文件和空目录（不递归）；删不掉就点名留下并计入自测失败，不碰别的
+  if !remove_own(tmp_file) {
+    leftover = leftover + 1
+  }
+  if !remove_own(tmp) {
+    leftover = leftover + 1
+  }
+  // C. 全对 → 只有没映射的 Foo（漏报）、IsStreamable（暂无布局字段）和 mp4a-40-2（差异）；没有 unavailable
+  let ours_full = pj(ours_full_s)
+  let resC = compare_sample(ctx, mi_doc, Some(ours_full), "")
+  let sC = summarize(resC)
+  let cC = sC.c
+  let covC = sC.cov
+  checks.push(("C 全对：unavailable=0", cC.get("unavailable") == 0))
+  checks.push(
+    (
+      "C 全对：Foo_Unmapped 记漏报（unmapped，层级未定）",
+      has_missing_unmapped(resC),
+    ),
+  )
+  checks.push(
+    (
+      "C IsStreamable 在分母里、记漏报（客观布局属性，不是判断）",
+      find(resC, "IsStreamable")[0].result == "missing",
+    ),
+  )
+  // D. 漏一条轨（音频没了）→ 音频的字段全漏报，视频不受影响
+  let oursD_s =
+    #|{"schema_version": "0.1", "container": {"kind": "isobmff", "label": "MP4", "brands": ["isom"]},
+    #| "file_size": 10, "duration": {"units": 2, "timescale": 1}, "bitrate": null, "tags": [], "chapters": [],
+    #| "tracks": [
+    #|   {"kind": "video", "id": 1, "codec": "h264", "codec_id": "avc1", "duration": {"units": 2, "timescale": 1},
+    #|    "width": 320, "height": 240, "frame_rate": {"num": 25, "den": 1}, "bit_depth": 8,
+    #|    "chroma_subsampling": "4:2:0", "interlaced": false, "rotation": 0,
+    #|    "pixel_aspect_ratio": {"num": 1, "den": 1}, "color": {"primaries": 1, "transfer": 1, "matrix": 1, "full_range": false}}]}
+  let oursD = pj(oursD_s)
+
+  let sD = summarize(compare_sample(ctx, mi_doc, Some(oursD), ""))
+  let cD = sD.c
+  let covD = sD.cov
+  checks.push(
+    (
+      "D 漏轨：missing 变多、cov 下降",
+      cD.get("missing") > cC.get("missing") && covD < covC,
+    ),
+  )
+  // E. 漏一个字段（width 没了）→ 多出 missing，DAR 也跟着算不出（漏报），不会拿 1.0 冒充
+  let oursE = pj(ours_full_s.replace(old=" \"width\": 320,", new=""))
+  let resE = compare_sample(ctx, mi_doc, Some(oursE), "")
+  let sE = summarize(resE)
+  let cE = sE.c
+  let covE = sE.cov
+  checks.push(
+    (
+      "E 漏字段：Width 和 DAR 都记漏报",
+      find(resE, "Width")[0].result == "missing" &&
+      find(resE, "DisplayAspectRatio")[0].result == "missing",
+    ),
+  )
+  checks.push(
+    (
+      "E 漏字段：missing 比 C 多",
+      cE.get("missing") > cC.get("missing") && covE < covC,
+    ),
+  )
+  // F. 轨道类型对不上 → @type 记 diff，不会记 equal
+  let oursF = pj(
+    ours_full_s.replace(old="\"kind\": \"audio\"", new="\"kind\": \"data\""),
+  )
+  let resF = compare_sample(ctx, mi_doc, Some(oursF), "")
+  checks.push(("F 类型错位：@type 记 diff", has_atype_diff(resF)))
+  // F1. 派生量：DAR / 音频帧率 / 压缩方式 / 色彩描述存在 —— 我们的字段齐了就 equal，缺了就 missing
+  checks.push(
+    (
+      "F1 DAR 由 width/height/PAR 算出 → equal",
+      find(resC, "DisplayAspectRatio")[0].result == "equal",
+    ),
+  )
+  checks.push(
+    (
+      "F1 音频帧率由采样率/每帧样本数算出 → equal",
+      find(resC, "FrameRate", mi_type="Audio")[0].result == "equal",
+    ),
+  )
+  checks.push(
+    (
+      "F1 Compression_Mode 按 codec 表 → Lossy equal",
+      find(resC, "Compression_Mode")[0].result == "equal",
+    ),
+  )
+  checks.push(
+    (
+      "F1 colour_description_present：color 有值 → Yes equal",
+      find(resC, "colour_description_present")[0].result == "equal",
+    ),
+  )
+  let ours_noderiv_src = ours_full_s.replace(
+    old="\"pixel_aspect_ratio\": {\"num\": 1, \"den\": 1}, ",
+    new="",
+  )
+  let ours_noderiv_s = ours_noderiv_src.replace(
+    old=",\n    \"samples_per_frame\": 1024",
+    new="",
+  )
+  let ours_noderiv = pj(ours_noderiv_s)
+
+  let resF1b = compare_sample(ctx, mi_doc, Some(ours_noderiv), "")
+  checks.push(
+    (
+      "F1 缺 PAR / 每帧样本数 → DAR、音频帧率记 missing，不冒充",
+      find(resF1b, "DisplayAspectRatio")[0].result == "missing" &&
+      find(resF1b, "FrameRate", mi_type="Audio")[0].result == "missing",
+    ),
+  )
+  let mi_pcm_s =
+    #|{"media": {"@ref": "p.wav", "track": [{"@type": "Audio", "ID": "1", "Format": "PCM", "BitDepth": "16",
+    #| "Format_Settings_Endianness": "Little", "Format_Settings_Sign": "Signed",
+    #| "Compression_Mode": "Lossless"}]}}
+  let mi_pcm = pj(mi_pcm_s)
+
+  let ours_pcm = pj(
+    "{\"tracks\": [{\"kind\": \"audio\", \"id\": 1, \"codec\": \"pcm_s16le\", \"codec_id\": \"1\"}]}",
+  )
+  let res_pcm = compare_sample(ctx, mi_pcm, Some(ours_pcm), "")
+  checks.push(
+    (
+      "F1 PCM：codec=pcm_s16le 由 Endianness/Sign/BitDepth 拼出 → Format equal；Compression_Mode → Lossless equal",
+      find(res_pcm, "Format", mi_type="Audio")[0].result == "equal" &&
+      find(res_pcm, "Compression_Mode", mi_type="Audio")[0].result == "equal",
+    ),
+  )
+  // F2. 章节：MediaInfo 两条 Menu 轨（章节轨 + 章节表 extra._HH_MM_SS_mmm）；我们的 chapters[] 对上就 equal
+  let mi_chap_s =
+    #|{"media": {"@ref": "chap.mp4", "track": [
+    #|  {"@type": "General", "Format": "MP4", "VideoCount": "1"},
+    #|  {"@type": "Video", "ID": "1", "Format": "AVC", "CodecID": "avc1", "Width": "320", "Height": "240", "ScanType": "Progressive", "Rotation": "0.000"},
+    #|  {"@type": "Menu", "@typeorder": "1", "StreamOrder": "1", "ID": "2", "Format": "Timed Text", "CodecID": "text", "Duration": "2.000", "Language": "en",
+    #|   "extra": {"Menu_For": "1", "_00_00_00_000": "Opening", "_00_00_01_000": "Closing"}},
+    #|  {"@type": "Menu", "@typeorder": "2", "extra": {"_00_00_00_000": "Opening", "_00_00_01_000": "Closing"}}]}}
+  let mi_chap = pj(mi_chap_s)
+
+  let ours_chap_s =
+    #|{"schema_version": "0.1", "container": {"kind": "isobmff", "label": "MP4", "brands": ["isom"]}, "file_size": 1,
+    #| "duration": null, "bitrate": null, "tags": [], "chapters": [
+    #|   {"title": "Opening", "start": {"units": 0, "timescale": 1000}, "end": null},
+    #|   {"title": "Closing", "start": {"units": 1000, "timescale": 1000}, "end": null}],
+    #| "tracks": [{"kind": "video", "id": 1, "codec": "h264", "codec_id": "avc1", "width": 320, "height": 240, "interlaced": false, "rotation": 0},
+    #|            {"kind": "chapter", "id": 2, "codec": "quicktext", "codec_id": "text", "language": "en", "duration": {"units": 2, "timescale": 1}}]}
+  let ours_chap = pj(ours_chap_s)
+  let resF2 = compare_sample(ctx, mi_chap, Some(ours_chap), "")
+  let atype_chapter = []
+  for r in resF2 {
+    if r.rule.mi_field == "@type" && r.mi == Some("chapter") {
+      atype_chapter.push(r)
+    }
+  }
+  checks.push(
+    (
+      "F2 章节表 equal",
+      find(resF2, "extra._HH_MM_SS_mmm", mi_type="Menu")[0].result == "equal",
+    ),
+  )
+  checks.push(
+    (
+      "F2 章节轨 codec=quicktext equal",
+      find(resF2, "Format", mi_type="Menu")[0].result == "equal" &&
+      find(resF2, "Format", mi_type="Menu")[0].mi == Some("quicktext"),
+    ),
+  )
+  checks.push(
+    (
+      "F2 章节 @type→chapter equal（由通配行 *.@type 比，Menu 不再单独一条）",
+      atype_chapter.length() == 1 &&
+      atype_chapter[0].rule.mi_type == "*" &&
+      atype_chapter[0].result == "equal" &&
+      find(resF2, "@type", mi_type="Menu").length() == 0,
+    ),
+  )
+  checks.push(
+    (
+      "F2 章节表伪轨（@typeorder=2）不进分母",
+      count_field(resF2, "@type") == 2,
+    ),
+  )
+  let ours_nochap_s = ours_chap_s.replace(
+    old="\"chapters\": [\n   {\"title\": \"Opening\", \"start\": {\"units\": 0, \"timescale\": 1000}, \"end\": null},\n   {\"title\": \"Closing\", \"start\": {\"units\": 1000, \"timescale\": 1000}, \"end\": null}],",
+    new="\"chapters\": [],",
+  )
+  let ours_nochap = pj(ours_nochap_s)
+
+  let resF3 = compare_sample(ctx, mi_chap, Some(ours_nochap), "")
+  checks.push(
+    (
+      "F3 没有章节表 → missing",
+      find(resF3, "extra._HH_MM_SS_mmm", mi_type="Menu")[0].result == "missing",
+    ),
+  )
+  let resF4 = compare_sample(ctx, mi_chap, None, "没有 JSON")
+  checks.push(
+    (
+      "F4 无 JSON：章节表、Menu_For 记 unavailable，没有 unmapped",
+      find(resF4, "extra._HH_MM_SS_mmm", mi_type="Menu")[0].result ==
+      "unavailable" &&
+      find(resF4, "extra.Menu_For", mi_type="Menu")[0].result == "unavailable" &&
+      !has_unmapped(resF4),
+    ),
+  )
+  // F5. 时间码：末帧时间码由 start_frame / frame_count / 帧率算出；Sampled_Width、TimeCode_Stripped 是待核，永远不给相等
+  let mi_tc_s =
+    #|{"media": {"@ref": "tc.mov", "track": [
+    #|  {"@type": "General", "Format": "QuickTime", "CodecID": "qt  "},
+    #|  {"@type": "Video", "ID": "1", "Format": "AVC", "CodecID": "avc1", "Width": "320", "Height": "240", "ScanType": "Progressive", "Rotation": "0.000",
+    #|   "Sampled_Width": "320", "Sampled_Height": "240"},
+    #|  {"@type": "Other", "Type": "Time code", "ID": "3", "Format": "QuickTime TC", "Duration": "2.000", "FrameRate": "25.000", "FrameRate_Num": "25", "FrameRate_Den": "1",
+    #|   "FrameCount": "50", "TimeCode_FirstFrame": "01:00:00:00", "TimeCode_LastFrame": "01:00:01:24", "TimeCode_Stripped": "Yes"}]}}
+  let mi_tc = pj(mi_tc_s)
+
+  let ours_tc_s =
+    #|{"tracks": [{"kind": "video", "id": 1, "codec": "h264", "codec_id": "avc1", "width": 320, "height": 240, "interlaced": false, "rotation": 0},
+    #|  {"kind": "timecode", "id": 3, "codec": "tmcd", "codec_id": "tmcd", "duration": {"units": 2, "timescale": 1},
+    #|   "start_frame": 90000, "timescale": 25, "frame_duration": 1, "frame_count": 50, "flags": 0}]}
+  let ours_tc = pj(ours_tc_s)
+
+  let resF5 = compare_sample(ctx, mi_tc, Some(ours_tc), "")
+  checks.push(
+    (
+      "F5 TimeCode_FirstFrame / LastFrame 由我们的字段算出 → equal",
+      find(resF5, "TimeCode_FirstFrame")[0].result == "equal" &&
+      find(resF5, "TimeCode_LastFrame")[0].result == "equal",
+    ),
+  )
+  checks.push(
+    (
+      "F5 Sampled_Width/Height、TimeCode_Stripped 记 pending，不拿 width 冒充相等",
+      find(resF5, "Sampled_Width")[0].result == "pending" &&
+      find(resF5, "Sampled_Height")[0].result == "pending" &&
+      find(resF5, "TimeCode_Stripped")[0].result == "pending",
+    ),
+  )
+  let sF5 = summarize(resF5)
+  let cF5 = sF5.c
+  let covF5 = sF5.cov
+  checks.push(("F5 pending 进分母：cov < 1", covF5 > 0.0 && covF5 < 1.0))
+  let resF6 = compare_sample(ctx, mi_tc, None, "没有 JSON")
+  checks.push(
+    (
+      "F6 无 JSON 时 pending 行仍记 pending（可见缺口）、其余 unavailable",
+      find(resF6, "Sampled_Width")[0].result == "pending" &&
+      find(resF6, "Width")[0].result == "unavailable",
+    ),
+  )
+  // F7. 29.97（30000/1001）时间码：帧位按名义整数帧率 30 计，丢不丢帧看 tmcd 条目的 flags bit0；
+  //     三例来自 2026-12-23 实测（120 帧）：丢帧 00:00:58;00→00:01:02;01、00:09:58;00→00:10:01;29，非丢帧 00:00:58:00→00:01:01:29
+  let mi_tc2997 = fn(first : String, last : String) {
+    pj(
+      "{\"media\": {\"@ref\": \"tc2997.mov\", \"track\": [" +
+      "{\"@type\": \"General\", \"Format\": \"QuickTime\", \"CodecID\": \"qt  \"}," +
+      "{\"@type\": \"Other\", \"Type\": \"Time code\", \"ID\": \"1\", \"Format\": \"QuickTime TC\", \"Duration\": \"4.004\"," +
+      " \"FrameRate\": \"29.970\", \"FrameRate_Num\": \"30000\", \"FrameRate_Den\": \"1001\", \"FrameCount\": \"120\"," +
+      " \"TimeCode_FirstFrame\": \"" +
+      first +
+      "\", \"TimeCode_LastFrame\": \"" +
+      last +
+      "\"}]}}",
+    )
+  }
+  let ours_tc2997 = fn(start : Int32, flags : Int32?) {
+    let f = match flags {
+      Some(x) => ", \"flags\": " + x.to_string()
+      None => ""
+    }
+    pj(
+      "{\"tracks\": [{\"kind\": \"timecode\", \"id\": 1, \"codec\": null, \"codec_id\": \"tmcd\", \"start_frame\": " +
+      start.to_string() +
+      ", \"timescale\": 30000, \"frame_duration\": 1001, \"frame_count\": 120" +
+      f +
+      "}]}",
+    )
+  }
+  for
+    (name, start, flags, first, last) in [
+      ("丢帧跨分钟", 1740, Some(1), "00:00:58;00", "00:01:02;01"),
+      ("丢帧跨十分钟", 17922, Some(1), "00:09:58;00", "00:10:01;29"),
+      ("非丢帧跨分钟", 1740, Some(0), "00:00:58:00", "00:01:01:29"),
+      ("非丢帧跨十分钟", 17940, Some(0), "00:09:58:00", "00:10:01:29"),
+    ] {
+    let resF7 = compare_sample(
+      ctx,
+      mi_tc2997(first, last),
+      Some(ours_tc2997(start, flags)),
+      "",
+    )
+    checks.push(
+      (
+        "F7 29.97 \{name}：First/Last 按名义 30fps 帧位 + tmcd 丢帧标志算 → equal",
+        find(resF7, "TimeCode_FirstFrame")[0].result == "equal" &&
+        find(resF7, "TimeCode_LastFrame")[0].result == "equal",
+      ),
+    )
+  }
+  let resF7 = compare_sample(
+    ctx,
+    mi_tc2997("00:00:58;00", "00:01:02;01"),
+    Some(ours_tc2997(1740, None)),
+    "",
+  )
+  checks.push(
+    (
+      "F7 丢帧标志缺失（证据不足）→ First/Last 记 pending 留待核，不猜冒充相等",
+      find(resF7, "TimeCode_FirstFrame")[0].result == "pending" &&
+      find(resF7, "TimeCode_LastFrame")[0].result == "pending",
+    ),
+  )
+  // F8. CodecID_Compatible：我们的 brands[0] 是 ftyp 主品牌，MediaInfo 只列兼容列表；去掉首项后原样连接，保留重复项，不去重
+  let mi_brands = fn(compat : String) {
+    pj(
+      "{\"media\": {\"@ref\": \"b.mp4\", \"track\": [{\"@type\": \"General\", \"Format\": \"MP4\", \"CodecID\": \"isom\", \"CodecID_Compatible\": \"" +
+      compat +
+      "\"}]}}",
+    )
+  }
+  let ours_brands = fn(brands : Array[String]) {
+    pj(
+      "{\"tracks\": [], \"container\": {\"kind\": \"isobmff\", \"label\": \"MP4\", \"brands\": " +
+      Json::array(brands.map(fn(x) { Json::string(x) })).stringify() +
+      "}}",
+    )
+  }
+  for
+    (name, brands, compat) in [
+      (
+        "兼容列表首项=主品牌（文件原样）",
+        ["isom", "isom", "iso2", "avc1", "mp41"],
+        "isom/iso2/avc1/mp41",
+      ),
+      (
+        "兼容列表首项≠主品牌",
+        ["isom", "mp42", "iso2", "avc1", "mp41"],
+        "mp42/iso2/avc1/mp41",
+      ),
+      (
+        "后位重复主品牌（保留重复）",
+        ["isom", "isom", "iso2", "isom", "mp41"],
+        "isom/iso2/isom/mp41",
+      ),
+      (
+        "后位重复非主品牌（保留重复）",
+        ["isom", "isom", "iso2", "avc1", "iso2"],
+        "isom/iso2/avc1/iso2",
+      ),
+    ] {
+    let resF8 = compare_sample(
+      ctx,
+      mi_brands(compat),
+      Some(ours_brands(brands)),
+      "",
+    )
+    let cc = find(resF8, "CodecID_Compatible")[0]
+    checks.push(
+      (
+        "F8 CodecID_Compatible \{name} → equal，不去重",
+        cc.result == "equal" &&
+        cc.mi == Some(compat) &&
+        find(resF8, "CodecID")[0].result == "equal",
+      ),
+    )
+  }
+  let resF8 = compare_sample(
+    ctx,
+    mi_brands("isom/iso2"),
+    Some(ours_brands(["isom", "isom", "iso2", "iso2"])),
+    "",
+  )
+  checks.push(
+    (
+      "F8 反例：兼容列表真多出一项仍是 diff，不盲目相等",
+      find(resF8, "CodecID_Compatible")[0].result == "diff",
+    ),
+  )
+  // G. 覆盖率公式：equal ÷ (equal+diff+missing+pending+unavailable)，多报不进分母
+  let cG = cC
+  let covG = covC
+  checks.push(
+    (
+      "G 公式：cov == equal/(equal+diff+missing+pending+unavailable)",
+      abs_small(
+        covG -
+        cG.get("equal").to_int64().to_double() /
+        in_den(cG).to_int64().to_double(),
+      ),
+    ),
+  )
+  // H. 单调：数据越少，相等的不会变多
+  checks.push(
+    (
+      "H 单调：equal(E) ≤ equal(C)，equal(D) ≤ equal(C)",
+      cE.get("equal") <= cC.get("equal") && cD.get("equal") <= cC.get("equal"),
+    ),
+  )
+  // J. 失败原因的说明要确定、不带路径：报告里只写固定分类和退出码，不拼原始输出、不猜根因；两次跑（有/无缓存）文字相同
+  let diag1 = "Finished. moon: ran 7 tasks\nError: [4037]\n  ╭─[ /Users/x/code/r/report_json.mbt:392:3 ]\n 392 │   @json.Json::number(value.to_double())\n  ╰────── Cannot use `@json`: package json is not imported.\n"
+  let diag2 = "Finished. moon: no work to do\nError: [4037]\n  ╭─[ /Users/x/code/r/report_json.mbt:392:3 ]\n 392 │   @json.Json::number(value.to_double())\n  ╰────── Cannot use `@json`: package json is not imported.\n"
+  let n1 = failure_note(1, "", diag1)
+  let n2 = failure_note(1, "", diag2)
+  checks.push(
+    (
+      "J1 编译器诊断 → 固定分类，两次（有/无缓存）相同、无路径、不拼诊断、不写根因",
+      n1 == n2 &&
+      contains(n1, "编译不过") &&
+      !contains(n1, "/Users/") &&
+      !contains(n1, "╭") &&
+      !contains(n1, "缺 import"),
+    ),
+  )
+  let n3 = failure_note(
+    1, "--json: @fs.open(): \"--json\": No such file or directory", "Finished. moon: ran 2 tasks",
+  )
+  checks.push(
+    (
+      "J2 CLI 把 --json 当文件名 → 固定说法 + 退出码，不猜根因、不拼输出",
+      contains(n3, "命令退出码 1") &&
+      contains(n3, "命令失败") &&
+      !contains(n3, "不认") &&
+      !contains(n3, "No such file"),
+    ),
+  )
+  let n4 = failure_note(2, "", "some plain error\n")
+  checks.push(
+    (
+      "J3 普通错误 → 固定说法（不拼最后一行）；没输出 → 固定说法",
+      n4 ==
+      "命令退出码 2：命令失败（诊断原文不进报告，本机重跑可见）" &&
+      failure_note(1, "", "  \n") ==
+      "命令退出码 1：没有输出（命令没写任何东西就退出了）",
+    ),
+  )
+  checks.push(
+    (
+      "J4 sanitize 把本机路径换掉",
+      sanitize("at /Users/me/x and /Volumes/DI/y") == "at <path> and <path>",
+    ),
+  )
+  // I. 官方参数对账：四个口径分开数，互斥分类加总等于原表，通配规则一条只数一次；重复 / 多覆盖要列出来
+  let off_syn : Official = {
+    kinds: {
+      "General": [("A", ""), ("B", "")],
+      "Video": [("A", ""), ("C", "Deprecated")],
+      "Audio": [],
+      "Text": [],
+      "Other": [],
+      "Image": [],
+      "Menu": [],
+    },
+  }
+  let mut mk_i = 0
+  let mk = fn(t : String, f : String, st : String, tier : String) {
+    mk_i = mk_i + 1
+    {
+      category: "x",
+      mi_type: t,
+      mi_field: f,
+      our_path: "-",
+      convert: "text",
+      tier,
+      status: st,
+      note: "",
+      idx: mk_i,
+    }
+  }
+  let rows_syn = [
+    mk("*", "A", "map", "core"),
+    mk("Video", "C", "out_of_scope", "longtail"),
+    mk("General", "extra.Z", "map", "core"),
+  ]
+  let obs_syn = Counter::new()
+  obs_syn.add("General\u{1f}A", n=3)
+  obs_syn.add("Video\u{1f}Q", n=1)
+  let acc = official_accounting(off_syn, rows_syn, obs_syn)
+  checks.push(
+    (
+      "I1 条目 4 = 覆盖 3 + 没规则 1",
+      acc.entries == 4 && acc.covered == 3 && acc.unlisted == 1,
+    ),
+  )
+  checks.push(
+    (
+      "I2 规则 3 = map 2 + out_of_scope 1；通配 * A 覆盖 2 个条目只算 1 条规则",
+      acc.rules == 3 &&
+      acc.rules_by_status.py_dict() == "{'map': 2, 'out_of_scope': 1}" &&
+      acc.wildcard_rules.length() == 1 &&
+      acc.wildcard_rules[0].0 == "*" &&
+      acc.wildcard_rules[0].1 == "A" &&
+      acc.wildcard_rules[0].2 == 2 &&
+      acc.rules_covering_entries == 2,
+    ),
+  )
+  checks.push(
+    (
+      "I3 桥接：3 条目 − 2 规则 = 1 = 通配多覆盖的 1",
+      acc.covered - acc.rules_covering_entries == 1,
+    ),
+  )
+  checks.push(
+    (
+      "I4 动态键 extra.Z 覆盖 0 个官方条目",
+      acc.dynamic_rules == ["General.extra.Z"],
+    ),
+  )
+  checks.push(
+    (
+      "I5 观测 2 个不同的键 / 4 次",
+      acc.observed_keys == 2 && acc.observed_occurrences == 4,
+    ),
+  )
+  let rows_dup = rows_syn +
+    [
+      mk("General", "extra.Z", "map", "core"),
+      mk("General", "A", "pending", "core"),
+    ]
+  let acc2 = official_accounting(off_syn, rows_dup, Counter::new())
+  checks.push(
+    (
+      "I6 反例：重复规则被列出来",
+      acc2.duplicate_rules == ["General.extra.Z"],
+    ),
+  )
+  checks.push(
+    (
+      "I7 反例：多条规则覆盖同一条目被列出来（General.A ← * 和 General）",
+      acc2.multi_rule_entries.length() == 1 &&
+      acc2.multi_rule_entries[0].0 == "General.A" &&
+      acc2.multi_rule_entries[0].1.length() == 2,
+    ),
+  )
+  checks.push(
+    (
+      "I8 反例不吞数：规则按行数 5、条目仍 4",
+      acc2.rules == 5 && acc2.entries == 4,
+    ),
+  )
+  let real_res = load_official(ctx)
+  let real_note = match real_res {
+    Ok(official) => {
+      let observed = observed_keys(ctx.expected)
+      let acc_real = official_accounting(official, ctx.rows, observed)
+      checks.push(
+        (
+          "I9 真实表：1825 条目 = 覆盖 + 没规则；规则数 = mapping 行数；差值只来自 *.StreamOrder 的 6；无重复、无多覆盖",
+          acc_real.entries == 1825 &&
+          acc_real.covered + acc_real.unlisted == 1825 &&
+          acc_real.rules == ctx.rows.length() &&
+          acc_real.covered - acc_real.rules_covering_entries == 6 &&
+          acc_real.wildcard_rules.length() == 1 &&
+          acc_real.wildcard_rules[0].1 == "StreamOrder" &&
+          acc_real.duplicate_rules.length() == 0 &&
+          acc_real.multi_rule_entries.length() == 0,
+        ),
+      )
+      "真实官方表：条目 \{acc_real.entries} = 覆盖 \{acc_real.covered} + 没规则 \{acc_real.unlisted}；规则 \{acc_real.rules}（\{acc_real.rules_by_status.py_dict()}）；覆盖条目的规则 \{acc_real.rules_covering_entries}；观测 \{acc_real.observed_keys} 键 / \{acc_real.observed_occurrences} 次"
+    }
+    Err(msg) => "真实官方表：跳过（\{msg}）"
+  }
+  // ---- 语料标识、命令模板拆词、路径脱敏、对照件缺证判定、对照件名核对 ----
+  let w0 = corpus_where("tests/corpus/samples")
+  checks.push(
+    (
+      "K1 corpus_where 默认相对路径 → 标仓库内默认语料，不写「仓库外」",
+      contains(w0, "仓库内默认语料") && !contains(w0, "仓库外"),
+    ),
+  )
+  checks.push(
+    (
+      "K2 corpus_where ./ 前缀、结尾斜杠与默认同",
+      corpus_where("./tests/corpus/samples") == w0 &&
+      corpus_where("tests/corpus/samples/") == w0,
+    ),
+  )
+  let w3 = corpus_where("corpus_x")
+  checks.push(
+    (
+      "K3 corpus_where 自定义相对语料 → 不假称同一语料、不回显路径",
+      !contains(w3, "同一语料") &&
+      !contains(w3, "corpus_x") &&
+      contains(w3, "自定义"),
+    ),
+  )
+  let w4 = corpus_where("/opt/secret dir/samples")
+  checks.push(
+    (
+      "K4 corpus_where 自定义绝对路径 → 不回显",
+      !contains(w4, "/opt") &&
+      !contains(w4, "secret") &&
+      contains(w4, "自定义"),
+    ),
+  )
+  let cx = expand_cmd(default_ours_cmd, "my dir/a b.mp4")
+  checks.push(
+    (
+      "K5 expand_cmd 先拆模板再替换：含空格路径是一个参数（默认模板 8 个词）",
+      cx.length() == 8 && cx[7] == "my dir/a b.mp4" && cx[0] == "moon",
+    ),
+  )
+  checks.push(
+    (
+      "K6 sanitize：/home 根、带空格延续、Windows 盘符都换成 <path>",
+      sanitize("at /home/alice/my dir/x and C:\\Users\\bob\\y and D:/z/w") ==
+      "at <path> and <path> and <path>",
+    ),
+  )
+  checks.push(
+    (
+      "K7 对照件缺证判定：{} 与空轨列表都算缺证，有轨的不算",
+      expected_problem(pj("{}")) != "" &&
+      expected_problem(pj("{\"media\":{\"track\":[]}}")) != "" &&
+      expected_problem(pj("{\"media\":{\"track\":[{\"@type\":\"General\"}]}}")) ==
+      "",
+    ),
+  )
+  // 对照件名核对的夹具：本次独占新建目录，用完只删本次所建的两个文件和空目录
+  let tmp2 = here_dir + "/.selftest_tmp2-" + @async.now().to_string()
+  @fs.mkdir(tmp2, recursive=false, allow_existing=false)
+  @fs.write_text(
+    tmp2 + "/a.mp4.mediainfo.json",
+    "{}",
+    create_mode=@fs.CreateMode::CreateNew,
+  )
+  @fs.write_text(
+    tmp2 + "/b.mp4.mediainfo.json",
+    "{}",
+    create_mode=@fs.CreateMode::CreateNew,
+  )
+  let ms = missing_samples(tmp2, ["a.mp4"])
+  // 样本表夹具：两条正常行能读出两个名字；重名 / 名字带分隔符 / 没有表行都要拒绝（和 generate.mbtx 的清单读法一致）
+  @fs.write_text(
+    tmp2 + "/MANIFEST.good.md",
+    "# 清单\n\n| `a.mp4` | 10 | `0123` | 甲 |\n| `b.mp4` | 20 | `4567` | 乙 |\n",
+    create_mode=@fs.CreateMode::CreateNew,
+  )
+  @fs.write_text(
+    tmp2 + "/MANIFEST.dup.md",
+    "| `a.mp4` | 10 | `0123` | 甲 |\n| `a.mp4` | 20 | `4567` | 乙 |\n",
+    create_mode=@fs.CreateMode::CreateNew,
+  )
+  @fs.write_text(
+    tmp2 + "/MANIFEST.bad.md",
+    "| `x/y.mp4` | 10 | `0123` | 丙 |\n",
+    create_mode=@fs.CreateMode::CreateNew,
+  )
+  @fs.write_text(
+    tmp2 + "/MANIFEST.none.md",
+    "# 没有表行\n",
+    create_mode=@fs.CreateMode::CreateNew,
+  )
+  let mg = manifest_names(tmp2 + "/MANIFEST.good.md")
+  let md = manifest_names(tmp2 + "/MANIFEST.dup.md")
+  let mb = manifest_names(tmp2 + "/MANIFEST.bad.md")
+  let mn = manifest_names(tmp2 + "/MANIFEST.none.md")
+  let mf = manifest_names(tmp2 + "/MANIFEST.absent.md")
+  // 清理：只删本次所建的文件和空目录；删不掉点名留下并计入 leftover（和 B 段同一个计数）
+  for
+    f in [
+      "a.mp4.mediainfo.json", "b.mp4.mediainfo.json", "MANIFEST.good.md", "MANIFEST.dup.md",
+      "MANIFEST.bad.md", "MANIFEST.none.md",
+    ] {
+    if !remove_own(tmp2 + "/" + f) {
+      leftover = leftover + 1
+    }
+  }
+  if !remove_own(tmp2) {
+    leftover = leftover + 1
+  }
+  // 删不掉要能被抓到（进程内哨兵）：本次独占新建 tmp3，里面放 nested/keep.txt；
+  // 对非空的 nested 调删除必须失败（返回 false、点名），然后把哨兵和两个空目录按次序删掉
+  let tmp3 = here_dir + "/.selftest_tmp3-" + @async.now().to_string()
+  @fs.mkdir(tmp3, recursive=false, allow_existing=false) catch {
+    e => die("自测临时目录建不了，目录保留：\{tmp3}：\{e}")
+  }
+  @fs.mkdir(tmp3 + "/nested", recursive=false, allow_existing=false) catch {
+    e =>
+      die("自测临时目录建不了，目录保留：\{tmp3}/nested：\{e}")
+  }
+  @fs.write_text(
+    tmp3 + "/nested/keep.txt",
+    "sentinel",
+    create_mode=@fs.CreateMode::CreateNew,
+  ) catch {
+    e =>
+      die(
+        "自测临时文件写不了，目录保留：\{tmp3}/nested/keep.txt：\{e}",
+      )
+  }
+  // 预期失败（非空目录）不点名，不算残留；只有真删不掉才 report=true
+  let refused = !remove_own(tmp3 + "/nested", report=false)
+  let sentinel_kept = @fs.exists(tmp3 + "/nested/keep.txt")
+  if !remove_own(tmp3 + "/nested/keep.txt") {
+    leftover = leftover + 1
+  }
+  if !remove_own(tmp3 + "/nested") {
+    leftover = leftover + 1
+  }
+  if !remove_own(tmp3) {
+    leftover = leftover + 1
+  }
+  checks.push(
+    (
+      "L8 自测临时件删不掉会被抓到：非空目录删除返回失败并点名、哨兵保留（进程内哨兵）",
+      refused && sentinel_kept,
+    ),
+  )
+  checks.push(
+    (
+      "K8 对照件名核对：缺的样本点名",
+      ms.length() == 1 && ms[0] == "b.mp4",
+    ),
+  )
+  checks.push(
+    (
+      "K9 默认语料判定：默认相对 / ./ 前缀 / 结尾斜杠都算默认，别的不算",
+      is_default_corpus("tests/corpus/samples") &&
+      is_default_corpus("./tests/corpus/samples") &&
+      is_default_corpus("tests/corpus/samples/") &&
+      !is_default_corpus("corpus_x"),
+    ),
+  )
+  // ---- 对照件结构、失败说明、标签、默认路径绕过、样本表、临时件清理 ----
+  checks.push(
+    (
+      "L1 对照件结构：[{}] / [null] / 混杂数组 / @type 空 / 缺 @type / 只有非 General 都算缺证",
+      expected_problem(pj("{\"media\":{\"track\":[{}]}}")) != "" &&
+      expected_problem(pj("{\"media\":{\"track\":[null]}}")) != "" &&
+      expected_problem(
+        pj("{\"media\":{\"track\":[{\"@type\":\"General\"},1]}}"),
+      ) !=
+      "" &&
+      expected_problem(pj("{\"media\":{\"track\":[{\"@type\":\"\"}]}}")) != "" &&
+      expected_problem(pj("{\"media\":{\"track\":[{\"ID\":\"1\"}]}}")) != "" &&
+      expected_problem(pj("{\"media\":{\"track\":[{\"@type\":\"Video\"}]}}")) !=
+      "",
+    ),
+  )
+  checks.push(
+    (
+      "L2 对照件结构：只有 General 的空文件合法；不认识的轨类型照常保留、不丢",
+      expected_problem(pj("{\"media\":{\"track\":[{\"@type\":\"General\"}]}}")) ==
+      "" &&
+      mi_tracks(
+        pj(
+          "{\"media\":{\"track\":[{\"@type\":\"General\"},{\"@type\":\"Foo\"}]}}",
+        ),
+      ).length() ==
+      2,
+    ),
+  )
+  let fn1 = failure_note(1, "", "Error: cannot open /srv/data/secret dir/x.mp4")
+  let fn2 = failure_note(2, "at C:\\Users\\bob x\\y\\a.mp4", "")
+  checks.push(
+    (
+      "L3 失败说明不拼原始输出：非常见根、带空格的 Windows 路径都不进报告，只有固定分类和退出码",
+      fn1 ==
+      "命令退出码 1：命令失败（诊断原文不进报告，本机重跑可见）" &&
+      fn2 ==
+      "命令退出码 2：命令失败（诊断原文不进报告，本机重跑可见）" &&
+      !contains(fn1, "secret") &&
+      !contains(fn2, "x\\y"),
+    ),
+  )
+  checks.push(
+    (
+      "L4 标签：普通中文和空格照写；含分隔符 / 反斜杠 / 盘符 / 控制字符 / 多行的不显示",
+      !label_unsafe("语料标签 甲") &&
+      label_unsafe("语料/甲") &&
+      label_unsafe("srv\\data") &&
+      label_unsafe("C:\\x") &&
+      label_unsafe("行1\n行2") &&
+      label_unsafe("标签\tTab"),
+    ),
+  )
+  checks.push(
+    (
+      "L5 默认路径：中间的 ./ 和重复斜线不能绕过默认语料判定",
+      is_default_corpus("tests//corpus/./samples") &&
+      is_default_corpus("./tests//corpus/samples/") &&
+      normalized_corpus("tests//corpus/./samples") == "tests/corpus/samples",
+    ),
+  )
+  checks.push(
+    (
+      "L6 样本表：正常行读出名字；重名 / 名字带分隔符 / 没有表行 / 文件不存在都拒绝",
+      (match mg {
+        Ok(ns) => ns.length() == 2 && ns[0] == "a.mp4" && ns[1] == "b.mp4"
+        Err(_) => false
+      }) &&
+      md is Err(_) &&
+      mb is Err(_) &&
+      mn is Err(_) &&
+      mf is Err(_),
+    ),
+  )
+  checks.push(
+    (
+      "L7 自测临时件用完已删（删不掉会点名、不算过）",
+      leftover == 0,
+    ),
+  )
+  // ---- 对照件 General 轨按原串精确匹配、目录入口不抛原始异常、--sample 名字回显规则 ----
+  checks.push(
+    (
+      "M1 对照件 General 轨：带首尾空白的 \" General\" / 全空白 @type / 两条 General 都算缺证；一条 General 加不认识的类型照常保留",
+      expected_problem(
+        pj(
+          "{\"media\":{\"track\":[{\"@type\":\" General\",\"Format\":\"MP4\"},{\"@type\":\"Video\"}]}}",
+        ),
+      ) !=
+      "" &&
+      expected_problem(pj("{\"media\":{\"track\":[{\"@type\":\"\\t\"}]}}")) !=
+      "" &&
+      expected_problem(
+        pj(
+          "{\"media\":{\"track\":[{\"@type\":\"General\"},{\"@type\":\"General\"}]}}",
+        ),
+      ) !=
+      "" &&
+      expected_problem(
+        pj(
+          "{\"media\":{\"track\":[{\"@type\":\"General\"},{\"@type\":\"Foo\"}]}}",
+        ),
+      ) ==
+      "",
+    ),
+  )
+  checks.push(
+    (
+      "M1b 每条轨 @type 首尾带空白都拒：合法 General 配「 Video」或「General 」不过关；混杂数组（General / 「 Video」/ Foo）同样拒；Foo 这类不认识的类型本身照常保留",
+      expected_problem(
+        pj(
+          "{\"media\":{\"track\":[{\"@type\":\"General\"},{\"@type\":\" Video\"}]}}",
+        ),
+      ) !=
+      "" &&
+      expected_problem(
+        pj(
+          "{\"media\":{\"track\":[{\"@type\":\"General \"},{\"@type\":\"Video\"}]}}",
+        ),
+      ) !=
+      "" &&
+      expected_problem(
+        pj(
+          "{\"media\":{\"track\":[{\"@type\":\"General\"},{\"@type\":\" Video\"},{\"@type\":\"Foo\"}]}}",
+        ),
+      ) !=
+      "" &&
+      expected_problem(
+        pj(
+          "{\"media\":{\"track\":[{\"@type\":\"General\"},{\"@type\":\"Foo\"},{\"@type\":\"Video\"}]}}",
+        ),
+      ) ==
+      "",
+    ),
+  )
+  checks.push(
+    (
+      "M2 语料目录不存在 / 读不了：目录判定回 false、样本列表为空，不抛原始异常",
+      !corpus_dir_ok("no_such_dir_for_selftest") &&
+      samples("no_such_dir_for_selftest").length() == 0,
+    ),
+  )
+  checks.push(
+    (
+      "M3 --sample 名字回显：普通文件名照写；带空白 / 路径 / 盘符的整体隐去",
+      plain_name("nope.mp4") &&
+      !plain_name("a b  c.mp4") &&
+      !plain_name("/x/y.mp4") &&
+      !plain_name("C:\\x"),
+    ),
+  )
+  // ---- dump：--expected 路径规则、单份对照合格判定（固定原因，不拼原始输出）----
+  checks.push(
+    (
+      "N1 --expected 路径规则：绝对 / 父级穿越 / 冒号（C:relative、./C:/x）/ 反斜杠都拒；仓库内相对（含 ./ 前缀、带空格目录）放行",
+      !inside_repo("/abs/x") &&
+      !inside_repo("a/../b") &&
+      !inside_repo("..") &&
+      !inside_repo("") &&
+      !inside_repo("C:\\x") &&
+      !inside_repo("C:/x") &&
+      !inside_repo("C:relative") &&
+      !inside_repo("./C:/x") &&
+      !inside_repo("././C:x") &&
+      !inside_repo("a:b") &&
+      !inside_repo("a\\b") &&
+      !inside_repo("..\\x") &&
+      !inside_repo("./../x") &&
+      inside_repo("tests/oracle/expected") &&
+      inside_repo("./tests/x") &&
+      inside_repo("././x") &&
+      inside_repo("my dir/x"),
+    ),
+  )
+  checks.push(
+    (
+      "N2 dump 单份对照判定：退出码非零 / 非 JSON / @type 带空白 / 空对象 → 不合格且原因不含原始输出；合法（只有 General 也算）→ 合格",
+      (match dump_check({ rc: 3, out: "", err: "SECRET stderr /Users/x", }) {
+        Err(msg) =>
+          !contains(msg, "SECRET") &&
+          !contains(msg, "/Users") &&
+          contains(msg, "3")
+        Ok(_) => false
+      }) &&
+      dump_check({ rc: 0, out: "{not json", err: "", }) is Err(_) &&
+      dump_check({
+        rc: 0,
+        out: "{\"media\":{\"track\":[{\"@type\":\" General\"}]}}",
+        err: "",
+      })
+      is Err(_) &&
+      dump_check({ rc: 0, out: "{}", err: "", }) is Err(_) &&
+      dump_check({ rc: 0, out: "{\"media\":{\"track\":[{}]}}", err: "", })
+      is Err(_) &&
+      dump_check({
+        rc: 0,
+        out: "{\"media\":{\"track\":[{\"@type\":\"General\"}]}}",
+        err: "",
+      })
+      is Ok(_) &&
+      dump_check({
+        rc: 0,
+        out: "{\"media\":{\"track\":[{\"@type\":\"General\"},{\"@type\":\"Video\"}]}}",
+        err: "",
+      })
+      is Ok(_),
+    ),
+  )
+  // ---- dump：写前核路径各级与目标文件（无害副本：带空格目录、普通文件、悬空软链、末项是目录 / 软链）----
+  let tmp4 = here_dir + "/.selftest_tmp4-" + @async.now().to_string()
+  @fs.mkdir(tmp4, recursive=false, allow_existing=false) catch {
+    e => die("自测临时目录建不了，目录保留：\{tmp4}：\{e}")
+  }
+  @fs.mkdir(tmp4 + "/my dir", recursive=false, allow_existing=false) catch {
+    e =>
+      die("自测临时目录建不了，目录保留：\{tmp4}/my dir：\{e}")
+  }
+  @fs.write_text(
+    tmp4 + "/prev.json",
+    "sentinel",
+    create_mode=@fs.CreateMode::CreateNew,
+  )
+  @fs.symlink(tmp4 + "/dang.json", target=tmp4 + "/nope") catch {
+    e => die("自测悬空软链建不了：\{e}")
+  }
+  @fs.mkdir(tmp4 + "/zz_dir.json", recursive=false, allow_existing=false) catch {
+    e =>
+      die(
+        "自测临时目录建不了，目录保留：\{tmp4}/zz_dir.json：\{e}",
+      )
+  }
+  let n3_components = expected_components_ok(tmp4 + "/my dir/deeper") is Ok(_) &&
+    expected_components_ok(tmp4 + "/prev.json/deeper") is Err(_) &&
+    expected_components_ok(tmp4 + "/dang.json/deeper") is Err(_) &&
+    expected_components_ok("./" + tmp4 + "/my dir") is Ok(_)
+  let n3_targets = target_ok(tmp4 + "/my dir/a b.json") is Ok(_) &&
+    target_ok(tmp4 + "/prev.json") is Ok(_) &&
+    target_ok(tmp4 + "/zz_dir.json") is Err(_) &&
+    target_ok(tmp4 + "/dang.json") is Err(_)
+  // 哨兵没被动：前一项（prev.json）内容不变，悬空软链仍是指向原处的软链
+  let n3_sentinel = (@fs.read_text(tmp4 + "/prev.json") catch { _ => "X" }) ==
+    "sentinel" &&
+    classify(tmp4 + "/dang.json") == "symlink" &&
+    classify(tmp4 + "/zz_dir.json") == "dir"
+  checks.push(
+    (
+      "N3 dump 写前核路径各级：带空格目录放行；一级是普通文件 / 悬空软链 → 拒（不跟随链接写）",
+      n3_components,
+    ),
+  )
+  checks.push(
+    (
+      "N4 dump 写前核目标文件：不存在 / 普通文件放行（普通文件＝重新生成覆盖）；同名目录 / 悬空软链 → 拒；哨兵与前一项未动",
+      n3_targets && n3_sentinel,
+    ),
+  )
+  let mut n3_clean = true
+  if !remove_own(tmp4 + "/zz_dir.json") {
+    n3_clean = false
+  }
+  if !remove_own(tmp4 + "/dang.json") {
+    n3_clean = false
+  }
+  if !remove_own(tmp4 + "/prev.json") {
+    n3_clean = false
+  }
+  if !remove_own(tmp4 + "/my dir") {
+    n3_clean = false
+  }
+  if !remove_own(tmp4) {
+    n3_clean = false
+  }
+  checks.push(
+    (
+      "N5 dump 写前核的临时件全部清掉（逐个删、不递归）", n3_clean,
+    ),
+  )
+  let mut ok = true
+  for (name, passed) in checks {
+    ok = ok && passed
+    println((if passed { "ok   " } else { "FAIL " }) + name)
+  }
+  println(real_note)
+  println(
+    "数字：A \{cA.py_dict()} cov=\{fmt3(covA)} | C \{cG.py_dict()} cov=\{fmt3(covG)} | D \{cD.py_dict()} cov=\{fmt3(covD)} | E \{cE.py_dict()} cov=\{fmt3(covE)} | F5 \{cF5.py_dict()} cov=\{fmt3(covF5)}",
+  )
+  if !ok {
+    @env.exit(1)
+  }
+  println("selftest 全过（\{checks.length()} 条）")
+}
+
+///|
+fn fmt3(d : Double) -> String {
+  let neg = d < 0.0
+  let q = ((if neg { -d } else { d }) * 1000.0 + 0.5).to_int64()
+  let whole = q / 1000L
+  let frac = q % 1000L
+  (if neg { "-" } else { "" }) + whole.to_string() + "." + pad3(frac)
+}
+
+///|
+fn has_missing_unmapped(res : Array[RowResult]) -> Bool {
+  for r in res {
+    if r.result == "missing" &&
+      r.rule.category == "unmapped" &&
+      r.rule.tier == "undetermined" {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn has_atype_diff(res : Array[RowResult]) -> Bool {
+  for r in res {
+    if r.rule.mi_field == "@type" && r.result == "diff" {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn has_unmapped(res : Array[RowResult]) -> Bool {
+  for r in res {
+    if r.rule.category == "unmapped" {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn count_field(res : Array[RowResult], field : String) -> Int32 {
+  let mut n = 0
+  for r in res {
+    if r.rule.mi_field == field {
+      n = n + 1
+    }
+  }
+  n
+}
+
+// ---------------------------------------------------------------- explain / main
+
+///|
+async fn cmd_explain(ctx : Ctx) -> Unit {
+  let rep = here_dir + "/report.json"
+  if !@fs.exists(rep) {
+    die("先跑 oracle.mbtx diff 生成 report.json")
+  }
+  let doc = @json.parse(@fs.read_text(rep), preserve_number_repr=true) catch {
+    _ =>
+      die(
+        "report.json 读不了或不是合法 JSON（原因不回显；重跑 oracle.mbtx diff）",
+      )
+  }
+  let results = []
+  match doc {
+    Json::Array(a) =>
+      for x in a {
+        results.push({
+          mi_type: jstr(jobj(x, "mi_type")).unwrap_or(""),
+          mi_field: jstr(jobj(x, "mi_field")).unwrap_or(""),
+          result: jstr(jobj(x, "result")).unwrap_or(""),
+        })
+      }
+    _ => die("report.json 不是数组")
+  }
+  // explain 子命令只读 report.json：语料观测按 expected/ 目录算（和 official 一样的口径）
+  println(explain_text(ctx, results, observed_keys(ctx.expected)))
+}
+
+///|
+// 按官方指南 Script Mode：main 不写 async，让编译器自己推断 async + raise
+fn main {
+  let argv = @env.args()
+  if argv.length() < 2 {
+    die(
+      "用法：moonx tests/oracle/oracle.mbtx <dump|diff|official|selftest|explain> [--corpus DIR] [--mediainfo BIN] [--expected DIR] [--ours-cmd CMD] [--ours-json DIR] [--sample NAME] [--corpus-label LABEL]",
+    )
+  }
+  let cmd = argv[1]
+  if !["dump", "diff", "official", "selftest", "explain"].contains(cmd) {
+    die("未知子命令：\{cmd}")
+  }
+  let mut corpus = corpus_default
+  let mut expected = expected_dir
+  let mut mediainfo : String? = None
+  let mut ours_cmd = default_ours_cmd
+  let mut ours_json : String? = None
+  let mut sample : String? = None
+  let mut corpus_label : String? = None
+  let allowed_diff = [
+    "--corpus", "--mediainfo", "--expected", "--ours-cmd", "--ours-json", "--sample",
+    "--corpus-label",
+  ]
+  let allowed_other = ["--corpus", "--mediainfo", "--expected"]
+  let allowed = if cmd == "diff" { allowed_diff } else { allowed_other }
+  let mut i = 2
+  while i < argv.length() {
+    let flag = argv[i]
+    if i + 1 >= argv.length() || !allowed.contains(flag) {
+      die("参数不对：\{flag}（\{cmd} 接受：\{allowed.join(" ")}）")
+    }
+    let val = argv[i + 1]
+    match flag {
+      "--corpus" => corpus = val
+      "--mediainfo" => mediainfo = Some(val)
+      "--expected" => expected = val
+      "--ours-cmd" => ours_cmd = val
+      "--ours-json" => ours_json = Some(val)
+      "--sample" => sample = Some(val)
+      "--corpus-label" => corpus_label = Some(val)
+      _ => ()
+    }
+    i = i + 2
+  }
+  let mi = match mediainfo {
+    Some(m) => Some(m)
+    None => find_mediainfo()
+  }
+  let ctx : Ctx = {
+    corpus,
+    expected,
+    mediainfo: mi,
+    ours_cmd,
+    ours_json,
+    corpus_label,
+    rows: load_mapping(),
+  }
+  match cmd {
+    "dump" => cmd_dump(ctx)
+    "diff" => cmd_diff(ctx, sample)
+    "official" => cmd_official(ctx)
+    "selftest" => cmd_selftest(ctx)
+    _ => cmd_explain(ctx)
+  }
+}

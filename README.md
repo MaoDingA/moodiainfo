@@ -2,7 +2,7 @@
 
 纯 MoonBit 写的媒体文件技术元数据读取库。不解码，不转码，不依赖 FFmpeg。
 
-交付检查、素材管理、播前 QC，第一步都是弄清文件的技术参数。MoodiaInfo 只读文件头，不碰音视频数据，从文件开头的字节判定容器的类型。
+交付检查、素材管理、播前 QC，第一步都是弄清文件的技术参数。MoodiaInfo 不解码，分两步：`sniff` 看文件开头的字节，判定容器的类型；`probe` 按需读取元数据，跳过大段媒体载荷。
 
 ## 识别容器类型
 
@@ -62,6 +62,74 @@ Unknown
 ```
 
 认不出时，`sniff` 返回 `Container::Unknown`，label 也是 `"Unknown"`——示例第二行就是这样。注意：截断的数据可能被误判成别的容器，短输入不保证返回 Unknown。
+
+## 读取元数据
+
+`probe` 接一个读取器，返回一份 `Report`：容器、文件大小、时长、码率、各条轨（`Track` 是枚举：Video / Audio / Subtitle / Data / Timecode / Chapter，`kind()` 给种类名，匹配构造器拿具体字段）。ISO 基础媒体格式（MP4、MOV、M4A 等）会解析出轨道和时长；其它容器只返回容器类型与文件大小。
+
+可选字段读不到时是 `None`，JSON 里写成 `null`：文件里没写、文件被截断、或这条轨没有这项。不同种类的轨带的字段不同；`tracks`、`chapters`、`tags` 这类集合可能是空数组。
+
+读文件用 `@file.FileReader::open`（只在原生构建可用）：它按需定位读，不把整个文件读进内存；打开后立刻 `defer close()`，出错或用完都会关。示例放在本仓库下：新建 `examples/probe/` 目录，里面放两个文件。
+
+`examples/probe/moon.pkg`：
+
+```
+import {
+  "moonbitlang/core/env",
+  "MaoDingA/moodiainfo",
+  "MaoDingA/moodiainfo/file",
+}
+
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+```
+
+`examples/probe/main.mbt`：
+
+```moonbit
+///|
+/// 读一个文件的技术元数据：容器、文件大小、时长、各条轨；最后打出完整的 JSON 报告。
+/// 读不到的字段是 None（JSON 里是 null），不会编造数值。
+fn main {
+  let args = @env.args()
+  if args.length() < 2 {
+    println("用法：moon run examples/probe --target native -- <文件>")
+    return
+  }
+  let reader = @file.FileReader::open(args[1])
+  defer reader.close()
+  let report = @moodiainfo.probe(reader)
+  println("容器：\{report.container.label()}")
+  println("文件大小：\{report.file_size} 字节")
+  match report.duration {
+    Some(d) => println("时长：\{d.units}/\{d.timescale} 秒")
+    None => println("时长：未读到")
+  }
+  for track in report.tracks {
+    println("轨：\{track.kind()}")
+  }
+  println(report.to_json_string())
+}
+```
+
+在仓库根目录运行，换成你自己的文件：
+
+```bash
+moon run examples/probe --target native -- 某个文件.mp4
+```
+
+前几行像这样（一个 h264 + AAC 的 MP4）：
+
+```text
+容器：MP4
+文件大小：93657 字节
+时长：88200/44100 秒
+轨：video
+轨：audio
+```
+
+时长是「tick 数 / 每秒 tick 数」。后面是完整的 JSON 报告（`Report::to_json_string()`），每条轨带它自己的字段（编码、尺寸、帧率、码率等，视轨的种类而定），可选字段读不到时是 `null`。字节已经在内存里时，用 `@moodiainfo.memory_reader(bytes)` 当读取器，不必建文件读取器。
 
 ## 参考说明
 

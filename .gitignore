@@ -52,3 +52,7 @@ id_ed25519*
 *.db
 *.sqlite
 *.sqlite3
+
+# Test corpus sample binaries: rebuild with `tests/corpus/generate.mbtx`,
+# checksums live in tests/corpus/MANIFEST.md. Never commit media binaries.
+tests/corpus/samples/

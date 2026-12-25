@@ -1,0 +1,646 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/crypto/sha256",
+  "moonbitlang/core/encoding/hex",
+  "moonbitlang/core/env",
+}
+----
+
+// tests/oracle/install_mediainfo.mbtx — 把 MediaInfo CLI 26.12 装到仓库内的隔离目录，不碰系统。
+//
+// 用法（在仓库根目录跑）：
+//   moonx tests/oracle/install_mediainfo.mbtx                  # 装到 .oracle/（已被 .gitignore 的 `.*` 规则忽略）
+//   moonx tests/oracle/install_mediainfo.mbtx --dir DIR        # 装到别的（仓库内）目录；已有安装不覆盖
+//   moonx tests/oracle/install_mediainfo.mbtx --check          # 只核已装版本
+//
+// 做了什么：从 mediaarea.net 下官方 dmg → 核 sha256 → 只读挂载到本次独占的私有挂载点 →
+//   pkgutil 展开 pkg 到本次独占的私有目录取出 Payload 里的 mediainfo 二进制（不跑 installer、不写 /usr/local）
+//   → 展开完立刻卸载 → 二进制写到独占的 .new、先核 sha256、核过才给执行位并改成正式名 → 跑 --Version 核版本。
+// 分段拼装先拼到独占的临时文件、核过 sha256 才发布成正式缓存名，核不过分段原样保留、不动任何旧件。
+// 安全口径：已有的 bin 先核 sha 才执行、sha 不符不执行不覆盖；--dir 路径里有软链不装；挂载 / 展开 / 清理
+//   只碰本次新建的私有目录，不删不改任何已有目录或文件；挂载失败就停，卸载失败留下挂载点并点名；
+//   不去除任何系统标记（二进制是我们自己写入的字节，不继承 quarantine）；只运行 sha 核过的程序。
+// 版本钉死在 26.12（VISION 的基线）。换版本要同时改 URL、sha256 和 VERSION，并重跑全部 expected/。
+//
+// 基线来源（2026-12-23）：
+//   https://mediaarea.net/download/binary/mediainfo/26.12/MediaInfo_CLI_26.12_Mac.dmg
+//   dmg  sha256 18b2943fe085714c67138740f9a2c4664eca6c2cc2cebc3825c3749488098e9b  (10739180 字节)
+//   bin  sha256 98806366d884b985cc1123fd0580bda34c26fe495e0f2dd059176db0d8c51e42  (universal x86_64+arm64)
+// dmg 单连接只有 ~10 KB/s，按 8 段 range 并发下，断了重跑会接着下（curl -C -）。
+// 这是 install_mediainfo.sh 的 MoonBit 脚本移植：来源、版本、完整性校验不变；安全口径按上面几条收紧。
+
+///|
+let version : String = "26.12"
+
+///|
+let url : String = "https://mediaarea.net/download/binary/mediainfo/26.12/MediaInfo_CLI_26.12_Mac.dmg"
+
+///|
+let dmg_sha256 : String = "18b2943fe085714c67138740f9a2c4664eca6c2cc2cebc3825c3749488098e9b"
+
+///|
+let dmg_size : Int64 = 10739180L
+
+///|
+let bin_sha256 : String = "98806366d884b985cc1123fd0580bda34c26fe495e0f2dd059176db0d8c51e42"
+
+///|
+fn[T] die(msg : String) -> T {
+  eprintln(msg)
+  @env.exit(1)
+}
+
+///|
+fn starts_with(s : String, p : String) -> Bool {
+  s.length() >= p.length() && s[0:p.length()].to_owned() == p
+}
+
+///|
+fn split_ws(s : String) -> Array[String] {
+  let out = []
+  let cur = StringBuilder()
+  for ch in s {
+    if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' {
+      if cur.to_string() != "" {
+        out.push(cur.to_string())
+        cur.reset()
+      }
+    } else {
+      cur.write_char(ch)
+    }
+  }
+  if cur.to_string() != "" {
+    out.push(cur.to_string())
+  }
+  out
+}
+
+///|
+fn all_digits(s : String) -> Bool {
+  if s == "" {
+    return false
+  }
+  for c in s {
+    if c < '0' || c > '9' {
+      return false
+    }
+  }
+  true
+}
+
+// 从 --Version 的输出里取 vNN.NN（最多一个点）
+
+///|
+fn version_of(out : String) -> String? {
+  for tok in split_ws(out.replace(old="\n", new=" ")) {
+    if starts_with(tok, "v") && tok.length() >= 2 {
+      let rest = tok[1:tok.length()].to_owned()
+      let parts = rest.split(".").collect()
+      let mut ok = parts.length() <= 2
+      for p in parts {
+        let ps = p.to_owned()
+        if ps == "" || !all_digits(ps) {
+          ok = false
+        }
+      }
+      if ok {
+        return Some(rest)
+      }
+    }
+  }
+  None
+}
+
+///|
+async fn sha256_of(path : String) -> String {
+  @hex.encode(@sha256.sum256(@fs.read_binary(path)))
+}
+
+///|
+async fn file_size_of(path : String) -> Int64 {
+  @fs.file_size(path) catch {
+    _ => -1L
+  }
+}
+
+///|
+// 子进程起不来（没装、被限权策略拦）也回一个结果：rc=-1，err 说明原因；调用方按失败处理
+async fn try_run(prog : String, args : Array[String]) -> RunResult {
+  run(prog, args) catch {
+    _ =>
+      {
+        rc: -1,
+        out: "",
+        err: "\{prog} 起不来（未安装或被限权策略拦下）",
+      }
+  }
+}
+
+///|
+struct RunResult {
+  rc : Int32
+  out : String
+  err : String
+}
+
+///|
+async fn run(prog : String, args : Array[String]) -> RunResult {
+  let c = @process.Cmd::Cmd(prog, args)
+  let r = c.run(
+    stdout=@process.ProcessOutput::Collect,
+    stderr=@process.ProcessOutput::Collect,
+  )
+  let out = r.stdout_text() catch { _ => "" }
+  let err = r.stderr_text() catch { _ => "" }
+  { rc: r.exit_code, out, err, }
+}
+
+// 一段 range 下载：curl -sL --retry 3 --speed-limit 500 --speed-time 60 -C - -r S-E URL -o part
+
+///|
+async fn fetch_part(
+  dir : String,
+  i : Int32,
+  start : Int64,
+  end : Int64,
+) -> RunResult {
+  let args = [
+    "-sL",
+    "--retry",
+    "3",
+    "--speed-limit",
+    "500",
+    "--speed-time",
+    "60",
+    "-C",
+    "-",
+    "-r",
+    "\{start}-\{end}",
+    url,
+    "-o",
+    "\{dir}/part\{i}",
+  ]
+  try_run("curl", args)
+}
+
+// 仓库内的相对路径才装（和 oracle.mbtx 的 --expected 同一口径）；不往仓库外写
+
+///|
+fn inside_repo(p : String) -> Bool {
+  let mut q = p
+  if starts_with(q, "./") {
+    q = q[2:q.length()].to_owned()
+  }
+  if q == "" || starts_with(q, "/") {
+    return false
+  }
+  for seg in split_ws(q.replace(old="/", new=" ")) {
+    if seg == ".." {
+      return false
+    }
+  }
+  true
+}
+
+///|
+// 路径逐级看（不跟软链）：哪一级是软链、或读不了（沙盒 / 权限），就不许
+async fn no_symlink_components(p : String) -> Bool {
+  let mut cur = ""
+  for seg in split_ws(p.replace(old="/", new=" ")) {
+    cur = if cur == "" { seg } else { cur + "/" + seg }
+    let k = @fs.kind(cur, follow_symlink=false) catch { _ => return false }
+    if k == @fs.FileKind::SymLink {
+      return false
+    }
+  }
+  true
+}
+
+///|
+// 短文本截断不越界
+fn head(text : String, n : Int32) -> String {
+  if text.length() <= n {
+    text
+  } else {
+    text[0:n].to_owned()
+  }
+}
+
+///|
+// 不跟软链看类型；读不了按 Unknown
+async fn kind_of(path : String) -> @fs.FileKind {
+  @fs.kind(path, follow_symlink=false) catch {
+    _ => @fs.FileKind::Unknown
+  }
+}
+
+///|
+// 一条路径的状态：不存在 / 普通文件 / 软链（含悬空）/ 目录 / 其它 / 读不了
+async fn classify(path : String) -> String {
+  let k = kind_of(path)
+  if k == @fs.FileKind::Regular {
+    return "regular"
+  }
+  if k == @fs.FileKind::SymLink {
+    return "symlink"
+  }
+  if k == @fs.FileKind::Directory {
+    return "dir"
+  }
+  if k != @fs.FileKind::Unknown {
+    return "other"
+  }
+  // Unknown：要么不存在，要么读不了
+  let there = @fs.exists(path) catch { _ => true }
+  if there {
+    "unreadable"
+  } else {
+    "missing"
+  }
+}
+
+///|
+// 只许不存在或普通文件：软链 / 目录 / 其它 / 读不了都拒（不跟随、不覆盖、不往里写）
+async fn require_regular_or_missing(path : String, what~ : String) -> Unit {
+  let c = classify(path)
+  if c != "regular" && c != "missing" {
+    let why = if c == "symlink" {
+      "是软链（含悬空）"
+    } else if c == "dir" {
+      "是目录"
+    } else if c == "unreadable" {
+      "读不了"
+    } else {
+      "不是普通文件"
+    }
+    die("\{what}\{path} \{why}，不跟随、不覆盖")
+  }
+}
+
+///|
+// 必须不存在（软链、目录、文件都不行）：给独占的临时位置用
+async fn require_absent(path : String, what~ : String) -> Unit {
+  let c = classify(path)
+  if c != "missing" {
+    let why = if c == "symlink" {
+      "已存在且是软链（含悬空）"
+    } else if c == "dir" {
+      "已存在且是目录"
+    } else if c == "unreadable" {
+      "存在但读不了"
+    } else {
+      "已存在"
+    }
+    die(
+      "\{what}\{path} \{why}，不复用、不覆盖；请手动处理后重跑",
+    )
+  }
+}
+
+///|
+// 第 j 段该有多少字节
+fn want_size(j : Int32, ps : Int64) -> Int64 {
+  if (j.to_int64() + 1L) * ps - 1L >= dmg_size {
+    dmg_size - j.to_int64() * ps
+  } else {
+    ps
+  }
+}
+
+///|
+// 只删我们这次新建的私有目录；删不掉就点名留下，不碰别的
+async fn cleanup_private(
+  path : String,
+  recursive~ : Bool,
+  what~ : String,
+) -> Unit {
+  @fs.remove(path, recursive~, allow_missing=true) catch {
+    _ =>
+      eprintln("注意：\{what}没删掉，留在 \{path}（可手动删）")
+  }
+}
+
+///|
+// 卸载我们自己挂的；卸不掉就点名并退出，不删挂载点目录
+async fn detach_or_die(mnt : String) -> Unit {
+  let det = try_run("hdiutil", ["detach", mnt])
+  if det.rc != 0 {
+    eprintln(
+      "FAIL 卸载失败，挂载点保留：\{mnt}（请手动 hdiutil detach）\{head(det.err.trim().to_owned(), 120)}",
+    )
+    @env.exit(1)
+  }
+}
+
+///|
+fn main {
+  let argv = @env.args()
+  let mut dir = ".oracle"
+  let mut mode = "install"
+  let mut i = 1
+  while i < argv.length() {
+    match argv[i] {
+      "--dir" =>
+        if i + 1 >= argv.length() {
+          die("unknown argument: --dir 需要 DIR")
+        } else {
+          dir = argv[i + 1]
+          i = i + 1
+        }
+      "--check" => mode = "check"
+      a => {
+        eprintln("unknown argument: \{a}")
+        @env.exit(2)
+      }
+    }
+    i = i + 1
+  }
+  if !inside_repo(dir) {
+    die(
+      "--dir 只接仓库内的相对路径（不往仓库外装、不覆盖已有安装）：\{dir}",
+    )
+  }
+  if !no_symlink_components(dir) {
+    die("--dir 路径里有软链，不装：\{dir}")
+  }
+  let dir_kind = kind_of(dir)
+  if dir_kind != @fs.FileKind::Unknown && dir_kind != @fs.FileKind::Directory {
+    die("--dir 不是目录（或是软链）：\{dir}")
+  }
+  let bin_dir = dir + "/bin"
+  let dmg_dir = dir + "/dmg"
+  for d in [bin_dir, dmg_dir] {
+    let dk = kind_of(d)
+    if dk != @fs.FileKind::Unknown && dk != @fs.FileKind::Directory {
+      die("\{d} 已存在但不是目录（或是软链），不装")
+    }
+  }
+  let bin = bin_dir + "/mediainfo"
+  let dmg = dmg_dir + "/MediaInfo_CLI_\{version}_Mac.dmg"
+  // 已有安装：先看类型（不跟软链）、再核 sha，sha 对得上才运行它；对不上 / 读不了的一行都不执行、不覆盖、不改权限
+  let bin_kind = kind_of(bin)
+  let bin_there = bin_kind != @fs.FileKind::Unknown ||
+    (@fs.exists(bin) catch { _ => true })
+  if bin_there {
+    if bin_kind != @fs.FileKind::Regular {
+      die(
+        "已有 \{bin} 不是普通文件（软链 / 目录 / 读不了 / 其它），不覆盖也不执行",
+      )
+    }
+    let sha = sha256_of(bin) catch { _ => "" }
+    if sha != bin_sha256 {
+      die(
+        "已有 \{bin} 不是 \{version} 的二进制（sha256 \{head(sha, 12)}），不覆盖也不执行；要重装请换 --dir 指到新的仓库内目录",
+      )
+    }
+    let ver = try_run(bin, ["--Version"])
+    if ver.rc == -1 {
+      die(
+        "已有 \{bin} sha256 对得上但起不来（没有执行权限，或被限权策略拦下），不改已有文件的权限；要重装请换 --dir",
+      )
+    }
+    let got = version_of(ver.out)
+    if got == Some(version) {
+      println("ok   MediaInfo CLI v\{version} at \{bin}")
+      return
+    }
+    die(
+      "已有 \{bin} sha256 对得上但 --Version 报 \{got.unwrap_or("None")}，不覆盖；要重装请换 --dir",
+    )
+  }
+  if mode == "check" {
+    eprintln(
+      "FAIL 没装 MediaInfo CLI \{version}（先跑 moonx tests/oracle/install_mediainfo.mbtx）",
+    )
+    @env.exit(1)
+  }
+  try {
+    @fs.mkdir(bin_dir, recursive=true, allow_existing=true)
+    @fs.mkdir(dmg_dir, recursive=true, allow_existing=true)
+  } catch {
+    e => die("建不了 \{bin_dir} 或 \{dmg_dir}：\{e}")
+  }
+  // 本次独占的后缀：临时输出、挂载点、展开目录都用它，已存在就停
+  let tag = @async.now().to_string()
+  // 缓存的 dmg：有了就只核不删；坏了点名让人处理，不覆盖
+  let mut have = false
+  let dmg_state = classify(dmg)
+  if dmg_state != "missing" {
+    if dmg_state != "regular" {
+      die(
+        "缓存 \{dmg} 是\{if dmg_state == "symlink" { "软链（含悬空）" } else { "目录或读不了的东西" }}，不删不覆盖",
+      )
+    }
+    have = file_size_of(dmg) == dmg_size &&
+      (sha256_of(dmg) catch { _ => "" }) == dmg_sha256
+    if !have {
+      let bad_sha = sha256_of(dmg) catch { _ => "" }
+      eprintln(
+        "FAIL 缓存 dmg 损坏（尺寸 \{file_size_of(dmg)}，应为 \{dmg_size}；sha256 \{head(bad_sha, 12)}），不删不覆盖；请手动处理后重跑",
+      )
+      @env.exit(1)
+    }
+  }
+  if !have {
+    println("下载 \{url}")
+    // 8 段并发；每段可续传（curl -C -）；服务端偶尔掐连接，最多试 6 轮
+    let n = 8
+    let ps = (dmg_size + 7L) / 8L
+    let mut missing = ""
+    for j in 0..<n {
+      // 分段目标只许不存在或普通文件：软链 / 目录不往里写
+      require_regular_or_missing("\{dmg_dir}/part\{j}", what="分段 ")
+      if file_size_of("\{dmg_dir}/part\{j}") != want_size(j, ps) {
+        missing = missing + " part\{j}"
+      }
+    }
+    let mut round = 0
+    while round < 6 && missing != "" {
+      let jobs : Array[async () -> RunResult] = []
+      for j in 0..<n {
+        let s = j.to_int64() * ps
+        let mut e = (j.to_int64() + 1L) * ps - 1L
+        if e >= dmg_size {
+          e = dmg_size - 1L
+        }
+        jobs.push(async fn() { fetch_part(dmg_dir, j, s, e) })
+      }
+      let results = @async.all(jobs, max_concurrency=8)
+      let mut total = 0
+      let mut why = ""
+      missing = ""
+      for j in 0..<n {
+        // 只按尺寸判下没下完；curl 的退出码只进说明
+        if file_size_of("\{dmg_dir}/part\{j}") != want_size(j, ps) {
+          total = total + 1
+          missing = missing + " part\{j}"
+          if why == "" && results[j].rc != 0 {
+            why = "（curl 退出码 \{results[j].rc}：\{head(results[j].err.trim().to_owned(), 120)}）"
+          }
+        }
+      }
+      if total == 0 {
+        break
+      }
+      println(
+        "还有 \{total} 段没下完，续传（第 \{round + 1} 轮）\{why}",
+      )
+      round = round + 1
+    }
+    // 拼接前最后一道：缺一段都不拼；每段还得是普通文件
+    missing = ""
+    for j in 0..<n {
+      require_regular_or_missing("\{dmg_dir}/part\{j}", what="分段 ")
+      if file_size_of("\{dmg_dir}/part\{j}") != want_size(j, ps) {
+        missing = missing + " part\{j}"
+      }
+    }
+    if missing != "" {
+      eprintln(
+        "FAIL 分段没下全（\{missing}），没拼装；重跑会接着下",
+      )
+      @env.exit(1)
+    }
+    // 先拼到独占的临时文件，核过 sha 才发布成正式缓存名；核不过分段原样保留、不碰任何旧件
+    let concat = dmg_dir + "/concat-\{tag}.part"
+    require_absent(concat, what="拼装临时文件 ")
+    for j in 0..<n {
+      @fs.write_binary(
+        concat,
+        @fs.read_binary("\{dmg_dir}/part\{j}"),
+        append=j > 0,
+      ) catch {
+        e => die("拼装写不了 \{concat}：\{e}；分段原样保留")
+      }
+    }
+    let concat_sha = sha256_of(concat) catch { _ => "" }
+    if concat_sha != dmg_sha256 {
+      @fs.remove(concat, allow_missing=true) catch {
+        _ => ()
+      }
+      eprintln(
+        "FAIL 分段内容不对（拼出来 sha256 \{head(concat_sha, 12)}，应为 \{head(dmg_sha256, 12)}），没发布成正式缓存名；分段原样保留，请删掉分段重下",
+      )
+      @env.exit(1)
+    }
+    @fs.rename(concat, dmg, replace=false) catch {
+      e =>
+        die(
+          "发布不了 \{dmg}（已有文件不覆盖）：\{e}；拼好的包留在 \{concat}",
+        )
+    }
+    for j in 0..<n {
+      @fs.remove("\{dmg_dir}/part\{j}", allow_missing=true) catch {
+        _ => ()
+      }
+    }
+  }
+  if (sha256_of(dmg) catch { _ => "" }) != dmg_sha256 {
+    eprintln(
+      "FAIL dmg sha256 对不上：\{head(try sha256_of(dmg) catch { _ => "" }, 16)}；不挂载",
+    )
+    @env.exit(1)
+  }
+  // 私有临时位置：本次独占、全新；已存在就停，不复用
+  let mnt = dir + "/mnt-\{tag}"
+  let pkg_dir = dir + "/pkg-\{tag}"
+  for p in [mnt, pkg_dir] {
+    require_absent(p, what="私有临时位置 ")
+  }
+  println("挂载 dmg，展开 pkg")
+  let src = pkg_dir + "/Payload/usr/local/bin/mediainfo"
+  // 挂载窗口：从 attach 到 detach，里面出任何意外都先尝试卸载再点名退出
+  try {
+    @fs.mkdir(mnt, recursive=false, allow_existing=false) catch {
+      _ => die("建不了挂载点目录：\{mnt}")
+    }
+    let att = try_run("hdiutil", [
+      "attach", "-nobrowse", "-readonly", "-noverify", "-noautoopen", "-mountpoint",
+      mnt, dmg,
+    ])
+    if att.rc != 0 {
+      // 没挂上就不卸；只收拾我们自己建的空目录
+      cleanup_private(mnt, recursive=false, what="空挂载点目录")
+      eprintln(
+        "FAIL 挂载失败（hdiutil 退出码 \{att.rc}）：\{head(att.err.trim().to_owned(), 160)}；没挂上，不卸载",
+      )
+      @env.exit(1)
+    }
+    // --expand 只给一个 Payload 归档文件；--expand-full 才把里面的文件展开出来。
+    let exp = try_run("pkgutil", [
+      "--expand-full",
+      "\{mnt}/mediainfo.pkg",
+      pkg_dir,
+    ])
+    if exp.rc != 0 || classify(src) != "regular" {
+      detach_or_die(mnt)
+      cleanup_private(mnt, recursive=false, what="挂载点目录")
+      eprintln(
+        "FAIL pkg 里没有 \{src}（pkgutil 退出码 \{exp.rc}）；展开结果：",
+      )
+      @fs.walk(pkg_dir, fn(path, _files) { eprintln(path) }) catch {
+        _ => ()
+      }
+      eprintln("展开目录保留：\{pkg_dir}")
+      @env.exit(1)
+    }
+    // 展开完立刻卸载，后面的读写都和我们挂的卷无关
+    detach_or_die(mnt)
+  } catch {
+    e => {
+      let det = try_run("hdiutil", ["detach", mnt])
+      if det.rc == 0 {
+        eprintln(
+          "FAIL 挂载 / 展开阶段出错：\{e}；已卸载 \{mnt}；展开目录保留：\{pkg_dir}",
+        )
+      } else {
+        eprintln(
+          "FAIL 挂载 / 展开阶段出错：\{e}；卸载失败，挂载点保留：\{mnt}（请手动 hdiutil detach）；展开目录保留：\{pkg_dir}",
+        )
+      }
+      @env.exit(1)
+    }
+  }
+  cleanup_private(mnt, recursive=false, what="挂载点目录")
+  // 卸载之后再做无关的事：先写独占的 .new（不给执行位）、核 sha、核过才 chmod 并改成正式名
+  let tmp = bin + ".new"
+  require_absent(tmp, what="临时二进制 ")
+  @fs.write_binary(tmp, @fs.read_binary(src)) catch {
+    e => die("写不了 \{tmp}：\{e}；展开目录保留：\{pkg_dir}")
+  }
+  let tmp_sha = sha256_of(tmp) catch { _ => "" }
+  if tmp_sha != bin_sha256 {
+    @fs.remove(tmp, allow_missing=true) catch {
+      _ => ()
+    }
+    eprintln(
+      "FAIL 二进制 sha256 对不上：\{head(tmp_sha, 16)}；临时文件已删，展开目录保留：\{pkg_dir}",
+    )
+    @env.exit(1)
+  }
+  @fs.chmod(tmp, 0o755) catch {
+    e =>
+      die(
+        "给不了执行位 \{tmp}：\{e}；文件保留（无执行位），展开目录保留：\{pkg_dir}",
+      )
+  }
+  @fs.rename(tmp, bin, replace=false) catch {
+    e =>
+      die(
+        "改名到 \{bin} 失败（已有文件不覆盖）：\{e}；文件留在 \{tmp}，展开目录保留：\{pkg_dir}",
+      )
+  }
+  cleanup_private(pkg_dir, recursive=true, what="展开目录")
+  // 到这里 bin 的 sha 已核过，才运行它
+  let ver_out = run(bin, ["--Version"]).out
+  let got = version_of(ver_out)
+  println("装好：\{ver_out.replace(old="\n", new="")}  → \{bin}")
+  if got != Some(version) {
+    eprintln("FAIL 版本不是 \{version}")
+    @env.exit(1)
+  }
+  println("ok   MediaInfo CLI v\{version}")
+}

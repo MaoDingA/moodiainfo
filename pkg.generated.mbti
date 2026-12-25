@@ -3,14 +3,91 @@ package "MaoDingA/moodiainfo"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
+pub fn memory_reader(Bytes) -> MemoryReader
+
+pub async fn probe(&Reader) -> Report
+
+pub fn readable_count(length~ : Int64, at~ : Int64, len~ : Int32) -> Int32 raise ReaderError
+
+pub let schema_version : String
+
 pub fn sniff(BytesView) -> Container
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ReaderError {
+  OutOfRange(at~ : Int64, length~ : Int64)
+  NegativeLength(len~ : Int32)
+  UnexpectedEof(at~ : Int64, wanted~ : Int32, got~ : Int32)
+  Io(source~ : String)
+}
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AudioTrack {
+  id : Int32
+  codec : String?
+  codec_id : String?
+  title : String?
+  language : String?
+  duration : Duration?
+  playback_duration : Duration?
+  bitrate : Int64?
+  channels : Int32?
+  sample_rate : Int32?
+  bit_depth : Int32?
+}
+pub fn AudioTrack::to_json(Self) -> @json.Json
+pub impl @json.ToJson for AudioTrack
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Chapter {
+  title : String?
+  start : Duration
+  end : Duration?
+}
+pub fn Chapter::to_json(Self) -> @json.Json
+pub impl @json.ToJson for Chapter
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChapterTrack {
+  id : Int32
+  codec : String?
+  codec_id : String?
+  title : String?
+  language : String?
+  duration : Duration?
+  playback_duration : Duration?
+  bitrate : Int64?
+}
+pub fn ChapterTrack::to_json(Self) -> @json.Json
+pub impl @json.ToJson for ChapterTrack
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChromaFormat {
+  Monochrome
+  Yuv420
+  Yuv422
+  Yuv444
+}
+pub fn ChromaFormat::label(Self) -> String
+pub fn ChromaFormat::to_json(Self) -> @json.Json
+pub impl @json.ToJson for ChromaFormat
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ColorInfo {
+  primaries : Int32?
+  transfer : Int32?
+  matrix : Int32?
+  full_range : Bool?
+}
+pub fn ColorInfo::to_json(Self) -> @json.Json
+pub impl @json.ToJson for ColorInfo
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Container {
   Isobmff(Array[String])
@@ -33,7 +110,154 @@ pub(all) enum Container {
   Unknown
 }
 pub fn Container::label(Self) -> String
+pub fn Container::to_json(Self) -> @json.Json
+pub impl @json.ToJson for Container
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DataTrack {
+  id : Int32
+  codec : String?
+  codec_id : String?
+  title : String?
+  language : String?
+  duration : Duration?
+  playback_duration : Duration?
+  bitrate : Int64?
+  handler : String?
+}
+pub fn DataTrack::to_json(Self) -> @json.Json
+pub impl @json.ToJson for DataTrack
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Duration {
+  units : Int64
+  timescale : Int64
+}
+pub fn Duration::make(units~ : Int64, timescale~ : Int64) -> Self?
+pub fn Duration::seconds(Self) -> Rational?
+pub fn Duration::to_json(Self) -> @json.Json
+pub fn Duration::to_string(Self) -> String
+pub impl Show for Duration
+pub impl @json.ToJson for Duration
+
+#derive(Eq, @debug.Debug)
+pub struct MemoryReader {
+  data : Bytes
+}
+pub fn MemoryReader::from_bytes(Bytes) -> Self
+pub async fn MemoryReader::length(Self) -> Int64 raise ReaderError
+pub async fn MemoryReader::read(Self, at~ : Int64, len~ : Int32) -> Bytes raise ReaderError
+pub async fn MemoryReader::read_exactly(Self, at~ : Int64, len~ : Int32) -> Bytes raise ReaderError
+pub impl Reader for MemoryReader
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Rational {
+  num : Int64
+  den : Int64
+}
+pub fn Rational::is_zero(Self) -> Bool
+pub fn Rational::make(num~ : Int64, den~ : Int64) -> Self?
+pub fn Rational::of_int(Int64) -> Self
+pub fn Rational::to_json(Self) -> @json.Json
+pub fn Rational::to_string(Self) -> String
+pub impl Show for Rational
+pub impl @json.ToJson for Rational
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Report {
+  container : Container
+  file_size : Int64
+  duration : Duration?
+  bitrate : Int64?
+  tags : Array[Tag]
+  tracks : Array[Track]
+  chapters : Array[Chapter]
+}
+pub fn Report::to_json(Self) -> @json.Json
+pub fn Report::to_json_string(Self, indent? : Int32) -> String
+pub impl @json.ToJson for Report
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SubtitleTrack {
+  id : Int32
+  codec : String?
+  codec_id : String?
+  title : String?
+  language : String?
+  duration : Duration?
+  playback_duration : Duration?
+  bitrate : Int64?
+}
+pub fn SubtitleTrack::to_json(Self) -> @json.Json
+pub impl @json.ToJson for SubtitleTrack
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Tag {
+  key : String
+  value : String
+}
+pub fn Tag::to_json(Self) -> @json.Json
+pub impl @json.ToJson for Tag
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TimecodeTrack {
+  id : Int32
+  codec : String?
+  codec_id : String?
+  title : String?
+  language : String?
+  duration : Duration?
+  playback_duration : Duration?
+  bitrate : Int64?
+  start_frame : Int32?
+  timescale : Int64?
+  frame_duration : Int32?
+  frame_count : Int32?
+  flags : Int32?
+}
+pub fn TimecodeTrack::to_json(Self) -> @json.Json
+pub impl @json.ToJson for TimecodeTrack
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Track {
+  Video(VideoTrack)
+  Audio(AudioTrack)
+  Subtitle(SubtitleTrack)
+  Data(DataTrack)
+  Timecode(TimecodeTrack)
+  Chapter(ChapterTrack)
+}
+pub fn Track::kind(Self) -> String
+pub fn Track::to_json(Self) -> @json.Json
+pub impl @json.ToJson for Track
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VideoTrack {
+  id : Int32
+  codec : String?
+  codec_id : String?
+  title : String?
+  language : String?
+  duration : Duration?
+  playback_duration : Duration?
+  bitrate : Int64?
+  width : Int32
+  height : Int32
+  frame_rate : Rational?
+  bit_depth : Int32?
+  chroma_subsampling : ChromaFormat?
+  color : ColorInfo?
+  rotation : Int32?
+  interlaced : Bool?
+}
+pub fn VideoTrack::to_json(Self) -> @json.Json
+pub impl @json.ToJson for VideoTrack
 
 // Type aliases
 
 // Traits
+pub(open) trait Reader {
+  async fn length(Self) -> Int64 raise ReaderError
+  async fn read(Self, at~ : Int64, len~ : Int32) -> Bytes raise ReaderError
+  async fn read_exactly(Self, at~ : Int64, len~ : Int32) -> Bytes raise ReaderError = _
+}

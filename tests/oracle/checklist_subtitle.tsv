@@ -1,0 +1,13 @@
+tier	item	mediainfo	ours	status	note
+core	字幕轨识别（tx3g / subp / text、hdlr sbtl）	@type=Text，Format=Timed Text，MuxingMode=sbtl，CodecID=tx3g	Track::Subtitle(SubtitleTrack)，codec=tx3g	已解析（字幕轨 CodecID 1 相等；Format / MuxingMode 1 漏报）	语料 1 个样本（mov_text）
+core	时长 / 条数 / 事件数 / 帧率	Duration / FrameCount / Events_Total / FrameRate	SubtitleTrack.duration；条数、事件数无字段	部分：Duration 1 相等；条数 / 事件数 / 帧率各 1 漏报	
+core	默认 / 强制标记（tkhd）	Default / Forced	-	未开始	
+core	SRT / SubRip	Format=UTF-8 / SubRip	-	未开始	没样本，未验证（MKV 内嵌）
+core	SSA / ASS	Format=ASS / SSA	-	未开始	没样本，未验证
+core	PGS	Format=PGS	-	未开始	没样本，未验证（MKV/M2TS 内嵌）
+core	VobSub（DVD 子图）	Format=VobSub	-	未开始	没样本，未验证
+core	DVB 字幕 / Teletext	Format=DVB Subtitle / Teletext	-	未开始	没样本，未验证（TS 内嵌）
+core	CC（EIA-608 / 708，藏在视频轨里）	@type=Text，Format=EIA-608 / EIA-708	-	未开始	要解 SEI/ATSC；没样本，未验证
+core	WebVTT	Format=WebVTT	-	未开始	没样本，未验证
+core	QuickTime Text（text 采样描述）	Format=QuickTime Text	-	未开始	没样本，未验证
+longtail	字幕内容本身	（MediaInfo 不输出内容）	-	规划（超越项）	VISION 读取层「字幕和章节的内容」

@@ -1,0 +1,438 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+// tests/corpus/run_regression.mbtx — 本地真实样本回归（显式运行，不进默认 moon test；
+// 原 run_regression.sh 迁移）。
+//
+// 用法（在仓库根目录执行；policy 文件按官方指南限权，相对路径以 policy 文件所在目录解析）：
+//   moonx --experimental-policy tests/corpus/run_regression.policy.json tests/corpus/run_regression.mbtx [--samples DIR]
+//
+// 依赖：tests/corpus/samples/ 下的 14 份本地样本（见 MANIFEST.md，不入库）、
+// moon 工具链（构建 native CLI）。
+// 样本缺失或尺寸不符时清楚失败（退出码 1），不静默跳过；样本只读，不修改。
+// 每次 CLI 调用限时 CLI_TIMEOUT_MS 毫秒，超时按失败处理（脚本有界）。
+// CLI 输出不是合法 JSON 时逐份报错、继续查其余样本，最后统一退 1。
+//
+// 断言值以仓库当前 CLI（moon run cmd/main --target native -- --json）实测为准，
+// 覆盖：容器 label、文件字节数、容器时长、每轨 kind/codec_id/时长，
+// 以及 timecode 轨 start_frame/frame_count/flags（tmcd 90000/50）与
+// timescale/frame_duration（12800/512）、两份分片样本的视频轨时长
+// （两分片合计 25898/12800）、截断 ftyp 的 Unknown。
+
+///|
+/// 期望时长 units/timescale；None 表示留空
+struct Dur {
+  units : Int32
+  timescale : Int32
+}
+
+///|
+/// 时间码轨的额外断言
+struct Tc {
+  start_frame : Int32
+  frame_count : Int32
+  flags : Int32
+  timescale : Int32
+  frame_duration : Int32
+}
+
+///|
+struct ExpTrack {
+  kind : String
+  codec_id : String
+  dur : Dur?
+  tc : Tc?
+}
+
+///|
+struct Exp {
+  name : String
+  size : Int32
+  label : String
+  dur : Dur?
+  tracks : Array[ExpTrack]
+}
+
+///|
+let cli_timeout_ms : Int32 = 120_000
+
+///|
+fn d(units : Int32, timescale : Int32) -> Dur? {
+  Some({ units, timescale, })
+}
+
+///|
+fn video(codec_id : String, dur : Dur?) -> ExpTrack {
+  { kind: "video", codec_id, dur, tc: None, }
+}
+
+///|
+fn audio(codec_id : String, dur : Dur?) -> ExpTrack {
+  { kind: "audio", codec_id, dur, tc: None, }
+}
+
+///|
+fn subtitle(codec_id : String, dur : Dur?) -> ExpTrack {
+  { kind: "subtitle", codec_id, dur, tc: None, }
+}
+
+///|
+fn timecode(
+  dur : Dur?,
+  start_frame : Int32,
+  frame_count : Int32,
+  flags : Int32,
+  timescale : Int32,
+  frame_duration : Int32,
+) -> ExpTrack {
+  {
+    kind: "timecode",
+    codec_id: "tmcd",
+    dur,
+    tc: Some({ start_frame, frame_count, flags, timescale, frame_duration, }),
+  }
+}
+
+///|
+/// 14 份样本的期望值（顺序即输出顺序）
+let expected : Array[Exp] = [
+  {
+    name: "audio_m4a.m4a",
+    size: 18794,
+    label: "M4A",
+    dur: d(88200, 44100),
+    tracks: [audio("mp4a", d(89224, 44100))],
+  },
+  {
+    name: "dnxhd_mov_qt.mov",
+    size: 23116120,
+    label: "QuickTime",
+    dur: d(88200, 44100),
+    tracks: [video("AVdn", d(25600, 12800)), audio("sowt", d(88200, 44100))],
+  },
+  { name: "empty.mp4", size: 0, label: "Unknown", dur: None, tracks: [], },
+  {
+    name: "fmp4_frag.mp4",
+    size: 98243,
+    label: "MP4",
+    dur: None,
+    tracks: [video("avc1", d(25898, 12800)), audio("mp4a", d(89224, 44100))],
+  },
+  {
+    name: "fmp4_sep_moof.mp4",
+    size: 98307,
+    label: "MP4",
+    dur: None,
+    tracks: [video("avc1", d(25898, 12800)), audio("mp4a", d(89224, 44100))],
+  },
+  {
+    name: "h264_aac_mp4_faststart.mp4",
+    size: 93657,
+    label: "MP4",
+    dur: d(88200, 44100),
+    tracks: [video("avc1", d(25600, 12800)), audio("mp4a", d(89224, 44100))],
+  },
+  {
+    name: "h264_aac_mp4_tail_moov.mp4",
+    size: 93657,
+    label: "MP4",
+    dur: d(88200, 44100),
+    tracks: [video("avc1", d(25600, 12800)), audio("mp4a", d(89224, 44100))],
+  },
+  {
+    name: "hevc_mp4.mp4",
+    size: 81678,
+    label: "MP4",
+    dur: d(88200, 44100),
+    tracks: [video("hvc1", d(25600, 12800)), audio("mp4a", d(89224, 44100))],
+  },
+  {
+    name: "prores_mov_qt.mov",
+    size: 1570349,
+    label: "QuickTime",
+    dur: d(88200, 44100),
+    tracks: [video("apcn", d(25600, 12800)), audio("sowt", d(88200, 44100))],
+  },
+  {
+    name: "subs_mov_text_mp4.mp4",
+    size: 94177,
+    label: "MP4",
+    dur: d(882000000, 441000000),
+    tracks: [
+      video("avc1", d(25600, 12800)),
+      audio("mp4a", d(89224, 44100)),
+      subtitle("tx3g", d(2000000, 1000000)),
+    ],
+  },
+  {
+    name: "timecode_mov_qt.mov",
+    size: 94326,
+    label: "QuickTime",
+    dur: d(88200, 44100),
+    tracks: [
+      video("avc1", d(25600, 12800)),
+      audio("mp4a", d(89224, 44100)),
+      timecode(d(25600, 12800), 90000, 50, 0, 12800, 512),
+    ],
+  },
+  { name: "trunc_ftyp.mp4", size: 12, label: "Unknown", dur: None, tracks: [], },
+  {
+    name: "trunc_mdat_last_byte.mp4",
+    size: 93656,
+    label: "MP4",
+    dur: d(88200, 44100),
+    tracks: [video("avc1", d(25600, 12800)), audio("mp4a", d(89224, 44100))],
+  },
+  {
+    name: "trunc_moov_last_byte.mp4",
+    size: 93656,
+    label: "MP4",
+    dur: d(88200, 44100),
+    tracks: [video("avc1", d(25600, 12800)), audio("mp4a", d(89224, 44100))],
+  },
+]
+
+///|
+/// 取对象的字段；不是对象或没有该键返回 None
+fn jget(j : Json, key : String) -> Json? {
+  match j {
+    Json::Object(m) => m.get(key)
+    _ => None
+  }
+}
+
+///|
+fn jstr(j : Json?) -> String? {
+  match j {
+    Some(Json::String(s)) => Some(s)
+    _ => None
+  }
+}
+
+///|
+fn jint(j : Json?) -> Int32? {
+  match j {
+    Some(Json::Number(n, ..)) => Some(n.to_int())
+    _ => None
+  }
+}
+
+///|
+/// 时长对象 {"units":u,"timescale":t}（或 null）与期望比对
+fn dur_eq(j : Json?, want : Dur?) -> Bool {
+  match (j, want) {
+    (Some(Json::Null), None) => true
+    (Some(Json::Object(m)), Some(w)) =>
+      jint(m.get("units")) == Some(w.units) &&
+      jint(m.get("timescale")) == Some(w.timescale)
+    _ => false
+  }
+}
+
+///|
+fn dur_show(w : Dur?) -> String {
+  match w {
+    Some(d) => "{\"units\": \{d.units}, \"timescale\": \{d.timescale}}"
+    None => "null"
+  }
+}
+
+///|
+/// 实际值的可读形式（缺失写成 <缺>）
+fn json_show(j : Json?) -> String {
+  match j {
+    Some(v) => v.stringify()
+    None => "<缺>"
+  }
+}
+
+///|
+/// 跑一次 CLI（限时 cli_timeout_ms），成功返回 stdout；失败或超时返回说明文字
+async fn run_cli(path : String) -> Result[String, String] {
+  let args = ["run", "cmd/main", "--target", "native", "--", "--json", path]
+  // with_timeout_opt 到时返回 None；hard_cancel 保证超时后子进程被终止
+  let got = @async.with_timeout_opt(cli_timeout_ms, async fn() {
+    @process.run(
+      "moon",
+      args,
+      stdout=Collect,
+      stderr=Collect,
+      cancel_handler=@process.hard_cancel(),
+    )
+  })
+  match got {
+    None =>
+      Err("CLI 超过 \{cli_timeout_ms / 1000} 秒未退出，按失败处理")
+    Some(r) =>
+      if r.exit_code != 0 {
+        Err("CLI 退出码 \{r.exit_code}：\{r.stderr_text().trim()}")
+      } else {
+        Ok(r.stdout_text())
+      }
+  }
+}
+
+///|
+/// 比对一份样本的 CLI 输出；不符的逐条追加到 failures。
+/// 非法 JSON 只记这一份的失败，继续查其余样本，最后统一退 1
+fn compare(e : Exp, out : String, failures : Array[String]) -> Unit {
+  let parsed : Result[Json, Unit] = Ok(@json.parse(out)) catch { _ => Err(()) }
+  let report = match parsed {
+    Err(_) => {
+      let head = if out.length() > 80 { 80 } else { out.length() }
+      failures.push(
+        "\{e.name}: 非法 JSON（CLI 输出解析失败），输出前 \{head} 字节：\{out[:head].to_owned()}",
+      )
+      return
+    }
+    Ok(Json::Object(o)) => o
+    Ok(_) => {
+      failures.push("\{e.name}: JSON 解析失败：顶层不是对象")
+      return
+    }
+  }
+  let got_label = match report.get("container") {
+    Some(Json::Object(c)) => jstr(c.get("label"))
+    _ => None
+  }
+  if got_label != Some(e.label) {
+    failures.push(
+      "\{e.name}: 容器 label 应为 \{e.label}，实为 \{got_label.unwrap_or("<缺>")}",
+    )
+  }
+  let got_size = jint(report.get("file_size"))
+  if got_size != Some(e.size) {
+    failures.push(
+      "\{e.name}: file_size 应为 \{e.size}，实为 \{json_show(report.get("file_size"))}",
+    )
+  }
+  let got_dur = report.get("duration")
+  if !dur_eq(got_dur, e.dur) {
+    failures.push(
+      "\{e.name}: 容器时长应为 \{dur_show(e.dur)}，实为 \{json_show(got_dur)}",
+    )
+  }
+  let got_tracks : Array[Json] = match report.get("tracks") {
+    Some(Json::Array(t)) => t
+    _ => []
+  }
+  if got_tracks.length() != e.tracks.length() {
+    failures.push(
+      "\{e.name}: 轨道数应为 \{e.tracks.length()}，实为 \{json_show(report.get("tracks"))}",
+    )
+    return
+  }
+  for i, t in e.tracks {
+    let g = got_tracks[i]
+    let kind = jstr(jget(g, "kind")).unwrap_or("<缺>")
+    let codec_id = jstr(jget(g, "codec_id")).unwrap_or("<缺>")
+    if kind != t.kind || codec_id != t.codec_id {
+      failures.push(
+        "\{e.name} 轨\{i}: 应为 \{t.kind}/\{t.codec_id}，实为 \{kind}/\{codec_id}",
+      )
+    }
+    let gdur = jget(g, "duration")
+    if !dur_eq(gdur, t.dur) {
+      failures.push(
+        "\{e.name} 轨\{i}: 时长应为 \{dur_show(t.dur)}，实为 \{json_show(gdur)}",
+      )
+    }
+    match t.tc {
+      Some(w) =>
+        for
+          pair in [
+            ("start_frame", w.start_frame),
+            ("frame_count", w.frame_count),
+            ("flags", w.flags),
+            ("timescale", w.timescale),
+            ("frame_duration", w.frame_duration),
+          ] {
+          let (key, want) = pair
+          let got = jint(jget(g, key))
+          if got != Some(want) {
+            failures.push(
+              "\{e.name} 轨\{i}: \{key} 应为 \{want}，实为 \{json_show(jget(g, key))}",
+            )
+          }
+        }
+      None => ()
+    }
+  }
+}
+
+///|
+fn main {
+  let args = @env.args()
+  let mut samples = "tests/corpus/samples"
+  let mut i = 1
+  while i < args.length() {
+    let a = args[i]
+    if a == "--samples" && i + 1 < args.length() {
+      i = i + 1
+      samples = args[i]
+    } else {
+      println("未知参数 \{a}；用法见文件头注释")
+      @env.exit(2)
+    }
+    i = i + 1
+  }
+
+  // 第一步：样本齐不齐、尺寸对不对。缺样或尺寸不符 → 清楚失败，不静默跳过。
+  let missing : Array[String] = []
+  let wrong_size : Array[String] = []
+  for e in expected {
+    let path = samples + "/" + e.name
+    if !@fs.exists(path) {
+      missing.push(
+        "  - \{e.name}（应为 \{e.size} 字节，可用 tests/corpus/generate.mbtx 生成）",
+      )
+    } else {
+      let got = @fs.file_size(path)
+      if got != e.size.to_int64() {
+        wrong_size.push(
+          "  - \{e.name}：实际 \{got} 字节，应为 \{e.size} 字节（样本可能损坏）",
+        )
+      }
+    }
+  }
+  if missing.length() > 0 || wrong_size.length() > 0 {
+    println("真实样本回归失败：")
+    for line in missing {
+      println(line)
+    }
+    for line in wrong_size {
+      println(line)
+    }
+    println(
+      "（样本不入库；缺失时请先运行 tests/corpus/generate.mbtx 生成。）",
+    )
+    @env.exit(1)
+  }
+
+  // 第二步：逐份跑 CLI（每次限时），比对全部断言字段。
+  let failures : Array[String] = []
+  for e in expected {
+    let path = samples + "/" + e.name
+    match run_cli(path) {
+      Err(msg) => failures.push("\{e.name}: \{msg}")
+      Ok(out) => compare(e, out, failures)
+    }
+  }
+  if failures.length() > 0 {
+    println("真实样本回归失败：")
+    for line in failures {
+      println("  - \{line}")
+    }
+    @env.exit(1)
+  }
+  println(
+    "真实样本回归通过：\{expected.length()} 份样本全部断言一致（两分片时长 25898/12800、tmcd 90000/50、截断 Unknown）。",
+  )
+}

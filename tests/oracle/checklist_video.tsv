@@ -1,0 +1,20 @@
+tier	item	mediainfo	ours	status	note
+core	轨道识别与采样描述类型（avc1/hvc1/apcn/AVdn…）	@type=Video，CodecID	Track::Video(VideoTrack)，codec_id	已解析（视频轨 CodecID 11 相等；轨类型行 @type 按通配规则计、全语料 25/25 相等，不分类型）	语料 11 条视频轨
+core	H.264/AVC：profile / level / 位深 / 色度采样 / 参考帧 / CABAC（avcC + SPS）	Format=AVC，Format_Profile，Format_Level，Format_Settings_CABAC/RefFrames，BitDepth，ChromaSubsampling	VideoTrack.bit_depth / chroma_subsampling；profile、level 无字段	未开始	profile/level 建议下轮加字段；值名按 ITU-T 标准叫法
+core	H.265/HEVC：profile / level / tier / 色度 / 色彩（hvcC + VUI）	Format=HEVC，Format_Tier，colour_range	VideoTrack.color.full_range / bit_depth / chroma_subsampling；profile、tier 无字段	未开始	语料 1 个样本
+core	ProRes：profile（422/4444/HQ）、位深、色度	Format=ProRes，Format_Profile=422	codec=prores；profile 无字段	未开始	语料 1 个样本（apcn 422 10bit）
+core	DNxHD/HR：profile（HD/HQ…）、商用名、码率	Format=VC-3，Format_Commercial_IfAny=DNxHD 90，Format_Profile/Level	codec=dnxhd；profile 无字段	未开始	语料 1 个样本（AVdn）
+core	宽度 / 高度 / 旋转 / 像素比 / 显示比	Width / Height / Rotation / PixelAspectRatio / DisplayAspectRatio	VideoTrack.width / height / rotation；PAR 字段暂无，DAR 由工装按 width/height/PAR 算	部分：Width / Height / Rotation 各 11 相等；PixelAspectRatio / DisplayAspectRatio 11 漏报	DAR 和 PAR 是同一实测依据（pasp），都进分母；工装算 DAR，不另要字段
+core	帧率与帧率模式（stts、mdhd、VFR 判断）	FrameRate / FrameRate_Num/Den / FrameRate_Mode	VideoTrack.frame_rate（有理数）；frame_rate_mode 无字段	部分：stts 帧率已出，FrameRate 9 相等 / 2 不同；帧率模式 11 漏报	CFR/VFR 字段暂无
+core	帧数、流大小、码率（声明值 vs 算出值）	FrameCount / StreamSize / BitRate	VideoTrack.bitrate（按样本载荷算）；frame_count、stream_size 无字段	部分：BitRate 9 相等 / 2 不同（只列数、不归因）；FrameCount / StreamSize 11 漏报	MI 的 BitRate 多为算出值
+core	色彩：primaries / transfer / matrix / full range（colr、VUI）	ColorPrimaries / TransferCharacteristics / MatrixCoefficients / colour_range	VideoTrack.color{primaries,transfer,matrix,full_range}	接口已定 · 解析未核实（report.md 无相等记录）	HEVC 样本 MI 只报 colour_range
+core	扫描方式（fiel、frame_mbs_only_flag）	ScanType	VideoTrack.interlaced	接口已定 · 解析未开始	Progressive→false
+core	x264 / x265 SEI 里的编码参数	Encoded_Library / _Name / _Version / _Settings	-	未开始	要读 mdat 里的 SEI；VISION 明列
+core	编辑表偏移（elst）与媒体时间	Delay / Delay_Source / Delay_Settings	-	未开始	
+core	时间码轨（tmcd）：起始帧、帧率、帧数、标志	TimeCode_FirstFrame / FrameRate / FrameCount / TimeCode_Stripped	Track::Timecode(TimecodeTrack)	部分：起始帧 / 末帧 / 帧数 / 帧率分子分母各 1 相等；FrameRate（25.000）1 漏报；TimeCode_Stripped 1 待核	语料 1 个样本；Stripped 的标志位含义待核
+core	MPEG-1/2/4、VP8/9、AV1、VC-3、CineForm、JPEG/MJPEG/PNG、Theora、Dirac、FFV1、VC-1、RealVideo、AVS、无压缩	Format=MPEG Video / VP9 / AV1 / …	codec 名表见 mapping.tsv	未开始	没样本，未验证；逐个补样本再验
+core	H.266/VVC	Format=VVC	codec=h266	未开始	没样本，未验证
+core	DV（DV / DVCPRO）	Format=DV	-	未开始	没样本，未验证
+longtail	位深扩展（10/12/16bit、float）	BitDepth	VideoTrack.bit_depth	接口已定 · 解析未开始	
+longtail	Sampled_Width/Height、Stored_Width/Height（clap 清 aperture）	Sampled_Width / Stored_Width	-	未开始	本语料与 Width 相同，未验证
+longtail	Format_Version / Format_Commercial_IfAny	Format_Version / Format_Commercial_IfAny	-	未开始	商用名是厂商标签，按原样存还是不存待定

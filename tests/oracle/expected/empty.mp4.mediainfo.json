@@ -1,0 +1,11 @@
+{
+"creatingLibrary":{"name":"MediaInfoLib","version":"26.12","url":"https://mediaarea.net/MediaInfo"},
+"media":{"@ref":"empty.mp4","track":[{"@type":"General","FileExtension":"mp4",
+"FileSize":"0",
+"StreamSize":"0",
+"File_Created_Date":"2026-12-23 13:45:47 UTC",
+"File_Created_Date_Local":"2026-12-23 21:45:47",
+"File_Modified_Date":"2026-12-23 13:45:47 UTC",
+"File_Modified_Date_Local":"2026-12-23 21:45:47"}]}
+}
+

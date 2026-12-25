@@ -1,0 +1,12 @@
+{
+  "env": { "from_host": ["PATH", "HOME", "MOON_HOME", "TMPDIR"] },
+  "fs": { "read": ["."], "write": [] },
+  "process": {
+    "allow": [
+      {
+        "program": "moon",
+        "args_prefix": ["run", "cmd/main", "--target", "native", "--"]
+      }
+    ]
+  }
+}

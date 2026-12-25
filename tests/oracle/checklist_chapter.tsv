@@ -1,0 +1,6 @@
+tier	item	mediainfo	ours	status	note
+core	QuickTime 章节轨（chap 引用 + text 轨）	@type=Menu，Chapters，Chapter_NN	Report.chapters[]{title,start,end}	接口已定 · 解析未开始	语料没有带章节的样本，未验证
+core	Matroska 章节（Chapters 容器）	@type=Menu	Report.chapters[]	未开始	没样本，未验证
+core	Nero 章节	@type=Menu	Report.chapters[]	未开始	没样本，未验证
+core	MP4 udta/chpl（Nero 风格 0x00/0x01）	@type=Menu	Report.chapters[]	未开始	没样本，未验证
+longtail	DVD / Blu-ray 播放列表章节	@type=Menu（来自 IFO/BDMV）	-	未开始	目录类，没样本，未验证

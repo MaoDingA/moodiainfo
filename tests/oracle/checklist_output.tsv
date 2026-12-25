@@ -1,0 +1,17 @@
+tier	item	mediainfo	ours	status	note
+core	JSON 输出（自有 schema，带 schema_version）	--Output=JSON（字段全字符串，MediaInfo 命名）	Report::to_json_string(indent~)，schema_version=0.1	已实现（report_test.mbt 锁形状；候选实测 14/14 出 JSON）	键名自定，MediaInfo 字段名只在 mapping.tsv
+core	CLI 把一个文件读成 JSON	mediainfo --Output=JSON file	moon run cmd/main -- --json file	已实现	moon run cmd/main --target native -- --json file（候选实测 14/14 出 JSON）
+core	文本输出（人读）	默认文本输出	-	未开始	格式自定
+core	CSV / HTML / XML 输出	--Output=CSV / HTML / XML	-	未开始	格式自定
+core	库 API：probe(reader) → Report，原生 / wasm / JS 三宿主	（MediaInfoLib）	Reader trait（async）、MemoryReader、Report	已实现（probe(reader) 异步；候选实测 14/14 出 Report）	wasm-gc 不支持 async；三宿主指 native / wasm / js
+core	随机读取接口：文件 / 内存 / HTTP range	（MediaInfoLib 的读回调）	Reader trait + MemoryReader（已实现）；文件读取器（native）；HTTP range 未开始	部分	文件读取器在 native 用 @fs；HTTP range 未开始
+core	元素级追踪（MediaTrace 那种，结构自定）	--ParseSpeed=1 -f --Details	-	未开始	VISION 长尾
+core	解析速度档位（--ParseSpeed 0/0.5/1）	--ParseSpeed	-	未开始	对应我们扫不扫数据区
+core	--Full（未知字段全出）	--Full	-	未开始	
+longtail	外部标准输出：PBCore / EBUCore / FIMS / NISO Z39.87 / reVTMD / MPEG-7	--Output=PBCore2 等	-	未开始	按标准原文出，不算「自己定」
+core	自定义模板（--Inform）	--Inform	-	未开始	
+core	字段名多语言（--Language=raw/en/zh-CN）	--Language	-	未开始	自有字段名稳定；多语言是显示层
+core	文件系统派生字段（File_Created_Date、File_Modified_Date、FileExtension）	File_*Date / FileExtension	-	不做	不是文件内容
+core	布局属性 IsStreamable（moov 在 mdat 前为 Yes）	IsStreamable	布局字段暂无	未开始	客观布局属性，进分母；不是主观评估
+longtail	完整性检查（ConformanceErrors、IsTruncated）	extra.ConformanceErrors / extra.IsTruncated	-	不做	项目立项时裁掉的超越项「文件完整性」，不扩项
+core	合规判断（ConformanceErrors、IsTruncated）	extra.ConformanceErrors / extra.IsTruncated	-	不做	第四条硬约束：不建议、不评分、不下结论

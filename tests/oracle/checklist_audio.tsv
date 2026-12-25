@@ -1,0 +1,12 @@
+tier	item	mediainfo	ours	status	note
+core	轨道识别与采样描述类型（mp4a/sowt/twos/lpcm/…）	@type=Audio，CodecID	Track::Audio(AudioTrack)，codec_id	已解析（音频轨 CodecID 2 相等 / 10 不同；轨类型行 @type 按通配规则计、全语料 25/25 相等，不分类型）	语料 12 条音频轨
+core	AAC：object type（LC/HE/SBR/PS）、每帧样本数、声道配置（esds + ASC）	Format=AAC，Format_AdditionalFeatures=LC，Format_Settings_SBR，SamplesPerFrame	codec=aac；additional features 无字段	未开始	MI 的 CodecID=mp4a-40-2 拼 objectType，我们分开放
+core	PCM：位深 / 端序 / 符号	Format=PCM，BitDepth，Format_Settings_Endianness/Sign	AudioTrack.bit_depth；codec=pcm_s16le 这类拼法	部分：BitDepth 2 相等（另 10 条音轨 MI 无此字段；2 份样本没有音轨）；端序 / 符号无字段	语料 2 个样本（sowt 16bit）
+core	声道数 / 采样率 / 位深	Channels / SamplingRate / BitDepth	AudioTrack.channels / sample_rate / bit_depth	部分：Channels 12/12、SamplingRate 12/12 相等；BitDepth 2 相等、10 条音轨 MI 无此字段（另 2 份样本没有音轨）	
+core	时长 / 采样数 / 帧数 / 码率	Duration / SamplingCount / FrameCount / BitRate	AudioTrack.duration / bitrate（按样本载荷算）；sampling_count、frame_count 无字段	部分：Duration 4 相等 / 8 不同；BitRate 9 相等 / 2 不同 / 1 漏报；Source_Duration 8 漏报；采样数 / 帧数 12 / 10 漏报	
+core	声道布局与位置（ChannelLayout / ChannelPositions）	ChannelLayout=M / ChannelPositions=Front: C	-	未开始	命名表是派生的，先定标准再做
+core	编辑表与源时长（Source_Duration / Source_Delay）	Source_Duration / Source_Duration_LastFrame / extra.Source_Delay	-	未开始	
+core	tkhd 默认标记与 alternate group	Default / AlternateGroup	-	未开始	
+core	ALAC / MP1/2/3 / FLAC / Opus / Vorbis / AC-3 / E-AC-3 / DTS 系 / MLP TrueHD / WMA / RealAudio / AMR / WavPack / APE / DSD	Format=ALAC / MPEG Audio / …	codec 名表见 mapping.tsv	未开始	没样本，未验证
+core	Compression_Mode（有损/无损）	Compression_Mode=Lossy / Lossless	工装按 codec 名表算（pcm_*/flac/alac… 无损，其余有损）	部分：Compression_Mode 10 相等、2 多报（MI 无此字段）；2 份样本没有音轨	是编码属性，可核验，进分母；不是主观判断
+longtail	音频帧率（采样率 / 每帧样本数）	FrameRate	AudioTrack.samples_per_frame 字段暂无；工装按 sample_rate / samples_per_frame 算	未开始	派生量也进分母；依据字段缺了记漏报，不冒充

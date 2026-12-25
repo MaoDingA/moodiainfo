@@ -1,0 +1,673 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/crypto/sha256",
+  "moonbitlang/core/encoding/hex",
+  "moonbitlang/core/env",
+}
+----
+
+// tests/corpus/generate.mbtx — 重新生成 tests/corpus/samples/ 下的全部样本（原 generate.sh 迁移）。
+//
+// 用法（在仓库根目录执行；policy 按官方指南限权，相对路径以 policy 文件所在目录解析）：
+//   moonx --experimental-policy tests/corpus/generate.policy.json tests/corpus/generate.mbtx
+//       重新生成全部样本到 tests/corpus/samples/，末尾打印「文件 大小(字节) sha256」表
+//   moonx --experimental-policy tests/corpus/generate.policy.json tests/corpus/generate.mbtx --check [--samples DIR] [--manifest FILE]
+//       不生成，把 samples/（或 --samples DIR）现有文件与清单记录的字节数、sha256 比对；
+//       缺文件或漂移只警告、其余条目照查，退出码恒 0；同名目录/链接等非普通文件只告警不读；
+//       清单缺失或畸形退出码 2
+//
+// 安全约定：
+//   - 清单只用于校验，不控制任何删除或写入：只接受 14 个已知样本名（不重复、无路径分隔符、
+//     必须齐全），空或畸形清单直接拒绝（退出码 2）。
+//   - 生成先在与输出目录同父目录的独占临时目录（.generate-tmp-<随机>）里产齐并整批校验，
+//     成功后才按 14 个固定名称替换；输出目录里的其它文件、同名目录、链接一律不碰。
+//   - 替换中途失败自动回滚；回滚不成或生成失败时旧样本仍在原位，旧版副本留在临时目录。
+//   - ffmpeg 以 -n 运行（绝不覆盖已有文件）；输出位置必须是相对路径、不含 ".."，且不能是软链。
+//   - 字幕临时文件写在临时目录里，用完即删。
+//   - 全部样本由 ffmpeg 用内置 testsrc2 / sine 信号自造，不含任何第三方素材；许可说明见
+//     MANIFEST.md。ffmpeg 可用环境变量 FFMPEG 指定，但 policy 只放行名为 ffmpeg 的程序：
+//     FFMPEG 只能设为 ffmpeg（或留空），填路径或别的名字会被沙盒拒绝、生成失败退出 1。
+//     每个 lavfi 源都自带 duration，绝不产生无限输入。编码参数全部写死；creation_time 钉死，
+//     尽量让重跑哈希一致。
+
+///|
+/// 14 个已知样本名（固定；清单只能引用这些名字，替换也只认这些名字）
+let known_names : Array[String] = [
+  "h264_aac_mp4_faststart.mp4", "h264_aac_mp4_tail_moov.mp4", "prores_mov_qt.mov",
+  "timecode_mov_qt.mov", "hevc_mp4.mp4", "dnxhd_mov_qt.mov", "fmp4_frag.mp4", "fmp4_sep_moof.mp4",
+  "audio_m4a.m4a", "subs_mov_text_mp4.mp4", "empty.mp4", "trunc_ftyp.mp4", "trunc_moov_last_byte.mp4",
+  "trunc_mdat_last_byte.mp4",
+]
+
+///|
+fn is_known(name : String) -> Bool {
+  for n in known_names {
+    if n == name {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// 校验后的清单条目（字节数与 sha256 只用于比对）
+struct Entry {
+  name : String
+  size : Int32
+  sha : String
+}
+
+///|
+/// 十进制 ASCII 串转 Int32；空串或含非数字返回 None
+fn parse_digits(s : String) -> Int32? {
+  if s.length() == 0 {
+    return None
+  }
+  let mut v = 0
+  for c in s {
+    let d = c.to_int() - 0x30
+    if d < 0 || d > 9 {
+      return None
+    }
+    v = v * 10 + d
+  }
+  Some(v)
+}
+
+///|
+/// 是否 64 位小写十六进制
+fn is_hex64(s : String) -> Bool {
+  if s.length() != 64 {
+    return false
+  }
+  for c in s {
+    let d = c.to_int()
+    let digit = d >= 0x30 && d <= 0x39
+    let lower = d >= 0x61 && d <= 0x66
+    if !(digit || lower) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// 去掉表格单元里的反引号与空白
+fn cell(s : StringView) -> String {
+  s.trim(chars=" `").to_owned()
+}
+
+///|
+/// 解析并校验 MANIFEST.md 的表格行（| `文件名` | 字节数 | sha256 | 用途 |）：
+/// 只接受已知样本名、不重复、必须 14 个齐全；返回按出现顺序的条目，或拒绝原因
+async fn load_manifest(path : String) -> Result[Array[Entry], String] {
+  let entries : Array[Entry] = []
+  for line in @fs.read_text(path).split("\n") {
+    let l = line.trim().to_owned()
+    if l.has_prefix("| `") {
+      let cols = l.split("|").collect()
+      if cols.length() < 5 {
+        return Err("表格行列数不足 5：\{l}")
+      }
+      let name = cell(cols[1])
+      let size_text = cols[2].trim().to_owned()
+      let sha = cell(cols[3])
+      if !is_known(name) {
+        return Err("不是已知样本名：\{name}")
+      }
+      for e in entries {
+        if e.name == name {
+          return Err("重复条目：\{name}")
+        }
+      }
+      match parse_digits(size_text) {
+        Some(n) =>
+          if is_hex64(sha) {
+            entries.push({ name, size: n, sha, })
+          } else {
+            return Err("\{name} 的 sha256 不是 64 位小写十六进制")
+          }
+        None => return Err("\{name} 的字节数不是数字：\{size_text}")
+      }
+    }
+  }
+  let missing : Array[String] = []
+  for n in known_names {
+    if !entries.any(fn(e) { e.name == n }) {
+      missing.push(n)
+    }
+  }
+  if missing.length() > 0 {
+    return Err("清单不完整，缺：\{missing.join(", ")}")
+  }
+  Ok(entries)
+}
+
+///|
+async fn sha256_of(path : String) -> String {
+  @hex.encode(@sha256.sum256(@fs.read_binary(path)))
+}
+
+///|
+/// 逐条比对字节数与 sha256；缺文件、尺寸或哈希漂移只警告，其余条目照查。
+/// 目标是目录、链接（含悬空链接）等非普通文件时不跟随、不读内容，点名告警后跳过。
+/// 返回 sha256 一致的条数；verbose 为真时每个一致条目打印一行 ok
+async fn check(entries : Array[Entry], out : String, verbose~ : Bool) -> Int32 {
+  let mut ok = 0
+  for e in entries {
+    let path = out + "/" + e.name
+    // 不跟随链接看类型：不存在（或不可访问）按缺文件，其它非普通文件点名跳过
+    let kind : Result[@fs.FileKind, Error] = Ok(
+      @fs.kind(path, follow_symlink=false),
+    ) catch {
+      err => Err(err)
+    }
+    match kind {
+      Err(_) =>
+        println(
+          "WARN: 缺文件 \{path}（先跑 moonx --experimental-policy tests/corpus/generate.policy.json tests/corpus/generate.mbtx）",
+        )
+      Ok(Regular) => {
+        let got_size = @fs.file_size(path)
+        if got_size != e.size.to_int64() {
+          println("WARN 尺寸 \{e.name}: 记录 \{e.size} 实际 \{got_size}")
+        }
+        let got = sha256_of(path)
+        if got == e.sha {
+          ok = ok + 1
+          if verbose {
+            println("ok   \{e.name}")
+          }
+        } else {
+          println("WARN 漂移 \{e.name}: 记录 \{e.sha} 实际 \{got}")
+        }
+      }
+      Ok(Directory) =>
+        println("WARN 非普通文件 \{path}：是目录，不读，跳过")
+      Ok(SymLink) =>
+        println(
+          "WARN 非普通文件 \{path}：是链接，不跟随不读，跳过",
+        )
+      Ok(_) =>
+        println(
+          "WARN 非普通文件 \{path}：不是普通文件，不读，跳过",
+        )
+    }
+  }
+  ok
+}
+
+///|
+/// 输出位置校验：非空相对路径、不含 ".."、不展开 "~"；返回规范化串（去掉 "./" 与多余斜杠）
+fn normalize_rel(p : String) -> Result[String, String] {
+  if p.length() == 0 {
+    return Err("路径为空")
+  }
+  if p.has_prefix("/") || p.has_prefix("~") {
+    return Err("只接受相对路径（相对仓库根目录）：\{p}")
+  }
+  let mut out = ""
+  for part in p.split("/") {
+    if part == "" || part == "." {
+      continue
+    }
+    if part == ".." {
+      return Err("路径不能含 ..：\{p}")
+    }
+    if out != "" {
+      out = out + "/"
+    }
+    out = out + part.to_owned()
+  }
+  if out == "" {
+    return Err("路径指向当前目录：\{p}")
+  }
+  Ok(out)
+}
+
+///|
+/// 跑一次 ffmpeg（参数与原脚本一致，只把 -y 换成 -n：绝不覆盖；沙盒不放行 /dev/null，stdout 也收着）。
+/// 非零退出抛错，由调用方统一处理
+async fn ffmpeg(ff : String, args : Array[String]) -> Unit {
+  let r = @process.run(ff, args, stdout=Collect, stderr=Collect)
+  if r.exit_code != 0 {
+    fail(
+      "ffmpeg 失败（退出码 \{r.exit_code}）：\{r.stderr_text().trim()}",
+    )
+  }
+}
+
+///|
+/// 在 work 里产出全部 14 份（10 次编码 + 空文件 + 3 份截断）；字幕临时文件放 tmp，用完即删
+async fn produce(ff : String, work : String, tmp : String) -> Unit {
+  // 固定参数：2 秒 320x240@25 的 testsrc2 + 440Hz sine；creation_time 钉死。
+  let vid = "testsrc2=size=320x240:rate=25:duration=2"
+  let aud = "sine=frequency=440:sample_rate=44100:duration=2"
+  let meta = "creation_time=2026-01-01T00:00:00Z"
+  let h264 : Array[String] = [
+    "-c:v", "libx264", "-profile:v", "baseline", "-pix_fmt", "yuv420p",
+  ]
+  let aac : Array[String] = ["-c:a", "aac"]
+  let head : Array[String] = ["-n", "-hide_banner", "-loglevel", "error"]
+  let lavfi : Array[String] = ["-f", "lavfi", "-i"]
+  fn base(v : String, a : String) -> Array[String] {
+    head + lavfi + [v] + lavfi + [a] + ["-metadata", meta]
+  }
+
+  // 1. 常规 MP4：H.264 + AAC，moov 在文件尾（ffmpeg 默认顺序）。
+  ffmpeg(
+    ff,
+    base(vid, aud) + h264 + aac + [work + "/h264_aac_mp4_tail_moov.mp4"],
+  )
+
+  // 2. 常规 MP4：+faststart，moov 挪到 mdat 前。
+  ffmpeg(
+    ff,
+    base(vid, aud) +
+    h264 +
+    aac +
+    ["-movflags", "+faststart", work + "/h264_aac_mp4_faststart.mp4"],
+  )
+
+  // 3. QuickTime：ProRes 422（10bit 422）+ PCM，品牌 qt。
+  ffmpeg(
+    ff,
+    base(vid, aud) +
+    [
+      "-c:v",
+      "prores_ks",
+      "-profile:v",
+      "2",
+      "-pix_fmt",
+      "yuv422p10le",
+      "-c:a",
+      "pcm_s16le",
+      work + "/prores_mov_qt.mov",
+    ],
+  )
+
+  // 4. QuickTime：h264+aac+tmcd 时间码轨（start timecode 01:00:00:00）。
+  ffmpeg(
+    ff,
+    base(vid, aud) +
+    ["-timecode", "01:00:00:00"] +
+    h264 +
+    aac +
+    [work + "/timecode_mov_qt.mov"],
+  )
+
+  // 5. MP4：HEVC（hvc1 tag）+ AAC。
+  ffmpeg(
+    ff,
+    base(vid, aud) +
+    [
+      "-c:v",
+      "libx265",
+      "-tag:v",
+      "hvc1",
+      "-preset",
+      "ultrafast",
+      "-c:a",
+      "aac",
+      work + "/hevc_mp4.mp4",
+    ],
+  )
+
+  // 6. QuickTime：DNxHD（720p25 90Mbps 8bit 422）+ PCM。
+  ffmpeg(
+    ff,
+    head +
+    lavfi +
+    ["testsrc2=size=1280x720:rate=25:duration=2"] +
+    lavfi +
+    [aud] +
+    ["-metadata", meta] +
+    [
+      "-c:v",
+      "dnxhd",
+      "-pix_fmt",
+      "yuv422p",
+      "-b:v",
+      "90M",
+      "-c:a",
+      "pcm_s16le",
+      work + "/dnxhd_mov_qt.mov",
+    ],
+  )
+
+  // 7. 分片 MP4：empty_moov + 按关键帧分片，每秒一个关键帧（约 2 个 fragment）。
+  ffmpeg(
+    ff,
+    base(vid, aud) +
+    ["-movflags", "frag_keyframe+empty_moov+default_base_moof"] +
+    h264 +
+    ["-g", "25"] +
+    aac +
+    [work + "/fmp4_frag.mp4"],
+  )
+
+  // 8. 分片 MP4：+separate_moof，moof 与 mdat 交替排列。
+  ffmpeg(
+    ff,
+    base(vid, aud) +
+    ["-movflags", "frag_keyframe+empty_moov+default_base_moof+separate_moof"] +
+    h264 +
+    ["-g", "25"] +
+    aac +
+    [work + "/fmp4_sep_moof.mp4"],
+  )
+
+  // 9. 纯音频 MP4（M4A）。
+  ffmpeg(
+    ff,
+    head +
+    lavfi +
+    [aud] +
+    ["-metadata", meta, "-vn"] +
+    aac +
+    [work + "/audio_m4a.m4a"],
+  )
+
+  // 10. MP4：h264+aac+mov_text 字幕轨（tx3g）。字幕文件只写在自己的临时目录里。
+  let subs = tmp + "/subs.srt"
+  @fs.write_text(subs, "1\n00:00:00,000 --> 00:00:02,000\nHello corpus\n\n")
+  ffmpeg(
+    ff,
+    head +
+    lavfi +
+    [vid] +
+    lavfi +
+    [aud] +
+    ["-i", subs] +
+    ["-metadata", meta, "-map", "0", "-map", "1", "-map", "2"] +
+    h264 +
+    aac +
+    ["-c:s", "mov_text", work + "/subs_mov_text_mp4.mp4"],
+  )
+  @fs.remove(subs)
+
+  // 11. 空文件（0 字节）。
+  @fs.write_binary(work + "/empty.mp4", b"")
+
+  // 12. 截断三件套（都从上面的正常样本切）：
+  //     - 12 字节：切在 ftyp 盒中间。
+  //     - tail_moov 去尾字节：moov 在尾，缺最后一字节 => moov 被截。
+  //     - faststart 去尾字节：moov 在前完好，mdat 被截。
+  let tail_moov = @fs.read_binary(work + "/h264_aac_mp4_tail_moov.mp4")
+  @fs.write_binary(work + "/trunc_ftyp.mp4", tail_moov[0:12])
+  @fs.write_binary(
+    work + "/trunc_moov_last_byte.mp4",
+    tail_moov[0:tail_moov.length() - 1],
+  )
+  let faststart = @fs.read_binary(work + "/h264_aac_mp4_faststart.mp4")
+  @fs.write_binary(
+    work + "/trunc_mdat_last_byte.mp4",
+    faststart[0:faststart.length() - 1],
+  )
+}
+
+///|
+/// 整批校验：work 里恰好是 14 个已知文件、都是普通文件、尺寸关系正确；返回拒绝原因
+async fn validate_batch(work : String) -> Result[Unit, String] {
+  let names = @fs.readdir(work, include_hidden=true)
+  if names.length() != known_names.length() {
+    return Err(
+      "临时目录里有 \{names.length()} 个文件，应为 \{known_names.length()}：\{names.join(", ")}",
+    )
+  }
+  let sizes : Map[String, Int64] = Map([])
+  for name in known_names {
+    let p = work + "/" + name
+    if !@fs.exists(p) {
+      return Err("缺 \{name}")
+    }
+    if @fs.kind(p, follow_symlink=false) != Regular {
+      return Err("\{name} 不是普通文件")
+    }
+    let sz = @fs.file_size(p)
+    if name != "empty.mp4" && name != "trunc_ftyp.mp4" && sz <= 0 {
+      return Err("\{name} 是空文件")
+    }
+    sizes[name] = sz
+  }
+  if sizes["empty.mp4"] != 0L {
+    return Err("empty.mp4 应为 0 字节，实际 \{sizes["empty.mp4"]}")
+  }
+  if sizes["trunc_ftyp.mp4"] != 12L {
+    return Err(
+      "trunc_ftyp.mp4 应为 12 字节，实际 \{sizes["trunc_ftyp.mp4"]}",
+    )
+  }
+  if sizes["trunc_moov_last_byte.mp4"] !=
+    sizes["h264_aac_mp4_tail_moov.mp4"] - 1L {
+    return Err("trunc_moov_last_byte.mp4 应比 tail_moov 少 1 字节")
+  }
+  if sizes["trunc_mdat_last_byte.mp4"] !=
+    sizes["h264_aac_mp4_faststart.mp4"] - 1L {
+    return Err("trunc_mdat_last_byte.mp4 应比 faststart 少 1 字节")
+  }
+  Ok(())
+}
+
+///|
+/// 回滚：已放置的新件退回 work，已挪走的旧件放回原位；返回回滚中遇到的问题（空串表示顺利）
+async fn rollback(
+  placed : Array[String],
+  moved : Array[String],
+  work : String,
+  old : String,
+  out : String,
+) -> String {
+  let mut problems = ""
+  for name in placed {
+    @fs.rename(out + "/" + name, work + "/" + name, replace=false) catch {
+      e => problems = problems + "\{name}: 新件退回失败（\{e}）；"
+    }
+  }
+  for name in moved {
+    @fs.rename(old + "/" + name, out + "/" + name, replace=false) catch {
+      e => problems = problems + "\{name}: 旧件放回失败（\{e}）；"
+    }
+  }
+  problems
+}
+
+///|
+/// 按 14 个固定名称替换：旧件先改名挪到 old/，再把新件改名到位（不覆盖）；
+/// 目标若不是普通文件（目录、链接）立即拒绝；任何一步失败就回滚并抛错
+async fn replace_all(work : String, old : String, out : String) -> Unit {
+  let moved : Array[String] = []
+  let placed : Array[String] = []
+  // catch 只把错误转成值，回滚放到 catch 之外做（编译器对 catch 内清理有告警）
+  let failure : Error? = try {
+    for name in known_names {
+      let target = out + "/" + name
+      if @fs.exists(target) {
+        match @fs.kind(target, follow_symlink=false) {
+          Regular => ()
+          Directory => fail("\{target} 是目录，拒绝替换")
+          SymLink => fail("\{target} 是链接，拒绝替换")
+          _ => fail("\{target} 不是普通文件，拒绝替换")
+        }
+        @fs.rename(target, old + "/" + name, replace=false)
+        moved.push(name)
+      }
+      @fs.rename(work + "/" + name, target, replace=false)
+      placed.push(name)
+    }
+    None
+  } catch {
+    e => Some(e)
+  }
+  match failure {
+    None => ()
+    Some(e) => {
+      println("替换失败：\{e}")
+      let problems = rollback(placed, moved, work, old, out)
+      if problems == "" {
+        println(
+          "已回滚：旧样本全部原位，\{old} 已腾空（没有别的副本）；新件仍在 \{work}",
+        )
+      } else {
+        println(
+          "回滚遇到问题：\{problems}未放回的旧件在 \{old}，新件在 \{work}",
+        )
+      }
+      fail("替换未完成，见上")
+    }
+  }
+}
+
+///|
+/// 生成流程：校验输出位置 → 独占临时目录产齐 → 整批校验 → 固定名替换 → 清理临时目录。
+/// 失败时旧样本不动、临时目录保留并打印路径，退出码 1
+async fn generate(ff : String, out : String) -> Unit {
+  if @fs.exists(out) {
+    match @fs.kind(out, follow_symlink=false) {
+      Directory => ()
+      SymLink => {
+        println("输出位置 \{out} 是软链，拒绝（旧样本未动）")
+        @env.exit(1)
+      }
+      _ => {
+        println(
+          "输出位置 \{out} 不是目录，拒绝（旧样本未动）",
+        )
+        @env.exit(1)
+      }
+    }
+  } else {
+    @fs.mkdir(out, recursive=true)
+  }
+  let parent = match out.rev_split_once("/") {
+    Some((p, _)) => p.to_owned()
+    None => "."
+  }
+  let rand = match @env.rand(8) {
+    Some(b) => @hex.encode(b)
+    None => fail("取不到随机数，无法建独占临时目录")
+  }
+  let tmp = parent + "/.generate-tmp-" + rand
+  @fs.mkdir(tmp, allow_existing=false)
+  let work = tmp + "/new"
+  let old = tmp + "/old"
+  @fs.mkdir(work)
+  @fs.mkdir(old)
+  produce(ff, work, tmp) catch {
+    e => {
+      println("生成失败（旧样本未动）：\{e}")
+      println("临时目录保留供排查：\{tmp}")
+      @env.exit(1)
+    }
+  }
+  match validate_batch(work) {
+    Err(msg) => {
+      println("整批校验失败（旧样本未动）：\{msg}")
+      println("临时目录保留供排查：\{tmp}")
+      @env.exit(1)
+    }
+    Ok(_) => ()
+  }
+  // 替换失败的原因与回滚结果由 replace_all 打印，这里只负责退出
+  replace_all(work, old, out) catch {
+    _ => @env.exit(1)
+  }
+  @fs.remove(tmp, recursive=true)
+  println(
+    "已按固定名称替换 \{known_names.length()} 份样本（临时目录 \{tmp} 已清理）",
+  )
+}
+
+///|
+/// 打印「文件 大小(字节) sha256」表，供 MANIFEST.md 记录（按文件名排序）。
+/// 只列 14 个已知样本名，不枚举输出目录里的其它文件或子目录
+async fn print_table(out : String) -> Unit {
+  println("# 文件 大小(字节) sha256")
+  let names = Array::makei(known_names.length(), fn(i) { known_names[i] })
+  names.sort()
+  for n in names {
+    let p = out + "/" + n
+    println("\{n} \{@fs.file_size(p)} \{sha256_of(p)}")
+  }
+}
+
+///|
+fn main {
+  let args = @env.args()
+  let mut check_only = false
+  let mut samples = "tests/corpus/samples"
+  let mut manifest = "tests/corpus/MANIFEST.md"
+  let mut i = 1
+  while i < args.length() {
+    let a = args[i]
+    if a == "--check" {
+      check_only = true
+    } else if a == "--samples" && i + 1 < args.length() {
+      i = i + 1
+      samples = args[i]
+    } else if a == "--manifest" && i + 1 < args.length() {
+      i = i + 1
+      manifest = args[i]
+    } else {
+      println("未知参数 \{a}；用法见文件头注释")
+      @env.exit(2)
+    }
+    i = i + 1
+  }
+  if check_only {
+    if !@fs.exists(manifest) {
+      println("错误：没有清单 \{manifest}")
+      @env.exit(2)
+    }
+    let entries = match load_manifest(manifest) {
+      Err(msg) => {
+        println("清单错误（\{manifest}）：\{msg}")
+        @env.exit(2)
+      }
+      Ok(e) => e
+    }
+    let ok = check(entries, samples, verbose=true)
+    println(
+      "--check 完成：\{ok}/\{entries.length()} 与清单一致（缺文件或漂移只警告，退出码恒 0）",
+    )
+  } else {
+    // 清单虽不参与生成，但默认位置找不到它通常意味着不在仓库根目录，直接拒绝
+    if !@fs.exists(manifest) {
+      println(
+        "错误：找不到清单 \{manifest}；请在仓库根目录运行，或用 --manifest 指定",
+      )
+      @env.exit(2)
+    }
+    let out = match normalize_rel(samples) {
+      Err(msg) => {
+        println("输出位置无效：\{msg}")
+        @env.exit(2)
+      }
+      Ok(o) => o
+    }
+    let ff = @env.get_env_var("FFMPEG").unwrap_or("ffmpeg")
+    generate(ff, out) catch {
+      e => {
+        println("生成中止（旧样本未动）：\{e}")
+        @env.exit(1)
+      }
+    }
+    print_table(out)
+    if @fs.exists(manifest) {
+      match load_manifest(manifest) {
+        Err(msg) =>
+          println(
+            "WARN 清单无法比对（\{msg}），生成结果不受影响",
+          )
+        Ok(entries) => {
+          let ok = check(entries, out, verbose=false)
+          println(
+            "对清单比对：\{ok}/\{entries.length()} 一致（漂移只警告）",
+          )
+        }
+      }
+    }
+  }
+}
