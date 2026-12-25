@@ -160,14 +160,6 @@ moon run examples/probe --target native -- 某个文件.mp4
 
 时长是「tick 数 / 每秒 tick 数」。后面是完整的 JSON 报告（`Report::to_json_string()`），每条轨带它自己的字段（编码、尺寸、帧率、码率等，视轨的种类而定），可选字段读不到时是 `null`。字节已经在内存里时，用 `@moodiainfo.memory_reader(bytes)` 当读取器，不必建文件读取器。
 
-## 参考说明
-
-功能面对标 [MediaInfo](https://github.com/MediaArea/MediaInfo)（MediaInfoLib），基线版本 26.12。
-
-- 原项目许可证：BSD-2-Clause，允许以 Apache-2.0 再许可。
-- 参考范围：以它的输出为对照做差分测试、量覆盖率；不拷贝其源代码，全部代码为 MoonBit 原创实现，输出的字段名和结构自定。
-- 本项目许可证：Apache-2.0。
-
 ## 许可证
 
 Apache-2.0
