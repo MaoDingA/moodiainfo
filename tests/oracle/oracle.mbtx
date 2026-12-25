@@ -766,23 +766,35 @@ fn all_digits(s : String) -> Bool {
 }
 
 ///|
+// 仓库内隔离安装的二进制：存在且是普通文件才用；不存在 / 读不了 / 是目录或别的都当没装，不抛原始异常
+async fn local_mediainfo(path : String) -> String? {
+  let kind = Some(@fs.kind(path)) catch { _ => None }
+  if kind is Some(@fs.FileKind::Regular) {
+    Some(path)
+  } else {
+    None
+  }
+}
+
+///|
+// 能直接拿来跑的 MediaInfo：用户 --mediainfo 显式给的（带目录）或仓库内隔离安装的；裸名不算
+fn can_use_program(bin : String?) -> Bool {
+  bin is Some(b) && contains(b, "/")
+}
+
+///|
+let bare_mediainfo : String = "mediainfo"
+
+///|
+// 找 MediaInfo：不自己遍历 PATH（限权沙盒下探宿主目录会被拦，原始异常还会把本机路径带出来）。
+// 顺序：--mediainfo 显式给的（main 里优先）→ 仓库内隔离安装的 .oracle/bin/mediainfo → 裸名 "mediainfo"，
+// 交给宿主 PATH 和限权策略放行。这里不起任何程序，真要用时才跑；起不来 / 错版本都由版本闸拦成固定说法，
+// 不会静默换成别的版本。
 async fn find_mediainfo() -> String? {
-  let local_bin = ".oracle/bin/mediainfo"
-  if @fs.exists(local_bin) && @fs.kind(local_bin) == @fs.FileKind::Regular {
-    return Some(local_bin)
+  match local_mediainfo(".oracle/bin/mediainfo") {
+    Some(p) => Some(p)
+    None => Some(bare_mediainfo)
   }
-  // shutil.which("mediainfo")：在 PATH 里找
-  let path = @env.get_env_var("PATH").unwrap_or("")
-  for dir in split_str(path, ":") {
-    if dir == "" {
-      continue
-    }
-    let cand = dir + "/mediainfo"
-    if @fs.exists(cand) && @fs.kind(cand) == @fs.FileKind::Regular {
-      return Some(cand)
-    }
-  }
-  None
 }
 
 // ---------------------------------------------------------------- 映射表
@@ -1220,7 +1232,13 @@ async fn load_expected(ctx : Ctx, sample : String) -> (Json?, String) {
   }
   match ctx.mediainfo {
     Some(bin) => {
-      // 对照件缺失：用已核的 MediaInfo 现跑一份兜底（行为不变）
+      // 对照件缺失：先过版本闸再兜底——对照齐全时根本不走这里、不依赖 MediaInfo；
+      // 起不来 / 退出码非零 / 没版本号 / 不是 26.12 都不兜底，原因回给 diff 去非零退出（原有报告不动）
+      match fallback_version_ok(mi_version(ctx)) {
+        Err(why) =>
+          return (None, "对照件缺失，MediaInfo 兜底不跑：\{why}")
+        Ok(_) => ()
+      }
       let r = run_cmd(bin, ["--Output=JSON", sample], cwd=ctx.corpus)
       if r.rc != 0 {
         return (
@@ -1243,6 +1261,20 @@ async fn load_expected(ctx : Ctx, sample : String) -> (Json?, String) {
       }
     }
     None => (None, "对照件缺失，且没有可用的 MediaInfo 兜底")
+  }
+}
+
+///|
+// 兜底前的版本闸：版本查询失败（起不来 / 非零 / 没号）或不是 mediainfo_version → 不兜底，原因固定说法
+fn fallback_version_ok(v : Result[String, String]) -> Result[Unit, String] {
+  match v {
+    Err(why) => Err("版本查询失败（\{why}）")
+    Ok(ver) =>
+      if ver != mediainfo_version {
+        Err("版本 \{ver} 不是 \{mediainfo_version}")
+      } else {
+        Ok(())
+      }
   }
 }
 
@@ -3016,7 +3048,7 @@ let reason_rules : Array[(String, Array[String])] = [
   ),
 ]
 
-// 口径校正（22:33 指挥令）之前被当作「派生量 / 判断」排除、现在进分母的行，留档用
+// 口径校正之前被当作「派生量 / 判断」排除、校正后进分母的行，留档用
 
 ///|
 let reclassified_in : Array[String] = [
@@ -3147,7 +3179,12 @@ async fn explain_text(
   }
   out.push("\n小计 \{total_oos} 行。\n")
   // 官方表里有名字的 out_of_scope 行 vs mapping 里全部：差的是运行时动态键
-  let official_res = load_official(ctx)
+  // 报告附表只读现成缓存（缺了 / 坏了都只报原因）：这里不探 PATH、不起 MediaInfo、不写缓存
+  let official_res = read_official_cache()
+  let official_why = match official_res {
+    Err(m) => m
+    Ok(_) => ""
+  }
   let official_names = Map([]) // kind -> 字段名集合（JSON 键名）
   let all_names = []
   match official_res {
@@ -3202,8 +3239,15 @@ async fn explain_text(
   out.push(
     "### 官方表计数与 mapping 计数的差别（之前的 31 与 36）\n",
   )
+  // 缓存在：数字照旧（和入库报告逐字同）；缺了 / 坏了：明说没核对，不拿 0 冒充
+  let oos_head = match official_res {
+    Ok(_) =>
+      "`oracle.mbtx official` 只对**官方参数表里有名字的行**计数：现在是 \{n_in_official} 行 out_of_scope；mapping.tsv 里一共 \{total_oos} 行，多出来的是 MediaInfo 运行时才生成的键（\{if oos_dynamic.length() > 0 { oos_dynamic.join("、") } else { "无" }}），不在 `--Info-Parameters` 里。"
+    Err(_) =>
+      "`oracle.mbtx official` 只对**官方参数表里有名字的行**计数：**官方参数表未生成或校验不过**（\{official_why}），out_of_scope 行没按官方表核对——报告附表只读现成缓存，不在这里生成；mapping.tsv 里一共 \{total_oos} 行。"
+  }
   out.push(
-    "`oracle.mbtx official` 只对**官方参数表里有名字的行**计数：现在是 \{n_in_official} 行 out_of_scope；mapping.tsv 里一共 \{total_oos} 行，多出来的是 MediaInfo 运行时才生成的键（\{if oos_dynamic.length() > 0 { oos_dynamic.join("、") } else { "无" }}），不在 `--Info-Parameters` 里。" +
+    oos_head +
     "口径校正前这两个数是 31 和 36（当时多出的 5 个动态键里有 4 个是章节相关的 extra.* / @typeorder / StreamOrder，现在 Menu 的两个 extra 日期已进分母；`Menu.StreamOrder`、`Menu.@type` 两条和通配行重复，已删，由 `*` 行管）。" +
     "校正后从 out_of_scope 回到分母的有 \{reclassified_in.length()} 行：" +
     reclassified_text +
@@ -3267,7 +3311,7 @@ async fn explain_text(
     }
     Err(msg) =>
       out.push(
-        "（官方参数表还没生成：\{msg}。装好 MediaInfo 26.12 后跑 `oracle.mbtx official` 再看这一节。）\n",
+        "（官方参数表未生成或校验不过：\{msg}。报告附表只读现成缓存，不在这里生成也不替换；跑 `oracle.mbtx official` 生成（缓存坏了先删掉再生成）再看这一节。）\n",
       )
   }
   out.push("### 基线说明\n")
@@ -3285,7 +3329,41 @@ struct Official {
 }
 
 // 读 --Info-Parameters 的导出。先核 sha256，换了版本就拒。
-// 导出文件不入库：没有就用隔离安装的 26.12 二进制现生成，写到 .oracle/。
+// 导出文件不入库：没有就用隔离安装的 26.12 二进制现生成，写到 .oracle/——只有 official 和 selftest 这么做。
+// diff / explain 的报告附表只读现成缓存：缺了就明示「未生成」，不探 PATH、不起 MediaInfo、不写缓存；
+// 坏缓存（读不了 / sha256 对不上）不当有效、也不悄悄替换。
+
+///|
+// 只读一份现成的官方参数表并核 sha256：不在 → 未生成；读不了 / sha256 对不上 → 不当有效、也不替换。原因都是固定说法。
+async fn read_official_file(path : String) -> Result[Official, String] {
+  if !@fs.exists(path) {
+    return Err(
+      "官方参数表未生成（\{path} 不在；跑 `oracle.mbtx official` 生成）",
+    )
+  }
+  // 读不了（权限等）只给固定原因，不抛原始异常
+  let data_opt = Some(@fs.read_binary(path)) catch { _ => None }
+  let text_opt = Some(@fs.read_text(path)) catch { _ => None }
+  guard data_opt is Some(data) else {
+    return Err("官方参数表读不了（权限）")
+  }
+  guard text_opt is Some(text) else {
+    return Err("官方参数表读不了（权限）")
+  }
+  let got = @hex.encode(@sha256.sum256(data))
+  if got != official_sha256 {
+    return Err(
+      "官方参数表 sha256 对不上：\{got}（不是 26.12 的导出？不当有效、不替换；重新导出并更新 SOURCES.md 后跑 `oracle.mbtx official`）",
+    )
+  }
+  parse_official_text(text)
+}
+
+///|
+// 只读仓库里那份缓存；缺失 / 坏了都只报原因，这里不生成、不替换
+async fn read_official_cache() -> Result[Official, String] {
+  read_official_file(official_path)
+}
 
 ///|
 async fn load_official(ctx : Ctx) -> Result[Official, String] {
@@ -3316,21 +3394,13 @@ async fn load_official(ctx : Ctx) -> Result[Official, String] {
         )
     }
   }
-  // 读不了（权限等）只给固定原因，不抛原始异常
-  let data_opt = Some(@fs.read_binary(official_path)) catch { _ => None }
-  let text_opt = Some(@fs.read_text(official_path)) catch { _ => None }
-  guard data_opt is Some(data) else {
-    return Err("官方参数表读不了（权限）")
-  }
-  guard text_opt is Some(text) else {
-    return Err("官方参数表读不了（权限）")
-  }
-  let got = @hex.encode(@sha256.sum256(data))
-  if got != official_sha256 {
-    return Err(
-      "官方参数表 sha256 对不上：\{got}（不是 26.12 的导出？重新导出并更新 SOURCES.md）",
-    )
-  }
+  // 生成完或本来就有：一样走只读校验（sha256 对不上不当有效、不替换）
+  read_official_cache()
+}
+
+///|
+// 把 --Info-Parameters 的导出文本按流类型分段解析
+fn parse_official_text(text : String) -> Result[Official, String] {
   let kinds = Map([])
   let mut cur : String? = None
   for raw in split_str(text, "\n") {
@@ -4463,7 +4533,15 @@ async fn cmd_selftest(ctx : Ctx) -> Unit {
       acc2.rules == 5 && acc2.entries == 4,
     ),
   )
-  let real_res = load_official(ctx)
+  // 真实官方表：有缓存就核缓存（sha256）；没缓存且没可直接跑的 MediaInfo（只给了裸名、或根本没给）→ 明示跳过，
+  // 不去探宿主 PATH、不起程序（默认策略下那只会触发沙盒拦截）、也不算通过
+  let real_res = if @fs.exists(official_path) || can_use_program(ctx.mediainfo) {
+    load_official(ctx)
+  } else {
+    Err(
+      "无缓存，且没有可直接运行的 MediaInfo（未在仓库内隔离安装；不探宿主 PATH、不起程序）",
+    )
+  }
   let real_note = match real_res {
     Ok(official) => {
       let observed = observed_keys(ctx.expected)
@@ -4483,7 +4561,13 @@ async fn cmd_selftest(ctx : Ctx) -> Unit {
       )
       "真实官方表：条目 \{acc_real.entries} = 覆盖 \{acc_real.covered} + 没规则 \{acc_real.unlisted}；规则 \{acc_real.rules}（\{acc_real.rules_by_status.py_dict()}）；覆盖条目的规则 \{acc_real.rules_covering_entries}；观测 \{acc_real.observed_keys} 键 / \{acc_real.observed_occurrences} 次"
     }
-    Err(msg) => "真实官方表：跳过（\{msg}）"
+    Err(msg) =>
+      // 缓存在但坏了：是校验不过（N13 会判失败），不是跳过；没缓存又没程序才是跳过
+      if @fs.exists(official_path) {
+        "真实官方表：校验不过（\{msg}；不替换，先删掉坏缓存再跑 `oracle.mbtx official`）"
+      } else {
+        "真实官方表：跳过（\{msg}）"
+      }
   }
   // ---- 语料标识、命令模板拆词、路径脱敏、对照件缺证判定、对照件名核对 ----
   let w0 = corpus_where("tests/corpus/samples")
@@ -4922,6 +5006,184 @@ async fn cmd_selftest(ctx : Ctx) -> Unit {
   checks.push(
     (
       "N5 dump 写前核的临时件全部清掉（逐个删、不递归）", n3_clean,
+    ),
+  )
+  // ---- diff 兜底前的版本闸：对照件在就不碰 MediaInfo；缺了要兜底才查版本，版本查询失败 / 不是 26.12 都不兜底 ----
+  let n6 = fallback_version_ok(
+      Err("版本命令退出码 1（诊断不进报告）"),
+    )
+    is Err(_) &&
+    fallback_version_ok(Err("MediaInfo 程序起不来")) is Err(_) &&
+    fallback_version_ok(Ok("25.01")) is Err(_) &&
+    fallback_version_ok(Ok("26.12")) is Ok(_)
+  checks.push(
+    (
+      "N6 diff 兜底版本闸：版本查询失败（非零 / 起不来）或版本不是 26.12 → 不兜底；26.12 → 放行",
+      n6,
+    ),
+  )
+  let tmp5 = here_dir + "/.selftest_tmp5-" + @async.now().to_string()
+  @fs.mkdir(tmp5, recursive=false, allow_existing=false) catch {
+    e => die("自测临时目录建不了，目录保留：\{tmp5}：\{e}")
+  }
+  @fs.write_text(
+    tmp5 + "/ok.mp4.mediainfo.json",
+    "{\"media\":{\"track\":[{\"@type\":\"General\",\"Format\":\"MP4\"}]}}",
+    create_mode=@fs.CreateMode::CreateNew,
+  ) catch {
+    e =>
+      die(
+        "自测临时文件写不了，目录保留：\{tmp5}/ok.mp4.mediainfo.json：\{e}",
+      )
+  }
+  let ctx2 : Ctx = {
+    corpus: ctx.corpus,
+    expected: tmp5,
+    mediainfo: None,
+    ours_cmd: ctx.ours_cmd,
+    ours_json: None,
+    corpus_label: None,
+    rows: ctx.rows,
+  }
+  let (doc_ok, why_ok) = load_expected(ctx2, "ok.mp4")
+  let (doc_no, why_no) = load_expected(ctx2, "nope.mp4")
+  checks.push(
+    (
+      "N7 diff 对照件在就不碰 MediaInfo：没有 MediaInfo 也能取到对照；缺对照又没 MediaInfo → 不兜底、固定原因",
+      doc_ok is Some(_) &&
+      why_ok == "" &&
+      doc_no is None &&
+      contains(why_no, "没有可用的 MediaInfo 兜底"),
+    ),
+  )
+  let mut n7_clean = true
+  if !remove_own(tmp5 + "/ok.mp4.mediainfo.json") {
+    n7_clean = false
+  }
+  if !remove_own(tmp5) {
+    n7_clean = false
+  }
+  checks.push(
+    (
+      "N8 diff 版本闸的临时件全部清掉（逐个删、不递归）", n7_clean,
+    ),
+  )
+  // ---- 找 MediaInfo：不探宿主 PATH；仓库内隔离安装的才当可直接运行；不存在 / 读不了 / 目录都不抛原始异常 ----
+  let tmp6 = here_dir + "/.selftest_tmp6-" + @async.now().to_string()
+  @fs.mkdir(tmp6, recursive=false, allow_existing=false) catch {
+    e => die("自测临时目录建不了，目录保留：\{tmp6}：\{e}")
+  }
+  @fs.write_text(
+    tmp6 + "/fake_bin",
+    "not a real binary",
+    create_mode=@fs.CreateMode::CreateNew,
+  ) catch {
+    e =>
+      die(
+        "自测临时文件写不了，目录保留：\{tmp6}/fake_bin：\{e}",
+      )
+  }
+  let found = find_mediainfo()
+  checks.push(
+    (
+      "N9 找 MediaInfo 不探宿主 PATH：找到的要么是仓库内隔离安装的、要么是裸名；不存在的路径 / 目录 / 读不了的都当没装",
+      local_mediainfo(tmp6 + "/fake_bin") is Some(_) &&
+      local_mediainfo(tmp6) is None &&
+      local_mediainfo(tmp6 + "/nope") is None &&
+      found is Some(_) &&
+      (match found {
+        Some(f) => f == ".oracle/bin/mediainfo" || f == bare_mediainfo
+        None => false
+      }),
+    ),
+  )
+  checks.push(
+    (
+      "N10 裸名不当作可直接运行的程序：只有显式带目录的 --mediainfo 或隔离安装的才算；没程序又没缓存时真实表跳过、不起程序",
+      can_use_program(Some("/abs/bin/mediainfo")) &&
+      can_use_program(Some(".oracle/bin/mediainfo")) &&
+      !can_use_program(Some(bare_mediainfo)) &&
+      !can_use_program(None),
+    ),
+  )
+  let mut n9_clean = true
+  if !remove_own(tmp6 + "/fake_bin") {
+    n9_clean = false
+  }
+  if !remove_own(tmp6) {
+    n9_clean = false
+  }
+  checks.push(
+    (
+      "N11 找 MediaInfo 的临时件全部清掉（逐个删、不递归）", n9_clean,
+    ),
+  )
+  // ---- 报告附表只读现成缓存：不在 → 未生成；坏了 → 不当有效、不替换；读不写、不起程序 ----
+  let tmp7 = here_dir + "/.selftest_tmp7-" + @async.now().to_string()
+  @fs.mkdir(tmp7, recursive=false, allow_existing=false) catch {
+    e => die("自测临时目录建不了，目录保留：\{tmp7}：\{e}")
+  }
+  @fs.write_text(
+    tmp7 + "/bad.txt",
+    "MediaInfoLib v26.12\nGeneral\nNotTheRealTable : yes\n",
+    create_mode=@fs.CreateMode::CreateNew,
+  ) catch {
+    e =>
+      die("自测临时文件写不了，目录保留：\{tmp7}/bad.txt：\{e}")
+  }
+  let missing = read_official_file(tmp7 + "/nope.txt")
+  let corrupt = read_official_file(tmp7 + "/bad.txt")
+  let bad_kept = (@fs.read_text(tmp7 + "/bad.txt") catch { _ => "" }) ==
+    "MediaInfoLib v26.12\nGeneral\nNotTheRealTable : yes\n"
+  checks.push(
+    (
+      "N12 报告附表只读现成缓存：不在 → 未生成；坏文件 → sha256 对不上、不当有效也不替换（文件原样）；两种都只报固定原因",
+      missing is Err(_) &&
+      (match missing {
+        Err(m) => contains(m, "未生成")
+        Ok(_) => false
+      }) &&
+      corrupt is Err(_) &&
+      (match corrupt {
+        Err(m) => contains(m, "sha256") && !contains(m, "NotTheRealTable")
+        Ok(_) => false
+      }) &&
+      bad_kept,
+    ),
+  )
+  let cache_present = @fs.exists(official_path)
+  if cache_present {
+    let real = read_official_cache()
+    checks.push(
+      (
+        "N13 有缓存时附表走真实校验：只读那份缓存就解出 1825 个条目，不生成、不改写",
+        (match real {
+          Ok(o) =>
+            official_accounting(o, ctx.rows, observed_keys(ctx.expected)).entries ==
+            1825
+          Err(_) => false
+        }) &&
+        @fs.exists(official_path),
+      ),
+    )
+  }
+  println(
+    if cache_present {
+      "附表缓存：在（N13 实跑）"
+    } else {
+      "附表缓存：不在（N13 明示跳过，不算通过；跑 `oracle.mbtx official` 生成）"
+    },
+  )
+  let mut n12_clean = true
+  if !remove_own(tmp7 + "/bad.txt") {
+    n12_clean = false
+  }
+  if !remove_own(tmp7) {
+    n12_clean = false
+  }
+  checks.push(
+    (
+      "N14 附表缓存的临时件全部清掉（逐个删、不递归）", n12_clean,
     ),
   )
   let mut ok = true

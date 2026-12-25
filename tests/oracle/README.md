@@ -32,7 +32,7 @@ moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.
 moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx diff --ours-json DIR   # 用已生成好的我们的 JSON（仓库外目录要加进策略 fs.read）
 moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx official  # 官方全表 × 语料 × mapping → .oracle/official_fields.tsv + 对账（表不入库，现生成）
 moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx explain   # 把 report.json 按分母逐项解释（也附在 report.md 末尾）
-moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx selftest  # 工装自测 80 条：失败/无效 JSON/漏轨/漏字段/待核/派生量不能虚增覆盖率；语料标识、含空格路径、对照件缺证与结构、样本表、dump 的路径规则与写前核对
+moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx selftest  # 工装自测 89 条（有缓存或有能用的 26.12 程序时；没缓存也找不到能用的 26.12 时 87 条 + 真实表、附表两项明示跳过）：失败/无效 JSON/漏轨/漏字段/待核/派生量不能虚增覆盖率；语料标识、含空格路径、对照件缺证与结构、样本表、dump 的路径规则与写前核对、diff 兜底前的版本闸、找 MediaInfo 不探 PATH、报告附表只读缓存
 # 策略清单（两份都是 deny-by-default，按官方指南限权；fs 根按策略文件所在目录解析，必须是已存在的目录）：
 #   oracle.policy.json：fs 只读仓库、只写 tests/oracle/ 和 .oracle/；env 只从宿主继承 PATH；process 只放行四项——mediainfo（本机仓库绝对路径）、
 #     `false`、`echo`、`moon`；moon 只放行 `run src/cmd/main --target native -- --json` 这个精确前缀，别的 moon 子命令不起。
@@ -44,13 +44,27 @@ moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.
 #   install.policy.json 给安装脚本用：fs 只读仓库、只写 .oracle/；env 同样只继承 PATH；curl / hdiutil / pkgutil 按名字放行，mediainfo 按相对路径 .oracle/bin/mediainfo 放行；
 #   装到别的目录（--dir X）时要把 X/bin/mediainfo 加进 allow、X 加进 fs.write。安装脚本不去除任何系统标记，策略里不需要 xattr。
 # 输出路径：--expected 只接仓库内相对路径，仓库外的写入前就拒；--ours-json / --corpus 可在仓库外（只读），报告里一律写成 <path>
+# 怎么找 MediaInfo（工装不自己遍历 PATH——限权沙盒下探宿主目录会被拦、原始异常还会带出本机路径）：
+#   --mediainfo 显式给的优先 → 仓库内隔离安装的 .oracle/bin/mediainfo（存在且是普通文件才拿来当候选；普通文件不等于一定能执行，
+#     没执行位、被策略拦、版本不对都算没用，真用的时候由版本闸判）→ 裸名 "mediainfo" 交给宿主 PATH 和策略放行。
+#   找的时候不起任何程序，真要用时才跑；起不来 / 退出码非零 / 没版本号 / 不是 26.12 都由版本闸拦成固定说法，不会静默换别的版本。
+#   各子命令的表现取决于「缓存在不在」和「有没有能用的 26.12」（隔离安装的 .oracle/bin/mediainfo 或 --mediainfo 显式带目录的，真用的时候起得来、版本对才算；裸名还要策略放行）：
+#   selftest：有缓存就核缓存（89 条，含真实表与附表实跑）；没缓存但有能用的 26.12 就现生成缓存再核（89 条）；
+#     没缓存又找不到能用的 26.12 → 「真实官方表」和「附表缓存」两项明示跳过、不算通过（87 条）；缓存坏了 → 明示「校验不过」并判失败（不替换）。
+#   只有真要用 MediaInfo 又找不到能用的 26.12 时，dump、缺对照的 diff、没缓存的 official 才非零退出——固定说法、旧件不动；
+#     已有能用的 26.12 时三者照常：dump 现跑生成对照、缺对照的 diff 过版本闸后兜底、没缓存的 official 现生成缓存。有缓存的 official 只核缓存 sha256、不碰程序。
+#   diff / explain 的附表只读现成缓存，不探 PATH、不起 MediaInfo、不写缓存。缓存有效（sha256 对得上）时，diff 在固定 14 份样本、默认命令、
+#     对照齐全、同一版本 26.12 下生成的 report.json / report.md 与入库报告逐字节同；explain 只把 report.json 的附表说明打印出来、不写报告。
+#     没缓存时 diff 的 report.json 仍逐字节同，report.md 只在「官方表计数」一句和「官方参数表对账」一节写「未生成」；
+#     缓存坏了（sha256 对不上）写「sha256 对不上」、不当有效、缓存原样不替换——有效 / 缺失 / 损坏三种报告分开看。
+#   工装和安装脚本都没设统一超时：子进程卡住就会跟着卡（命令返回前不会超时中断）。
 ```
 
 从干净检出复现（只要 moon 0.1.20261218 / moonc rc3 及以上的 moonx、本机 ffmpeg、隔离安装的 MediaInfo 26.12；策略里的 mediainfo 占位按上面填好）：
 
 ```bash
 moonx --experimental-policy tests/oracle/install.policy.json tests/oracle/install_mediainfo.mbtx --check   # v26.12，sha256 对上
-moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx selftest  # 80 条全过，不需要语料
+moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx selftest  # 89 条全过（有缓存或有能用的 26.12 程序时；没缓存也找不到能用的 26.12 时 87 条 + 两项跳过），不需要语料
 moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx official  # 现生成官方参数表（核 sha256）→ 对账
 moonx --experimental-policy tests/corpus/generate.policy.json tests/corpus/generate.mbtx   # 14 个样本（sha256 可复现）
 moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx dump && \
@@ -75,7 +89,7 @@ moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.
 | `.oracle/official_fields.tsv`（不入库） | 官方全表每个参数：语料出现次数、是否已映射、类别、层级（核心 / 长尾 / 未定）、状态 |
 | `install_mediainfo.mbtx` | 隔离安装脚本（`install.policy.json` 限权），版本和 sha256 钉死；只装仓库内目录，已有安装不覆盖；已有二进制先核 sha 才执行（sha 对但没执行位也不改权限）、路径有软链不装、分段 / 缓存 / `.new` 遇同名软链或目录一律拒不覆盖、分段拼到独占临时文件核过 sha 才发布成正式缓存名、挂载 / 展开只用本次独占的私有目录、展开完立刻卸载再做别的、不删不改任何已有文件、挂载失败即停、卸载失败留挂载点并点名、新二进制核过 sha 才给执行位、不去除系统标记 |
 
-## 计数规则（写在 `mapping.tsv` 的 `status` 列；22:33 口径校正后）
+## 计数规则（写在 `mapping.tsv` 的 `status` 列；按口径校正后的分母）
 
 进分母的只有 `map` 和 `pending` 两类行。覆盖率 = 相等 ÷ (相等 + 不同 + 漏报 + 待核 + 未接通)。
 
@@ -159,7 +173,7 @@ moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.
   dump 写到一半失败（磁盘满 / 断电）没注入，只保证写前校验、不承诺回滚；语料目录里指向普通文件的软链会被当普通样本读进去。
   策略模板只限脚本自己的文件访问，不隔离子进程（官方指南：策略只授权子进程，子进程本身的权限由宿主控制）——
   MediaInfo 能读到哪由宿主决定，所以只用可信的样本和程序；这条本轮没改。
-- 工装自测 `oracle.mbtx selftest` 80 条全过（命令失败、输出不是 JSON、文件不存在、漏轨、漏字段、轨道类型错位、没登记的键、
+- 工装自测 `oracle.mbtx selftest` 89 条全过（有缓存或有能用的 26.12 程序时；没缓存也找不到能用的 26.12 时 87 条全过、「真实官方表」与「附表缓存」两项明示跳过不算通过；缓存坏了判失败、不替换；命令失败、输出不是 JSON、文件不存在、漏轨、漏字段、轨道类型错位、没登记的键、
   章节表、待核、派生量缺依据、四口径对账加总、重复规则 / 多覆盖反例；另加的回归：语料标识、命令模板拆词、路径脱敏、
   对照件缺证判定、对照件名核对、对照件结构（General 按原串精确匹配、首尾空白与重复都拒、未知类型保留）、
   失败说明不拼原始输出、标签、默认路径里的 `./` 与重复斜线、样本表读取、目录入口不抛原始异常、`--sample` 名字回显、
@@ -167,6 +181,15 @@ moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.
   `--expected` 路径规则（绝对 / 父级 / 冒号 / 反斜杠拒，`./` 前缀与带空格目录放行）、单份对照合格判定（退出码非零 / 非 JSON /
   结构无效都不合格、原因不含原始输出）、写前核路径各级（带空格目录放行，一级是普通文件 / 悬空软链拒）、写前核目标文件
   （不存在 / 普通文件放行，同名目录 / 悬空软链拒，哨兵与前一项未动）、这些临时件逐个清掉——这 5 条核的是不写坏件，不影响分数。
+  diff 兜底前的版本闸再加 3 条：版本查询失败（非零 / 起不来）或版本不是 26.12 不兜底、26.12 放行；对照件在就不碰 MediaInfo
+  （没有 MediaInfo 也取得到对照，缺对照又找不到能用的 26.12 只给固定原因）；这两条用的临时件逐个清掉——同样不影响分数。
+  找 MediaInfo 再加 3 条：仓库内隔离安装的（存在且是普通文件）才拿来当候选——普通文件不等于一定能执行，起不起来、版本对不对真用的时候由版本闸判；
+  不存在 / 目录 / 读不了都当没装、不抛原始异常，找到的要么是它要么是裸名，不探宿主 PATH；裸名不当作已有程序（没程序又没缓存时真实表跳过、不起程序）；临时件逐个清掉。
+  报告附表再加 3 条：只读现成缓存——不在报「未生成」、坏文件报「sha256 对不上」且不当有效也不替换（文件原样），两种都只给固定原因；
+  有缓存时只读那份就解出 1825 个条目、不生成不改写（没缓存时这一项明示跳过、不算通过）；临时件逐个清掉。
+  diff / explain 在没缓存的副本里实跑过（固定 14 份样本、默认命令、对照齐全）：找不到能用的 26.12 和有能用的 26.12 两种都不起 MediaInfo、不写缓存、零沙盒拦截，
+  report.json 和有有效缓存时逐字节同，report.md 只在「官方表计数」一句和「官方参数表对账」一节写「未生成」；缓存坏了写「sha256 对不上」、缓存原样不替换；
+  official 在有能用的 26.12 时现生成缓存，找不到时非零退出。
   自测全程只删本次独占创建的临时件（不递归、不预删）；任何一个真的删不掉都点名留下并计为自测失败（非零退出）。
   dump 另在隔离副本用「命令结果替身」做过端到端注入（坏样本在中间 / 在末项、结构无效 JSON、版本命令非零但输出带版本号、
   目标位置是软链 / 同名目录、路径里一级是软链目录、写根之外），全部非零退出、整批不写、哨兵与前一项未动、诊断里没有原始输出和本机路径；
@@ -185,7 +208,10 @@ moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.
   语料目录不存在 / 不是目录 / 读不了（固定说法，不回显路径、不抛原始异常）、语料目录为空、`--sample` 没有匹配的样本
   （名字只在是普通文件名时回显，带空白 / 路径 / 控制字符的整体隐去）、默认完整语料少了样本（以 `tests/corpus/MANIFEST.md` 的样本表为准，个数不写死，
   再按 `expected/` 的对照件名核对；清单读不了或格式不对同样拒绝）。路径里的 `./` 和重复斜线绕不过默认语料判定。
-  缺 expected 时仍用已核的 MediaInfo 现跑兜底。本方坏 JSON / 命令失败 / 我们的 JSON 文件读不了（权限或不是普通文件）不受影响，照旧记未接通进分母。
+  缺 expected 时才用已核的 MediaInfo 现跑兜底，而且**只在要兜底的那一刻才查版本**：对照齐全（或 `--sample` 选中的样本对照都在）时根本不碰 MediaInfo、
+  `--mediainfo` 给个不存在的程序也照常出报告；缺了对照才查——程序起不来 / 版本命令退出码非零（哪怕输出里带着版本号）/ 输出里没有版本号 / 版本不是 26.12，
+  都不兜底，点名样本并非零退出，原有 `report.md/json` 不动；版本对才兜底，兜底出来的那份和对照件同样过结构检查。
+  本方坏 JSON / 命令失败 / 我们的 JSON 文件读不了（权限或不是普通文件）不受影响，照旧记未接通进分母。
   `--ours-cmd` 先按空白拆模板再逐参数替换 `{file}`，含空格的语料目录和样本名可用。
 - `expected/` 和报告里没有本机路径、凭据：`@ref` 只有文件名。`expected/` 里的 4 个文件时间字段
   （`File_Created_Date` / `_Local`、`File_Modified_Date` / `_Local`）是生成样本时的参照快照，随文件 mtime 变，列为 out_of_scope、不进分母；样本文件不改。

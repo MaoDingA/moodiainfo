@@ -11,18 +11,20 @@
 ## 参数表不入库，现生成、核校验值
 
 `--Info-Parameters` 的输出是上游文本（MediaInfoLib，BSD-2-Clause：再分发要保留版权声明和许可文本）。
-本仓库不存这份全文：`moonx tests/oracle/oracle.mbtx official` 发现 `.oracle/mediainfo_26.12_Info-Parameters.txt` 不在，
-就用隔离安装的 26.12 二进制跑一遍写进去（`.oracle/` 被 `.gitignore` 的 `.*` 规则忽略），再核 sha256 等于上表的值；
-对不上就拒——换了 MediaInfo 版本要先改 `oracle.mbtx` 里的 `official_sha256` 并重跑全部对照。
+本仓库不存这份全文：`moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx official` 发现
+`.oracle/mediainfo_26.12_Info-Parameters.txt` 不在，就用隔离安装的 26.12 二进制跑一遍写进去（`.oracle/` 被 `.gitignore` 的 `.*` 规则忽略），
+再核 sha256 等于上表的值；对不上就拒——换了 MediaInfo 版本要先改 `oracle.mbtx` 里的 `official_sha256` 并重跑全部对照。
 生成的 `official_fields.tsv` 也在 `.oracle/`，不入库。
 
-手动复核：
+手动复核（限权跑，在仓库根目录；先把策略里 `/ABS/PATH/TO/REPO` 占位换成本机仓库绝对路径——两份策略模板都不含真实路径）：
 
 ```bash
-moonx tests/oracle/install_mediainfo.mbtx --check
-.oracle/bin/mediainfo --Info-Parameters | shasum -a 256   # 应等于 f8569954…
-moonx tests/oracle/oracle.mbtx official                   # 全表 × 语料 × mapping → .oracle/official_fields.tsv + 对账
+moonx --experimental-policy tests/oracle/install.policy.json tests/oracle/install_mediainfo.mbtx --check   # 已装的二进制：v26.12，sha256 对上
+moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx official             # 缺表就现生成并核 sha256；再全表 × 语料 × mapping 对账
 ```
+
+`--Info-Parameters` 的 sha256 由上面第二条核对（表在时只核校验值，不在时现生成再核）；要手算就在策略外直接跑隔离安装的二进制
+`.oracle/bin/mediainfo --Info-Parameters | shasum -a 256`，应等于上表的 `f8569954…`（只读本机二进制，不写仓库）。
 
 只借名字做对照，不拷上游实现。输出按流类型分段（General / Video / Audio / Text / Other / Image / Menu），
 每行 `参数名`，弃用的带 `: Deprecated`。MediaInfo 运行时才拼出来的键（`extra.*`、章节表的 `extra._HH_MM_SS_mmm`、
@@ -31,5 +33,4 @@ moonx tests/oracle/oracle.mbtx official                   # 全表 × 语料 × 
 ## 上游文本不入库
 
 参数表全文（`mediainfo_26.12_Info-Parameters.txt`，38 KB 上游文本）和由它派生的 `official_fields.tsv` **不入库**：
-由 `oracle.mbtx official` 现生成并核 sha256（见上）。开发过程中曾短暂提交过这两份文件，已删除，公开历史里不带它们——
-按最终树取文件、不合并那段本地历史；入库前核 `git ls-files | grep -c Info-Parameters` 为 0。
+由 `oracle.mbtx official` 现生成并核 sha256（见上）。提交前核 `git ls-files | grep -c Info-Parameters` 为 0。
