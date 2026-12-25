@@ -50,7 +50,7 @@ let corpus_default : String = "tests/corpus/samples"
 let manifest_default : String = "tests/corpus/MANIFEST.md"
 
 ///|
-let default_ours_cmd : String = "moon run cmd/main --target native -- --json {file}"
+let default_ours_cmd : String = "moon run src/cmd/main --target native -- --json {file}"
 
 ///|
 let mediainfo_version : String = "26.12"

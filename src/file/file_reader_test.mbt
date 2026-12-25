@@ -117,7 +117,7 @@ async test "文件读取：打不开抛 Io，关掉再读抛 Io" {
 /// 打开的是目录：打开后取长度这一步失败，必须抛 Io、不返回读取器
 ///（这条路要先关掉刚打开的文件再抛；关没关没法在测试里直接看，只钉行为）。
 async test "文件读取：打开目录抛 Io（取长度失败那条路）" {
-  try @file.FileReader::open("file") catch {
+  try @file.FileReader::open("src/file") catch {
     @moodiainfo.ReaderError::Io(source~) =>
       inspect(source.length() > 0, content="true")
     _ => fail("wrong error")

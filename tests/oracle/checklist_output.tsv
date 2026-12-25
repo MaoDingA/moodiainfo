@@ -1,6 +1,6 @@
 tier	item	mediainfo	ours	status	note
 core	JSON 输出（自有 schema，带 schema_version）	--Output=JSON（字段全字符串，MediaInfo 命名）	Report::to_json_string(indent~)，schema_version=0.1	已实现（report_test.mbt 锁形状；候选实测 14/14 出 JSON）	键名自定，MediaInfo 字段名只在 mapping.tsv
-core	CLI 把一个文件读成 JSON	mediainfo --Output=JSON file	moon run cmd/main -- --json file	已实现	moon run cmd/main --target native -- --json file（候选实测 14/14 出 JSON）
+core	CLI 把一个文件读成 JSON	mediainfo --Output=JSON file	moon run src/cmd/main --target native -- --json file	已实现	moon run src/cmd/main --target native -- --json file（候选实测 14/14 出 JSON）
 core	文本输出（人读）	默认文本输出	-	未开始	格式自定
 core	CSV / HTML / XML 输出	--Output=CSV / HTML / XML	-	未开始	格式自定
 core	库 API：probe(reader) → Report，原生 / wasm / JS 三宿主	（MediaInfoLib）	Reader trait（async）、MemoryReader、Report	已实现（probe(reader) 异步；候选实测 14/14 出 Report）	wasm-gc 不支持 async；三宿主指 native / wasm / js

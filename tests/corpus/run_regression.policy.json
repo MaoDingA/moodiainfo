@@ -5,7 +5,7 @@
     "allow": [
       {
         "program": "moon",
-        "args_prefix": ["run", "cmd/main", "--target", "native", "--"]
+        "args_prefix": ["run", "src/cmd/main", "--target", "native", "--"]
       }
     ]
   }

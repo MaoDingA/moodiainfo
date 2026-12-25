@@ -20,7 +20,7 @@ MoodiaInfo：纯 MoonBit 的媒体文件技术信息读取库。只读元数据�
 ## 用法
 
 ```bash
-moon run cmd/main --target native -- a.mp4 b.wav
+moon run src/cmd/main --target native -- a.mp4 b.wav
 ```
 
 改完代码跑 `moon info && moon fmt`：更新接口文件并格式化。`pkg.generated.mbti` 只由工具生成，不手改。
@@ -29,9 +29,11 @@ moon run cmd/main --target native -- a.mp4 b.wav
 
 ## 结构
 
-- `container.mbt`：`Container` 类型与 `label`。
-- `sniff.mbt`：`sniff` 按文件头识别容器；`sniff_test.mbt` 是黑盒测试。
-- `cmd/main`：命令行入口，只在 native 构建。
+源码和包内测试都在 `src/`（`moon.mod` 设 `source = "src"`，moon 只在 `src/` 下找包）；根目录放 `moon.mod`、`tests/` 工装、CI 和文档。
+
+- `src/container.mbt`：`Container` 类型与 `label`。
+- `src/sniff.mbt`：`sniff` 按文件头识别容器；`sniff_test.mbt` 是黑盒测试。
+- `src/cmd/main`：命令行入口，只在 native 构建。
 - 每个目录一个包（`moon.pkg`），顶层 `moon.mod`；代码按 `///|` 分块。
 
 pre-commit hook 跑 `moon check`，`git config core.hooksPath .githooks` 启用。

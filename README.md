@@ -9,7 +9,7 @@
 在仓库根目录运行，把文件名换成自己的。默认按顺序为一个或多个文件输出中文报告。
 
 ```bash
-moon run cmd/main --target native -- a.mp4 b.mov c.m4a
+moon run src/cmd/main --target native -- a.mp4 b.mov c.m4a
 ```
 
 一份 MP4 报告的节选
@@ -30,7 +30,7 @@ MP4、MOV、M4A 等 ISO 基础媒体格式会显示读到的时长、码率和�
 如需 JSON 报告，使用 `--json` 并传入一个文件。
 
 ```bash
-moon run cmd/main --target native -- --json a.mp4
+moon run src/cmd/main --target native -- --json a.mp4
 ```
 
 ## 识别容器类型
@@ -50,9 +50,9 @@ moon run cmd/main --target native -- --json a.mp4
 
 ## 用法
 
-示例放在本仓库下：新建 `examples/sniff/` 目录，里面放两个文件。
+示例放在本仓库的 `src/` 下（`moon.mod` 设了 `source = "src"`，moon 只在 `src/` 下找包）：新建 `src/examples/sniff/` 目录，里面放两个文件。
 
-`examples/sniff/moon.pkg`：
+`src/examples/sniff/moon.pkg`：
 
 ```
 import {
@@ -62,7 +62,7 @@ import {
 pkgtype(kind: "executable")
 ```
 
-`examples/sniff/main.mbt`，最小示例，全部输入字节都在代码里定义：
+`src/examples/sniff/main.mbt`，最小示例，全部输入字节都在代码里定义：
 
 ```moonbit
 ///|
@@ -80,7 +80,7 @@ fn main {
 在仓库根目录运行：
 
 ```bash
-moon run examples/sniff
+moon run src/examples/sniff
 ```
 
 预期输出：
@@ -98,9 +98,9 @@ Unknown
 
 可选字段读不到时是 `None`，JSON 里写成 `null`：文件里没写、文件被截断、或这条轨没有这项。不同种类的轨带的字段不同；`tracks`、`chapters`、`tags` 这类集合可能是空数组。
 
-读文件用 `@file.FileReader::open`（只在原生构建可用）：它按需定位读，不把整个文件读进内存；打开后立刻 `defer close()`，出错或用完都会关。示例放在本仓库下：新建 `examples/probe/` 目录，里面放两个文件。
+读文件用 `@file.FileReader::open`（只在原生构建可用）：它按需定位读，不把整个文件读进内存；打开后立刻 `defer close()`，出错或用完都会关。示例同样放在 `src/` 下：新建 `src/examples/probe/` 目录，里面放两个文件。
 
-`examples/probe/moon.pkg`：
+`src/examples/probe/moon.pkg`：
 
 ```
 import {
@@ -114,7 +114,7 @@ supported_targets = "native"
 pkgtype(kind: "executable")
 ```
 
-`examples/probe/main.mbt`：
+`src/examples/probe/main.mbt`：
 
 ```moonbit
 ///|
@@ -123,7 +123,7 @@ pkgtype(kind: "executable")
 fn main {
   let args = @env.args()
   if args.length() < 2 {
-    println("用法：moon run examples/probe --target native -- <文件>")
+    println("用法：moon run src/examples/probe --target native -- <文件>")
     return
   }
   let reader = @file.FileReader::open(args[1])
@@ -145,7 +145,7 @@ fn main {
 在仓库根目录运行，换成你自己的文件：
 
 ```bash
-moon run examples/probe --target native -- 某个文件.mp4
+moon run src/examples/probe --target native -- 某个文件.mp4
 ```
 
 前几行像这样（一个 h264 + AAC 的 MP4）：

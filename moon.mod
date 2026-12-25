@@ -6,6 +6,8 @@ name = "MaoDingA/moodiainfo"
 
 version = "0.1.0"
 
+source = "src"
+
 readme = "README.md"
 
 repository = "https://github.com/MaoDingA/moodiainfo"

@@ -2,8 +2,8 @@
 /// 命令行入口。
 ///
 /// 用法：
-///   moon run cmd/main --target native -- --json <文件>   只输出 JSON 报告
-///   moon run cmd/main --target native -- <文件>...       逐个打印中文媒体报告
+///   moon run src/cmd/main --target native -- --json <文件>   只输出 JSON 报告
+///   moon run src/cmd/main --target native -- <文件>...       逐个打印中文媒体报告
 /// 有文件读不了时，退出码是 1。
 fn main {
   match @env.args()[1:] {

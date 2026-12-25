@@ -35,7 +35,7 @@ moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.
 moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx selftest  # 工装自测 80 条：失败/无效 JSON/漏轨/漏字段/待核/派生量不能虚增覆盖率；语料标识、含空格路径、对照件缺证与结构、样本表、dump 的路径规则与写前核对
 # 策略清单（两份都是 deny-by-default，按官方指南限权；fs 根按策略文件所在目录解析，必须是已存在的目录）：
 #   oracle.policy.json：fs 只读仓库、只写 tests/oracle/ 和 .oracle/；env 只从宿主继承 PATH；process 只放行四项——mediainfo（本机仓库绝对路径）、
-#     `false`、`echo`、`moon`；moon 只放行 `run cmd/main --target native -- --json` 这个精确前缀，别的 moon 子命令不起。
+#     `false`、`echo`、`moon`；moon 只放行 `run src/cmd/main --target native -- --json` 这个精确前缀，别的 moon 子命令不起。
 #   沙盒对程序路径只认字面串：oracle.mbtx 起子进程时把带目录的相对程序转成绝对路径，所以 mediainfo 那一项要写绝对路径（模板是占位，不含真实路径）。
 #   两层提示要分清：dump 自己的失败提示（「…；没有写入」「诊断不进报告」这类固定说法）只写分类和退出码，不拼子进程原始输出；
 #     越过策略时 moonx 沙盒自己会往 stderr 打一行 `Sandbox policy blocked file …: "<你给的相对路径>"`，那是运行时提示、回显的是你传的参数，
@@ -60,7 +60,7 @@ moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.
 反例就是 `selftest` 里的合成样本：我们的 JSON 整个没有 / 命令退出 1 / 输出不是 JSON / 少一条轨 / 少一个字段 / 轨道类型错位 /
 没登记的键 / 待核字段 / 派生量缺依据——每一种都只会让相等变少、缺口变大，覆盖率不会虚高。
 
-第 4 步默认用 `moon run cmd/main --target native -- --json {file}` 拿我们的 JSON（cmd/main 的实际参数）；命令跑不起来或输出不是 JSON，这个样本的全部可比字段记**未接通**（进分母，和正常漏报分开列，见下文「未接通 vs 正常漏报」），待核的仍记待核，不假装通过。
+第 4 步默认用 `moon run src/cmd/main --target native -- --json {file}` 拿我们的 JSON（src/cmd/main 的实际参数）；命令跑不起来或输出不是 JSON，这个样本的全部可比字段记**未接通**（进分母，和正常漏报分开列，见下文「未接通 vs 正常漏报」），待核的仍记待核，不假装通过。
 
 ## 文件
 

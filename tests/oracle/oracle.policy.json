@@ -28,7 +28,7 @@
         "program": "moon",
         "args_prefix": [
           "run",
-          "cmd/main",
+          "src/cmd/main",
           "--target",
           "native",
           "--",

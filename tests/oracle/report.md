@@ -1,6 +1,6 @@
 # MediaInfo 26.12 对照报告
 
-语料：`tests/corpus/samples`（仓库内默认语料；样本以 tests/corpus/generate.mbtx 重生成，sha256 见 tests/corpus/MANIFEST.md）（14 个样本）；我们的输出来源：`moon run cmd/main --target native -- --json {file}`。
+语料：`tests/corpus/samples`（仓库内默认语料；样本以 tests/corpus/generate.mbtx 重生成，sha256 见 tests/corpus/MANIFEST.md）（14 个样本）；我们的输出来源：`moon run src/cmd/main --target native -- --json {file}`。
 覆盖率 = 相等 ÷ (相等 + 不同 + 漏报 + 待核 + 未接通)，只算 mapping.tsv 里 status=map / pending 的行；out_of_scope 不进分母，unverified（没样本）单列，多报单列。
 
 **未接通 0/14 个样本**（我们的 JSON 整个拿不到：命令失败、输出不是 JSON、或还没接 CLI）——这些字段进分母、记「未接通」，和「正常漏报」分开列。

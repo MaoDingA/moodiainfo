@@ -13,9 +13,9 @@ pub struct FileReader {
 /// 打开成功就登记清理（errdefer）：取长度出错或被取消都先把文件关掉再抛，成功才把文件交给调用方。
 ///
 /// ```mbt check
-/// async test "open：只读打开仓库里已有的 file/moon.pkg，读长度、按偏移读几个字节、关掉（不写不删）" {
+/// async test "open：只读打开仓库里已有的 src/file/moon.pkg，读长度、按偏移读几个字节、关掉（不写不删）" {
 ///   // 测试工作目录是模块根；只打开已存在的文件，零写入、零删除
-///   let r = @file.FileReader::open("file/moon.pkg")
+///   let r = @file.FileReader::open("src/file/moon.pkg")
 ///   defer r.close()
 ///   inspect(r.length() > 0L, content="true")
 ///   inspect(r.read_exactly(at=0L, len=6) == b"import", content="true")

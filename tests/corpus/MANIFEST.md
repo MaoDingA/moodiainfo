@@ -36,8 +36,8 @@
 `generate.mbtx --check` 按第 2、3、4 列取值，改列序前先跑一遍 `--check`。
 真实样本回归（显式运行，不进默认 `moon test`）：在仓库根目录
 `moonx --experimental-policy tests/corpus/run_regression.policy.json tests/corpus/run_regression.mbtx`
-（只放行 `moon run cmd/main --target native -- --json`；每次 CLI 限时 120 秒；缺样、尺寸不符、
-断言不一致或 CLI 输出不是合法 JSON 都退出码 1——非法 JSON 逐份报错、继续查完其余样本）。
+策略只放行以 `moon run src/cmd/main --target native --` 开头的命令。脚本传入 `--json` 和文件路径，每次调用限时 120 秒。
+缺样、尺寸不符、断言不一致或 CLI 输出非法 JSON 时，脚本以退出码 1 结束。遇到非法 JSON，脚本逐份报错并继续检查其余样本。
 
 | 文件 | 字节数 | sha256 | 用途 |
 | --- | --- | --- | --- |

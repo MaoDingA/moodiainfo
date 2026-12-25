@@ -20,7 +20,7 @@ import {
 // 每次 CLI 调用限时 CLI_TIMEOUT_MS 毫秒，超时按失败处理（脚本有界）。
 // CLI 输出不是合法 JSON 时逐份报错、继续查其余样本，最后统一退 1。
 //
-// 断言值以仓库当前 CLI（moon run cmd/main --target native -- --json）实测为准，
+// 断言值以仓库当前 CLI（moon run src/cmd/main --target native -- --json）实测为准，
 // 覆盖：容器 label、文件字节数、容器时长、每轨 kind/codec_id/时长，
 // 以及 timecode 轨 start_frame/frame_count/flags（tmcd 90000/50）与
 // timescale/frame_duration（12800/512）、两份分片样本的视频轨时长
@@ -256,7 +256,7 @@ fn json_show(j : Json?) -> String {
 ///|
 /// 跑一次 CLI（限时 cli_timeout_ms），成功返回 stdout；失败或超时返回说明文字
 async fn run_cli(path : String) -> Result[String, String] {
-  let args = ["run", "cmd/main", "--target", "native", "--", "--json", path]
+  let args = ["run", "src/cmd/main", "--target", "native", "--", "--json", path]
   // with_timeout_opt 到时返回 None；hard_cancel 保证超时后子进程被终止
   let got = @async.with_timeout_opt(cli_timeout_ms, async fn() {
     @process.run(
