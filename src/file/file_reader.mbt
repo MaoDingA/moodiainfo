@@ -31,6 +31,12 @@ pub async fn FileReader::open(
   // 打开成功就登记清理：取长度出错或被取消都先关掉刚打开的文件（errdefer 管错误和取消两条路，
   // catch 只管错误）；成功走到返回行才算把文件移交给调用方
   errdefer file.close()
+  // 有些系统允许打开目录并返回其大小。直接检查已打开的对象。
+  if file.kind() is Directory {
+    raise @moodiainfo.ReaderError::Io(
+      source="不能把目录当作文件读取",
+    )
+  }
   let length = file.size() catch {
     error => raise @moodiainfo.ReaderError::Io(source=error.to_string())
   }

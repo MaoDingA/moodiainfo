@@ -114,16 +114,28 @@ async test "文件读取：打不开抛 Io，关掉再读抛 Io" {
 }
 
 ///|
-/// 打开的是目录：打开后取长度这一步失败，必须抛 Io、不返回读取器
-///（这条路要先关掉刚打开的文件再抛；关没关没法在测试里直接看，只钉行为）。
-async test "文件读取：打开目录抛 Io（取长度失败那条路）" {
-  try @file.FileReader::open("src/file") catch {
-    @moodiainfo.ReaderError::Io(source~) =>
-      inspect(source.length() > 0, content="true")
-    _ => fail("wrong error")
-  } noraise {
-    _ => fail("expected error")
+async test "文件读取：目录及带尾斜线的目录都抛 Io" {
+  for path in ["src/file", "src/file/"] {
+    try @file.FileReader::open(path) catch {
+      @moodiainfo.ReaderError::Io(source~) => assert_false(source.is_empty())
+      _ => fail("wrong error")
+    } noraise {
+      reader => {
+        reader.close()
+        fail("expected directory error")
+      }
+    }
   }
+}
+
+///|
+async test "文件读取：零字节普通文件仍可打开" {
+  with_tmp_file("empty", b"", path => {
+    let r = @file.FileReader::open(path)
+    defer r.close()
+    assert_eq(r.length(), 0L)
+    assert_eq(r.read(at=0, len=1), b"")
+  })
 }
 
 ///|
