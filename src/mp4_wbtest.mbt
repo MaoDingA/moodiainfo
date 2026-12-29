@@ -824,3 +824,47 @@ test "iso_frag_total_of：trun 显式 > tfhd（显式零也是显式）> trex；
   assert_eq(iso_frag_total_of(tfhd_eight, 100), 56L)
   assert_eq(iso_frag_total_of(no_dur, 0), 0L)
 }
+
+///|
+fn wb4_be32(v : Int32) -> Bytes {
+  Bytes::makei(4, fn(i) { ((v >> ((3 - i) * 8)) & 0xFF).to_byte() })
+}
+
+///|
+fn wb4_box(typ : Bytes, body : Bytes) -> Bytes {
+  wb4_be32(8 + body.length()) + typ + body
+}
+
+///|
+/// moof 盒：mfhd(1) + traf(tfhd(id, default-base-is-moof) + trun(声明 count，无条目字段))
+fn wb4_moof(id : Int32, count : Int32) -> Bytes {
+  let mfhd = wb4_box(b"mfhd", wb4_be32(0) + wb4_be32(1))
+  let tfhd = wb4_box(b"tfhd", wb4_be32(0x020000) + wb4_be32(id))
+  let trun = wb4_box(b"trun", wb4_be32(0) + wb4_be32(count))
+  wb4_box(b"moof", mfhd + wb4_box(b"traf", tfhd + trun))
+}
+
+///|
+/// 把一个放在文件偏移 0 的 moof 盒喂给 iso_top_box（盒体 = 盒头之后的字节）
+fn wb4_feed_moof(layout : IsoLayout, m : Bytes) -> Unit {
+  iso_top_box(
+    layout,
+    "moof",
+    8L,
+    m.length().to_int64(),
+    Some(m[8:].to_owned()),
+    box_start=0L,
+  )
+}
+
+///|
+test "iso_attach_frag_count：首个 moov 之后出现的未知轨分片事实不留存（moov 只认第一个，之后永远匹配不上）；已知轨照常挂上" {
+  let layout = iso_layout_default()
+  layout.traks.push(wb_trak(1, true, iso_default_mdia()))
+  layout.moov_seen = true
+  wb4_feed_moof(layout, wb4_moof(9, 5))
+  assert_eq(layout.frag_counts_pending.length(), 0)
+  wb4_feed_moof(layout, wb4_moof(1, 7))
+  assert_eq(layout.frag_counts_pending.length(), 0)
+  assert_eq(layout.traks[0].info.frag_sum, 7L)
+}
