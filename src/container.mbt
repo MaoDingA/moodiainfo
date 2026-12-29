@@ -36,6 +36,8 @@ pub(all) enum Container {
   Aiff
   /// Apple Core Audio Format。
   Caff
+  /// Sun/NeXT AU（大端 .snd）。目前只识别容器。
+  Au
   /// DPX 图像。
   Dpx
   /// IVF：VP8、VP9、AV1 的简单封装。
@@ -68,6 +70,7 @@ pub fn Container::label(self : Container) -> String {
     Flv => "FLV"
     Aiff => "AIFF"
     Caff => "CAF"
+    Au => "AU"
     Dpx => "DPX"
     Ivf => "IVF"
     Unknown => "Unknown"

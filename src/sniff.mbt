@@ -9,6 +9,13 @@ let bare_isobmff_types : ReadOnlyArray[String] = [
 ///
 /// `data` 是文件开头的一段。传 64 KiB 时结果最可靠，只有前几个字节也能判定多数容器。
 /// 数据不够或认不出时返回 Unknown，不会越界。
+///
+/// ```mbt check
+/// test {
+///   let head = b".snd\x00\x00\x00\x18\xFF\xFF\xFF\xFF\x00\x00\x00\x03\x00\x00\xAC\x44\x00\x00\x00\x02"
+///   assert_eq(@moodiainfo.sniff(head), @moodiainfo.Au)
+/// }
+/// ```
 pub fn sniff(data : BytesView) -> Container {
   if has_bytes(data, at=0, b"RIFF") ||
     has_bytes(data, at=0, b"RF64") ||
@@ -75,6 +82,9 @@ pub fn sniff(data : BytesView) -> Container {
   if has_bytes(data, at=0, b"caff") {
     return Caff
   }
+  if has_bytes(data, at=0, b".snd") && au_header_ok(data) {
+    return Au
+  }
   if has_bytes(data, at=0, b".RMF") {
     return RealMedia
   }
@@ -133,6 +143,20 @@ fn u32_be(data : BytesView, at~ : Int32) -> Int32 {
   (byte_at(data, at=at + 1) << 16) |
   (byte_at(data, at=at + 2) << 8) |
   byte_at(data, at=at + 3)
+}
+
+///|
+// AU 固定头在魔数后有五个大端字段。只检查已知编码和正的 31 位参数。
+// 数据偏移可以超出探测窗口，数据长度也可以未知（0xFFFFFFFF）。
+fn au_header_ok(data : BytesView) -> Bool {
+  if data.length() < 24 {
+    return false
+  }
+  let encoding = u32_be(data, at=12)
+  u32_be(data, at=4) >= 24 &&
+  ((encoding >= 1 && encoding <= 7) || (encoding >= 23 && encoding <= 27)) &&
+  u32_be(data, at=16) > 0 &&
+  u32_be(data, at=20) > 0
 }
 
 ///|

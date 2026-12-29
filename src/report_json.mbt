@@ -101,6 +101,7 @@ fn container_kind(container : Container) -> String {
     Flv => "flv"
     Aiff => "aiff"
     Caff => "caf"
+    Au => "au"
     Dpx => "dpx"
     Ivf => "ivf"
     Unknown => "unknown"
