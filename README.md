@@ -4,7 +4,7 @@
 
 这个库用纯 MoonBit 编写，不需要安装 FFmpeg。
 
-可从 Mooncakes 安装 [MaoDingA/moodiainfo 0.1.1](https://mooncakes.io/docs/MaoDingA/moodiainfo@0.1.1)。
+可从 Mooncakes 安装 [MaoDingA/moodiainfo 0.1.2](https://mooncakes.io/docs/MaoDingA/moodiainfo@0.1.2)。
 
 [使用示例：读取视频分辨率](https://github.com/MaoDingA/moodiainfo/tree/main/src/examples/resolution)
 
