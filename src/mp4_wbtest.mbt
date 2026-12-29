@@ -742,7 +742,7 @@ fn iso_parse(data : Bytes) -> (Duration?, Array[Track]) {
         } else {
           None
         }
-        iso_top_box(layout, typ, bs, be, body)
+        iso_top_box(layout, typ, bs, be, body, box_start=pos)
         pos = be
       }
     }

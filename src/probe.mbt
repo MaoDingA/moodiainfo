@@ -142,7 +142,8 @@ async fn probe_walk(
     } else {
       None
     }
-    iso_top_box(layout, typ, abs_bs, abs_be, body)
+    // 盒真实起点 = 游标 pos（32 位头 8 / 扩展头 16 都算在内）：moof 的 default-base-is-moof 载荷基准要它
+    iso_top_box(layout, typ, abs_bs, abs_be, body, box_start=pos)
     boxes = boxes + 1
     // 游标必须前进；不前进（防御）就停，绝不从同一位置反复读
     if abs_be <= pos {

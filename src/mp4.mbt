@@ -1471,21 +1471,21 @@ fn iso_make_tracks(
 }
 
 ///|
-/// 解析一个 moof（`origin` 是 data[start] 的文件绝对偏移）：每个 traf 给一条 Frag——
+/// 解析一个 moof（`start` 是 data[start] 的盒体下标）：每个 traf 给一条 Frag——
 /// trun 的 sample_count、显式逐样本时长（前 512 条留作常见间隔，全部已解析条目求和）、
 /// tfhd 的 default_sample_duration（显式零与缺省分开记），以及载荷事实：首样本绝对偏移（tfhd base_data_offset 优先，否则 default-base-is-moof
 /// 用 moof 盒起点；再加 trun 的 data_offset）与逐样本尺寸之和。装不下的条目不解析，
 /// 载荷按不完整记（sizes_complete 为假）。
+/// `moof_start` 是 moof 盒在文件里的真实起点（32 位头 8 字节 / size=1 的 16 字节扩展头都算在内），由顶层遍历传入——
+/// 不按「盒体起点 − 8」反推：扩展头下会差 8 字节，default-base-is-moof 的载荷基准随之偏 8，载荷顶到 mdat 末尾时被判出界。
 fn iso_parse_moof(
   data : Bytes,
   start : Int32,
   end : Int32,
-  origin~ : Int64,
+  moof_start~ : Int64,
 ) -> Array[Frag] {
   let out : Array[Frag] = []
   let mut pos = start
-  // moof 盒起点：data[start] 是盒体首字节，8 字节盒头在它之前
-  let moof_start = origin - 8L
   while pos + 8 <= end {
     match iso_box_range(data, pos) {
       None => break
@@ -1714,6 +1714,7 @@ fn iso_top_box(
   bs : Int64,
   be : Int64,
   body : Bytes?,
+  box_start~ : Int64,
 ) -> Unit {
   if typ == "moov" {
     if !layout.moov_seen {
@@ -1735,8 +1736,9 @@ fn iso_top_box(
   } else if typ == "moof" {
     match body {
       Some(b) =>
-        // 盒体缓冲下标 0 对应文件绝对偏移 bs（moof 盒起点 = bs - 8）
-        for f in iso_parse_moof(b, 0, b.length(), origin=bs) {
+        // 盒体缓冲下标 0 对应文件绝对偏移 bs；moof 盒真实起点（含 8 / 16 字节头）由遍历方以 box_start 传入，
+        // 不再按 bs − 8 反推（size=1 的 64 位扩展头下会差 8）
+        for f in iso_parse_moof(b, 0, b.length(), moof_start=box_start) {
           layout.frags.push(f)
         }
       None => ()
