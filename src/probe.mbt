@@ -8,10 +8,15 @@
 //   2. 每个顶层盒读 16 字节盒头：8 字节头的盒（如 32 位尺寸的 mdat）会连带读到紧随其后的
 //      8 字节载荷开头，只用来定位盒范围，不解析；
 //   3. moov / moof 各读一段有界窗口（probe_moov_cap / probe_moof_cap）；
-//   4. 时间码轨按门控另读首样本 4 字节。
-// 解析器（mp4.mbt / sniff.mbt）都是同步纯函数，所有 I/O 只在这一层。
+//   4. 时间码轨按门控另读首样本 4 字节；
+//   5. RIFF WAVE（WAV / BWF）：每个 chunk 读 8 字节头，fmt / fact / ds64 / LIST(INFO) / bext / iXML
+//      读有界的 chunk 体（上限见 wav.mbt），data 只记区间、不读载荷；奇数长度跳 1 个填充字节；
+//   6. 原生 FLAC：每个 METADATA_BLOCK 读 4 字节头，首块 STREAMINFO 读 34 字节、第一个
+//      VORBIS_COMMENT 读有界的块体（上限见 flac.mbt），其余块按长度跳过，音频帧不读。
+// 解析器（mp4.mbt / sniff.mbt / wav.mbt / flac.mbt）都是同步纯函数，所有 I/O 只在这一层。
 // 读量有界：单次读不超过各窗口上限、总量不超过 probe_total_cap、顶层盒数不超过
-// probe_max_boxes；超出的部分按截断解析，读不到的字段一律 None 或空数组，不报假值。
+// probe_max_boxes、RIFF chunk 数不超过 wav_max_chunks、FLAC 元数据块数不超过 flac_max_blocks；
+// 超出的部分按截断解析，读不到的字段一律 None 或空数组，不报假值。
 // reader 的 I/O 错误原样抛出（不伪造空数据）；时间码首样本遇到文件尾就留空。
 
 ///|
@@ -148,10 +153,135 @@ async fn probe_walk(
 }
 
 ///|
+/// 音频元数据落在已读的文件头窗口 `head` 里就直接切出来，
+/// 否则经预算从 reader 读。
+async fn audio_read(
+  r : &Reader,
+  head : Bytes,
+  at : Int64,
+  want : Int32,
+  budget : ProbeBudget,
+) -> Bytes raise ReaderError {
+  if want > 0 && at >= 0 && at <= head.length().to_int64() - want.to_int64() {
+    head[at.to_int():(at + want.to_int64()).to_int()].to_owned()
+  } else {
+    probe_read_window(r, at, want, budget)
+  }
+}
+
+///|
+/// RIFF WAVE 遍历：根头（RIFF / RF64 / RIFX + WAVE）的种类和字节序已记在 `layout` 里，从第 12 字节起
+/// 逐个读 8 字节 chunk 头；fmt / fact / ds64 / LIST / bext / iXML 读有界的 chunk 体，
+/// data 只记区间、不读载荷；奇数长度跳 1 个填充字节；声明长度超出文件按截断；
+/// chunk 数超上限、头读不满、游标不前进都停下。遍历范围不超过 RIFF 根声明的长度
+/// （尾部多出来的数据不当 chunk），交 wav.mbt 的同步函数（wav_feed）解析。
+async fn riff_walk(
+  r : &Reader,
+  size : Int64,
+  head : Bytes,
+  layout : WavLayout,
+  budget : ProbeBudget,
+) -> Unit raise ReaderError {
+  let limit = riff_limit(head, size~, be=layout.big_endian)
+  let mut pos : Int64 = 12
+  while limit - pos >= 8 && layout.chunks < wav_max_chunks {
+    let hdr = audio_read(r, head, pos, 8, budget)
+    if hdr.length() < 8 {
+      return
+    }
+    guard wav_chunk_header(hdr, be=layout.big_endian) is Some((id, declared)) else {
+      return
+    }
+    let body_start = pos + 8
+    let avail = limit - body_start
+    let cap = wav_body_cap(id)
+    let body : Bytes? = if cap <= 0 || avail <= 0 {
+      None
+    } else {
+      let want : Int64 = if declared < avail { declared } else { avail }
+      Some(audio_read(r, head, body_start, probe_clamp(cap, want), budget))
+    }
+    // RF64 的占位长度不能用于定位下一块。没有可信的 ds64 就停在 data。
+    let span = if id == "data" && layout.rf64 && declared == 0xFFFFFFFFL {
+      guard layout.data_start < 0L && layout.ds64_data_size is Some(n) else {
+        return
+      }
+      n
+    } else {
+      declared
+    }
+    wav_feed(layout, id, body_start~, declared=span, file_size=limit, body)
+    layout.chunks += 1
+    if span >= avail {
+      return
+    }
+    pos = body_start + span + span % 2L
+  }
+}
+
+///|
+/// 原生 FLAC 元数据遍历：从第 4 字节起逐个读 4 字节 METADATA_BLOCK 头（末块标记 + 类型 + 24 位长度）；
+/// 只有首块 STREAMINFO（恰 34 字节）和第一个 VORBIS_COMMENT（上限 flac_comment_cap）读体，
+/// 其余块按长度跳过不读体；音频帧在末块之后，不读。块长超出文件按截断；块数超上限、头读不满、
+/// 游标不前进都停。解析交给 flac.mbt 的同步函数（flac_feed）。
+async fn flac_walk(
+  r : &Reader,
+  size : Int64,
+  head : Bytes,
+  layout : FlacLayout,
+  budget : ProbeBudget,
+) -> Unit raise ReaderError {
+  let mut pos : Int64 = 4
+  while size - pos >= 4 && layout.blocks < flac_max_blocks {
+    let hdr = audio_read(r, head, pos, 4, budget)
+    if hdr.length() < 4 {
+      return
+    }
+    guard flac_block_header(hdr) is Some((last, typ, len)) else { return }
+    let body_start = pos + 4
+    let avail = size - body_start
+    let body : Bytes? = if typ == 0 &&
+      layout.blocks == 0 &&
+      len == flac_streaminfo_len.to_int64() &&
+      avail >= flac_streaminfo_len.to_int64() {
+      Some(audio_read(r, head, body_start, flac_streaminfo_len, budget))
+    } else if typ == 4 && !layout.comment_seen && avail > 0 {
+      let want : Int64 = if len < avail { len } else { avail }
+      Some(
+        audio_read(
+          r,
+          head,
+          body_start,
+          probe_clamp(flac_comment_cap, want),
+          budget,
+        ),
+      )
+    } else {
+      None
+    }
+    flac_feed(layout, typ~, len~, body)
+    layout.blocks = layout.blocks + 1
+    if last {
+      return
+    }
+    // 推进到下一块：声明长度到达或超出文件尾就到文件尾（截断）
+    let next : Int64 = if len >= avail { size } else { body_start + len }
+    // 游标必须前进；不前进（防御）就停
+    if next <= pos {
+      return
+    }
+    pos = next
+  }
+}
+
+///|
 /// 探测 `r`：按需读文件头识别容器，ISO 系（MP4/MOV/M4V 等）再按需读 moov/moof
-/// 窗口解析元数据；其余容器返回只有容器信息的 Report。
+/// 窗口解析元数据；RIFF WAVE（WAV / BWF）按需读各 chunk 头和有界的 chunk 体；
+/// 原生 FLAC 按需读各元数据块头、STREAMINFO 和有界的 VORBIS_COMMENT；其余容器返回只有容器信息的 Report。
 /// 读取范围：文件头（ftyp 盒，或 512 字节探测窗口）、每个顶层盒的 16 字节盒头、
-/// moov/moof 有界窗口、时间码首样本 4 字节；大段媒体载荷跳过、不解码（细节见文件头）。
+/// moov/moof 有界窗口、时间码首样本 4 字节；RIFF 每个 chunk 的 8 字节头、小块的有界体；
+/// FLAC 每个元数据块的 4 字节头、STREAMINFO 34 字节、注释块的有界体；
+/// 大段媒体载荷（mdat / data / 音频帧）跳过、不解码（细节见文件头）。
 /// 读不到的字段一律 None 或空数组；单个字段解析失败不中止整个报告。
 /// reader 的 I/O 错误原样抛出。
 ///
@@ -176,6 +306,52 @@ async fn probe_walk(
 ///   assert_eq(report.container.label(), "MP4")
 ///   assert_eq(report.file_size, 1060L)
 ///   assert_true(report.duration is Some(_))
+/// }
+/// ```
+///
+/// ```mbt check
+/// async test {
+///   // 自造最小 WAV：RIFF + fmt(PCM 16 位、双声道、48 kHz) + data(400 帧 × 4 字节)。
+///   // data 载荷不读，时长由 data 长度 ÷ 帧长证出：400 ÷ 48000 秒。
+///   // chunk 是 id 在前、长度在后
+///   let fmt = b"fmt " +
+///     b"\x10\x00\x00\x00" +
+///     b"\x01\x00" +
+///     b"\x02\x00" +
+///     b"\x80\xBB\x00\x00" +
+///     b"\x00\xEE\x02\x00" +
+///     b"\x04\x00" +
+///     b"\x10\x00"
+///   // RIFF 长度 1636 = 4（WAVE）+ 24（fmt）+ 1608（data）
+///   let data = b"RIFF" +
+///     b"\x64\x06\x00\x00" +
+///     b"WAVE" +
+///     fmt +
+///     b"data" +
+///     b"\x40\x06\x00\x00" +
+///     Bytes::make(1600, b'\x00')
+///   let report = @moodiainfo.probe(@moodiainfo.memory_reader(data))
+///   assert_eq(report.container.label(), "WAV")
+///   assert_eq(report.tracks.length(), 1)
+///   assert_eq(report.duration, Some({ units: 400, timescale: 48000, }))
+/// }
+/// ```
+///
+/// ```mbt check
+/// async test {
+///   // 自造最小 FLAC：fLaC + 一个末块 STREAMINFO（48 kHz、双声道、16 位、144000 采样）。
+///   // 元数据块头是「末块标记 + 类型 + 24 位长度」：0x80 0x00 0x00 0x22。
+///   // 时长 = 总采样数 ÷ 采样率 = 144000 ÷ 48000 秒；音频帧不读。
+///   let streaminfo = b"\x10\x00\x10\x00" +
+///     b"\x00\x00\x00\x00\x00\x00" +
+///     b"\x0B\xB8\x02\xF0" +
+///     b"\x00\x02\x32\x80" +
+///     Bytes::make(16, b'\x00')
+///   let data = b"fLaC" + b"\x80\x00\x00\x22" + streaminfo
+///   let report = @moodiainfo.probe(@moodiainfo.memory_reader(data))
+///   assert_eq(report.container.label(), "FLAC")
+///   assert_eq(report.tracks.length(), 1)
+///   assert_eq(report.duration, Some({ units: 144000, timescale: 48000, }))
 /// }
 /// ```
 pub async fn probe(r : &Reader) -> Report {
@@ -212,6 +388,21 @@ pub async fn probe(r : &Reader) -> Report {
         tracks,
         chapters: [],
       }
+    }
+    Riff("WAVE") => {
+      let layout = wav_layout_default()
+      let (be, rf64, is_wave) = riff_root(head)
+      layout.big_endian = be
+      layout.rf64 = rf64
+      if is_wave {
+        riff_walk(r, size, head, layout, budget)
+      }
+      wav_report(container~, file_size=size, layout)
+    }
+    Flac => {
+      let layout = flac_layout_default()
+      flac_walk(r, size, head, layout, budget)
+      flac_report(container~, file_size=size, layout)
     }
     _ =>
       Report::{
