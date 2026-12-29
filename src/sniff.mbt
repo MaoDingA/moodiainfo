@@ -23,11 +23,11 @@ pub fn sniff(data : BytesView) -> Container {
     return Riff(ascii(data, at=8, len=4))
   }
   if has_bytes(data, at=4, b"ftyp") {
-    // 不足 16 字节的截断 ftyp 读不出品牌：不兜底成 QuickTime，留未知
-    if data.length() < 16 {
-      return Unknown
+    // 品牌读不出（头不全 / 非法声明 / 体不足 / 扩展头高位非法）→ 不兜底成 QuickTime，留未知
+    match ftyp_brands(data) {
+      Some(brands) => return Isobmff(brands)
+      None => return Unknown
     }
-    return Isobmff(ftyp_brands(data))
   }
   if bare_isobmff_types.contains(ascii(data, at=4, len=4)) {
     return Isobmff([])
@@ -162,23 +162,31 @@ fn au_header_ok(data : BytesView) -> Bool {
 ///|
 /// 读 `ftyp` 盒里的品牌：第一个是主品牌，后面是兼容品牌。
 ///
-/// 盒的长度按文件里写的算，但最多读到 `data` 的末尾。
-/// 长度不合理（小于 16 字节）时也读到 `data` 的末尾。
-fn ftyp_brands(data : BytesView) -> Array[String] {
-  if data.length() < 16 {
-    return []
+/// 盒头复用 `mp4.mbt` 的 `iso_box_span`（32 位头 8 字节；size=0 到尾；size=1 的 64 位扩展头 16 字节，
+/// 高 32 位 ≥ 2^31 为坏盒；声明超出数据时裁到数据尾）——只拷视图前 16 字节给它，`length` 给视图实际长度。
+/// 盒体第 1–4 字节是主品牌，第 5–8 字节是 minor_version（不是品牌），其后每 4 字节一个兼容品牌；
+/// 只认声明范围内、可见范围内完整的 4 字节品牌。
+/// 返 None（→ Unknown）：头读不出 / 坏盒、声明或可见范围不足最小体（主品牌 4 + minor 4：8 头需 ≥ 16、16 头需 ≥ 24）
+/// ——不给空品牌（空品牌会被标成 QuickTime）。声明大于数据（短窗）仍认已见品牌。
+fn ftyp_brands(data : BytesView) -> Array[String]? {
+  let len = data.length().to_int64()
+  let head_n = if len < 16L { len.to_int() } else { 16 }
+  let head = Bytes::makei(head_n, fn(i) { byte_at(data, at=i).to_byte() })
+  guard iso_box_span(head, 0, length=len) is Some((header, end)) else {
+    return None
   }
-  let declared = u32_be(data, at=0)
-  let end = if declared < 16 || declared > data.length() {
-    data.length()
-  } else {
-    declared
+  // end 已是「声明范围 ∩ 可见范围」；最小体 = 主品牌 4 + minor_version 4
+  let min_total = header + 8L
+  if end < min_total {
+    return None
   }
-  let brands = [ascii(data, at=8, len=4)]
-  for at = 16; at + 4 <= end; at = at + 4 {
-    brands.push(ascii(data, at~, len=4))
+  let brands = [ascii(data, at=header.to_int(), len=4)]
+  let mut at = header + 8L // 跳过 minor_version（盒体第 5–8 字节）
+  while at + 4L <= end {
+    brands.push(ascii(data, at=at.to_int(), len=4))
+    at = at + 4L
   }
-  brands
+  Some(brands)
 }
 
 ///|
