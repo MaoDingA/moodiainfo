@@ -110,6 +110,41 @@ fn iso_box_range(data : Bytes, at : Int32) -> (Int32, Int32)? {
   }
 }
 
+///|
+/// 盒声明的大小（相对 `at`，未钳位）：与 iso_box_span 同口径读盒头（size=1 取 64 位，高 32 位 ≥ 2^31 判坏；
+/// size=0 表示「到 `length` 止」，返回从 `at` 到 `length` 还剩多少）。`length` 是所在范围（文件 / 父盒）的终点
+/// 下标，`at` 是同一坐标系里的盒起点；盒头读不满 / size 小于头长 → None。
+/// 调用方拿它和「从 `at` 到所在范围终点还剩多少」比：大于就是声明越过所在范围（文件尾 / 父盒尾），
+/// 只比不减不加，不会溢出；不参与区间计算。
+fn iso_box_declared_size(data : Bytes, at : Int32, length~ : Int64) -> Int64? {
+  let at64 = at.to_int64()
+  if at64 + 8 > length || at + 8 > data.length() {
+    return None
+  }
+  let size_field = iso_uint(data, at, 4)
+  if size_field == 0 {
+    return Some(length - at64)
+  }
+  let mut header : Int64 = 8
+  let mut size : Int64 = size_field
+  if size_field == 1 {
+    if at64 + 16 > length || at + 16 > data.length() {
+      return None
+    }
+    let hi = iso_uint(data, at + 8, 4)
+    let lo = iso_uint(data, at + 12, 4)
+    header = 16
+    if hi >= 2147483648L {
+      return None
+    }
+    size = hi * 4294967296L + lo
+  }
+  if size < header {
+    return None
+  }
+  Some(size)
+}
+
 // ---------- 语言 ----------
 
 ///|
@@ -217,6 +252,11 @@ priv struct MdiaInfo {
   // 以及「任一 trun 原始值 ≥ 2^31」标记——两者任一成立整轨条数不可表示。
   mut frag_sum : Int64
   mut frag_sum_bad : Bool
+  // stts 初始采样事实（只给分片呈现跨度的「无初始采样」门槛用）：条目数、样本数之和（只按盒体装得下的
+  // 条目累加，不按声明条数遍历）、有条目装不下或盒体短于表头时 stts_bad
+  mut stts_runs : Int64
+  mut stts_sum : Int64
+  mut stts_bad : Bool
 }
 
 ///|
@@ -225,14 +265,15 @@ priv struct MdiaInfo {
 /// total 为 0 表示这个 trun 没有任何可用的时长来源）。
 priv struct Frag {
   id : Int32
-  // 最后一条 trun 的 sample_count（原口径：整条 traf 按它决定去留，时长 / 码率 / 间隔路径只见保留下来的片；
-  // 时间码轨的声明条数另走 MdiaInfo.frag_sum 事实，不从这里取）
+  // 整条 traf 各 trun 的 sample_count 之和（合法零样本 trun 不计入；去留按它 > 0，含不可表示表的 traf 也保留；
+  // 总和超出 Int32 记上限；时间码轨的声明条数另走 MdiaInfo.frag_sum 事实，不从这里取）
   count : Int32
-  // 实际解析的条目数（盒体装不下全部条目时少于 count；回退默认时长只按它乘，防超量）
+  // 整条 traf 各 trun 实际解析的条目数之和（stride 0 的 trun 没有条目字节、按声明条数记满；任一 trun 截断 /
+  // 缺时长来源 / 累加溢出 / 原始条数超出 Int32 / 所在坏 moof 里该轨缺席 → −1，与 count 永不相等；回退默认时长只按它乘，防超量）
   parsed : Int32
   // 前 512 条显式逐样本时长（限读量，众数已具代表性）
   deltas : Array[Int32]
-  // trun 记了逐样本时长：explicit_total 是全部已解析条目之和
+  // trun 记了逐样本时长：explicit_total 是全部已解析条目之和，再加上无逐条字段 trun 的默认 × 声明条数（混用按 trun 相加）
   has_explicit : Bool
   explicit_total : Int64
   // tfhd 的 default_sample_duration：-1 表示没带；≥0 是显式值（0 也是显式零）
@@ -242,6 +283,38 @@ priv struct Frag {
   size_total : Int64
   sizes_complete : Bool
   data_start : Int64
+}
+
+///|
+/// 分片时间事实（私有，只给「无有效 mvhd 时长时的容器时长」退路用）：每条 traf 一条，按原口径不保留的
+/// traf 也记（与 Frag 的去留解耦）。任一「bad」成立即证据不足，调用方留空：
+/// `bad` = traf 结构坏（子盒头读不满 / 子盒声明越过父尾——按原始声明比，不看钳位后的尾 / 末尾 1–7 字节残尾 /
+/// trun 或 tfhd 盒类型不是恰一个——不论体长短 / tfhd 体连 ver/flags + track_id 都装不下 / tfhd 版本不是 0、trun 版本不是 0 或 1 /
+/// tfhd、trun 带未知 flag 位——tfhd 只认 bit0/1/3/4/5/17，trun 只认 bit0/2/8/9/10/11 / tfhd 声明的可选字段按声明长度装不下）；
+/// `mfhd_bad` = 所在 moof 的 mfhd 不是恰一个、版本不是 0、flags 非零或读不满；`tfdt` = 本段 decode 起点（版本 0/1 都读成
+/// Int64；缺 / 读不满 / 带flags → −1）；`ct_present` = trun 带合成时间偏移位（不解析）；`declared` = trun 原始
+/// sample_count；`parsed` = 实际解析的条目数；`durs_explicit` 时长来源见 explicit_total，否则按默认时长 × 条数；
+/// tfhd 默认时长字段在但超 Int32 / 装不下也归入 `bad`；载荷区间 [pay_start, pay_start + pay_len) 只在 pay_ok 时有效。
+priv struct FragTime {
+  id : Int32
+  moof_idx : Int64
+  mfhd_seq : Int64
+  mut mfhd_bad : Bool
+  tfdt : Int64
+  ct_present : Bool
+  declared : Int64
+  parsed : Int32
+  durs_explicit : Bool
+  explicit_total : Int64
+  tfhd_default : Int32
+  pay_start : Int64
+  pay_len : Int64
+  pay_ok : Bool
+  mut bad : Bool
+  /// 所在 moof 的遍历本身坏了（子盒头读不满 / 子盒声明越过 moof 尾 / 残尾）：这种 moof 里某条轨若整段缺席
+  /// （盒头被错位字节吞掉、不可定位），轨级时长不能拿其他段的和当全轨——见 iso_mark_lost_frags。
+  /// mfhd 的问题不在此列（不会让遍历错位）。
+  mut moof_bad : Bool
 }
 
 ///|
@@ -257,6 +330,9 @@ fn iso_trex_default(trex : Array[(Int32, Int32)], id : Int32) -> Int32 {
 ///|
 /// 一条轨全部分片的采样时长之和（tick）：trun 显式优先，其次 tfhd 默认，最后 trex 默认
 /// （逐轨 id 取，不跨轨）；都没有就是 0（调用方按「不齐全」处理，不报假时长）。
+/// 跨片累加溢出（超过 Int64 回绕，回绕后可成正数——同号相加变号即溢出，不能只看和的符号）返回 -1：
+/// 调用方只在 > 0 时才拿它补时长，所以溢出 = 留空，不饱和、不报部分值。每片单独的乘积（tfhd / trex 默认 × 解析条数）
+/// 都是 Int32 × Int32，本身不会溢出；只有跨片相加会
 fn iso_frag_total(
   frags : Array[Frag],
   id : Int32,
@@ -265,7 +341,12 @@ fn iso_frag_total(
   let mut total = 0L
   for f in frags {
     if f.id == id {
-      total = total + iso_frag_total_of(f, trex_default)
+      let v = iso_frag_total_of(f, trex_default)
+      let sum = total + v
+      if ((total ^ sum) & (v ^ sum)) < 0L {
+        return -1L
+      }
+      total = sum
     }
   }
   total
@@ -316,6 +397,9 @@ fn iso_default_mdia() -> MdiaInfo {
     index: None,
     frag_sum: 0L,
     frag_sum_bad: false,
+    stts_runs: 0L,
+    stts_sum: 0L,
+    stts_bad: false,
   }
 }
 
@@ -480,12 +564,36 @@ fn iso_parse_stbl(
               ep = ep + esize.to_int()
             }
           }
-        } else if typ == "stts" && bs.to_int64() + 16 <= be.to_int64() {
-          // full box：ver/flags@bs+0，entry_count@bs+4；首条目 sample_count@bs+8、delta@bs+12。
+        } else if typ == "stts" {
+          // full box：ver/flags@bs+0，entry_count@bs+4；条目从 bs+8 起各 8 字节（sample_count、sample_delta）。
           // 盒体装不下首条目时整盒不读，免得拿下一盒的字节当时长表。
-          let count = iso_uint(data, bs + 4, 4).to_int()
-          if count > 0 {
-            info.common_delta = iso_uint(data, bs + 12, 4).to_int()
+          // 初始采样事实（呈现跨度门槛用）：条目数按声明记；样本数只按盒体装得下的条目累加（不按声明遍历），
+          // 有一条装不下就标坏。版本不是 0 也按坏记（条目宽度未定义）。
+          if bs.to_int64() + 8 <= be.to_int64() {
+            let ver = iso_uint(data, bs, 1)
+            let count = iso_uint(data, bs + 4, 4).to_int()
+            info.stts_runs = count.to_int64()
+            let mut sum = 0L
+            let mut ep = bs + 8
+            let mut n = 0
+            let mut ok = ver == 0L
+            while n < count {
+              if ep.to_int64() + 8 > be.to_int64() {
+                ok = false
+                break
+              }
+              sum = sum + iso_uint(data, ep, 4)
+              ep = ep + 8
+              n = n + 1
+            }
+            info.stts_sum = sum
+            info.stts_bad = !ok
+            // 原口径不变：首条目装得下就取它的 delta 当常见间隔
+            if count > 0 && bs.to_int64() + 16 <= be.to_int64() {
+              info.common_delta = iso_uint(data, bs + 12, 4).to_int()
+            }
+          } else {
+            info.stts_bad = true
           }
         } else if typ == "stsz" && bs.to_int64() + 12 <= be.to_int64() {
           // full box：ver/flags@bs+0，sample_size@bs+4，sample_count@bs+8；
@@ -654,9 +762,57 @@ fn iso_add_frag_count(t : TrakInfo, sum : Int64, bad : Bool) -> Unit {
 }
 
 ///|
-/// 一条轨的分片时长是否齐全：有分片且每个分片都能算出 > 0 的时长之和
-/// （显式、tfhd 默认或 trex 默认任一来源）。任一分片算不出，求和就不完整，
-/// 不能当整轨时长用。
+/// 遍历本身坏掉的 moof（子盒头读不满 / 子盒声明越过 moof 尾 / 残尾）里，若有轨在别的 moof 有分片、在这个 moof
+/// 却整段缺席（典型：前一条 traf 盒声明短了几字节，剩下几字节被当成一个盒头把后面的 traf 整个吞掉、不可定位），
+/// 该轨的分片和就只是半截——不靠扫描猜盒头去找，直接把该轨全部分片标成不齐（parsed 记 −1），
+/// 让轨级时长 / 播放时长 / 轨码率 / 总码率留空；能定位到的轨（在本 moof 有时间事实）不受影响。
+fn iso_mark_lost_frags(frags : Array[Frag], times : Array[FragTime]) -> Unit {
+  let bad_moofs : Array[Int64] = []
+  for t in times {
+    if t.moof_bad {
+      let mut seen = false
+      for k in bad_moofs {
+        if k == t.moof_idx {
+          seen = true
+        }
+      }
+      if !seen {
+        bad_moofs.push(t.moof_idx)
+      }
+    }
+  }
+  if bad_moofs.length() == 0 {
+    return
+  }
+  for i in 0..<frags.length() {
+    let f = frags[i]
+    if f.parsed < 0 {
+      continue
+    }
+    let mut lost = false
+    for k in bad_moofs {
+      let mut present = false
+      for t in times {
+        if t.moof_idx == k && t.id == f.id {
+          present = true
+        }
+      }
+      if !present {
+        lost = true
+      }
+    }
+    if lost {
+      frags[i] = { ..f, parsed: -1, }
+    }
+  }
+}
+
+///|
+/// 一条轨的分片时长是否齐全：有分片且每个分片的样本表完整（实际解析条数 = 声明条数，二者都是整条 traf 各 trun
+/// 之和；解析侧记 −1 表示任一 trun 截断 / 缺时长来源 / 累加溢出 / 所在坏 moof 里该轨缺席）且能算出 > 0 的
+/// 时长之和（显式、tfhd 默认或 trex 默认任一来源）。样本表截断的分片只有部分时长——显式和是半截 / 错位读数、
+/// 默认时长只乘了已解析条数——没有独立来源（有效 mdhd 时长）就不能当整轨时长，留空；已解析小计
+/// （iso_frag_total_of）照旧不动。任一分片不齐，求和就不完整。
 fn iso_frag_durations_complete(
   frags : Array[Frag],
   id : Int32,
@@ -666,6 +822,9 @@ fn iso_frag_durations_complete(
   for f in frags {
     if f.id == id {
       any = true
+      if f.parsed.to_int64() != f.count.to_int64() {
+        return false
+      }
       if iso_frag_total_of(f, trex_default) <= 0 {
         return false
       }
@@ -1031,8 +1190,43 @@ fn iso_track_source_duration(t : Track) -> Duration? {
 }
 
 ///|
+/// 正分数比较 a/b > c/d（b、d > 0），精确且不溢出：整商不等直接定；相等时比余数分数 rx/y > ru/v，
+/// 等价于倒数互换 v/ru > y/rx，像欧几里得算法一样收敛（每两次取余余数至少减半，Int64 正数 128 步够）。只有除法 / 取余，不裸乘、不用浮点。
+/// 交叉相乘 d.units × cur.timescale 在 10^9 秒 × 2^31 时基下会溢出误判
+fn iso_frac_greater(a : Int64, b : Int64, c : Int64, d : Int64) -> Bool {
+  let mut x = a
+  let mut y = b
+  let mut u = c
+  let mut v = d
+  let mut steps = 0
+  while steps < 128 {
+    let qx = x / y
+    let qu = u / v
+    if qx != qu {
+      return qx > qu
+    }
+    let rx = x % y
+    let ru = u % v
+    if rx == 0L || ru == 0L {
+      return ru == 0L && rx > 0L
+    }
+    let nx = v
+    let ny = ru
+    let nu = y
+    let nv = rx
+    x = nx
+    y = ny
+    u = nu
+    v = nv
+    steps = steps + 1
+  }
+  false
+}
+
+///|
 /// 总平均码率：文件实际字节 × 8 ÷ 有效总秒数。有效总秒数取容器时长；分片文件容器时长
 /// 为空时，取各轨源时长里最长的那条（各轨都有时长才用）；都没有就 None。
+/// 「谁更长」用 iso_frac_greater 精确比较（交叉相乘会溢出误选短轨）
 fn iso_total_bitrate(
   file_size : Int64,
   container : Duration?,
@@ -1050,8 +1244,7 @@ fn iso_total_bitrate(
         match longest {
           None => longest = Some(d)
           Some(cur) =>
-            // 谁更长：交叉相乘比较（都为正）
-            if d.units * cur.timescale > cur.units * d.timescale {
+            if iso_frac_greater(d.units, d.timescale, cur.units, cur.timescale) {
               longest = Some(d)
             }
         }
@@ -1184,10 +1377,14 @@ fn iso_make_track(
   let language = iso_language_opt(info)
   // 这条轨的 trex 默认采样时长（逐轨 id 取，0 = 没给或显式零）
   let trex_default = iso_trex_default(trex, id)
+  // 分片表齐全（每段实际解析条数 = 声明条数、都有时长来源）：不齐时整轨的源时长留空，帧率也不拿剩余表的部分值算。
+  // 各片之和累加溢出时 iso_frag_total 给 -1，iso_track_duration 只在 > 0 时才补——无独立依据时留空，
+  // 不饱和、不报部分；帧率的门槛仍只看表齐不齐（逐条显式间隔是逐样本证据，与求和是否越界无关）
+  let frag_complete = iso_frag_durations_complete(frags, id, trex_default)
   let duration = iso_track_duration(
     info,
     iso_frag_total(frags, id, trex_default),
-    iso_frag_durations_complete(frags, id, trex_default),
+    frag_complete,
   )
   // 播放时间线总长：无编辑表 = 源时长；有效 elst = 各段 segment_duration 之和；坏 = None
   let playback_duration = iso_playback_duration(
@@ -1201,15 +1398,19 @@ fn iso_make_track(
   let bitrate = iso_track_bitrate(info.index, frags, id, mdats, duration)
   match info.handler {
     "vide" => {
+      // 帧率间隔：stbl 的公共采样间隔（独立来源）优先；否则只在分片表齐全时按分片显式众数 / 默认取——
+      // 截断 / 不可表示 / 缺时长来源的表不拿剩余表的部分值算帧率
       let delta = if info.common_delta > 0 {
         info.common_delta
-      } else {
+      } else if frag_complete {
         let d = iso_frag_delta(frags, id)
         if d > 0 {
           d
         } else {
           iso_frag_default(frags, id, trex_default)
         }
+      } else {
+        0
       }
       Track::Video({
         id: track_id,
@@ -1524,20 +1725,54 @@ fn iso_make_tracks(
 /// 不按「盒体起点 − 8」反推：扩展头下会差 8 字节，default-base-is-moof 的载荷基准随之偏 8，载荷顶到 mdat 末尾时被判出界。
 /// 第二个返回值是每条 traf 的声明条数事实（轨 id、各 trun 原始 sample_count 之和、任一 trun 原始值 ≥ 2^31），
 /// 按原口径不保留的 traf 也记——只给时间码轨 frame_count 的退路用，与 Frag 的去留解耦。
+/// 第三个返回值是每条 traf 的分片时间事实（FragTime，见其注释），同样不随 Frag 去留；只给容器时长的
+/// 呈现跨度退路用。`moof_idx` 是本 moof 在顶层遍历里的序号（0 起）；`trex` 是 moov 里各轨的默认采样时长，
+/// 给没有逐条时长字段的 trun 按「tfhd 显式默认 → trex 默认」取默认用（与轨级消费者的解析规则同）。
 fn iso_parse_moof(
   data : Bytes,
   start : Int32,
   end : Int32,
   moof_start~ : Int64,
-) -> (Array[Frag], Array[(Int32, Int64, Bool)]) {
+  moof_idx~ : Int64,
+  trex~ : Array[(Int32, Int32)],
+) -> (Array[Frag], Array[(Int32, Int64, Bool)], Array[FragTime]) {
   let out : Array[Frag] = []
   let facts : Array[(Int32, Int64, Bool)] = []
+  let times : Array[FragTime] = []
+  // moof 级：mfhd 恰一个且版本 0（序号给跨度门槛核 1..N）；结构坏（盒头读不满 / 盒声明越过 moof 尾 / 残尾）
+  let mut mfhd_seq : Int64 = -1L
+  let mut mfhd_count = 0
+  let mut mfhd_bad = false
+  let mut moof_bad = false
   let mut pos = start
   while pos + 8 <= end {
     match iso_box_range(data, pos) {
-      None => break
+      None => {
+        moof_bad = true
+        break
+      }
       Some((bs, be)) => {
         let typ = iso_fourcc(data, pos + 4)
+        // 子盒声明越过 moof 尾：iso_box_range 按整段缓冲算、已把它钳到缓冲尾，裁后的 be 看不出来；
+        // 这里按原始声明和「从 pos 到 moof 尾还剩多少」比（减法，不加、不溢出）→ 结构坏
+        let remain = end.to_int64() - pos.to_int64()
+        if iso_box_declared_size(data, pos, length=end.to_int64())
+          is Some(declared) {
+          if declared > remain {
+            moof_bad = true
+          }
+        }
+        if typ == "mfhd" {
+          // mfhd：ver/flags(4) + sequence_number(4)；版本不是 0 / flags 非零 / 体装不下 8 字节 → 坏
+          mfhd_count = mfhd_count + 1
+          if bs.to_int64() + 8 <= be.to_int64() &&
+            iso_uint(data, bs, 1) == 0L &&
+            iso_uint(data, bs + 1, 3) == 0L {
+            mfhd_seq = iso_uint(data, bs + 4, 4)
+          } else {
+            mfhd_bad = true
+          }
+        }
         if typ == "traf" {
           let mut track_id = 0
           // 最后一条 trun 的 sample_count（原口径：整条 traf 按它决定去留）；整条 traf 的声明条数另按 Int64 累加
@@ -1545,6 +1780,16 @@ fn iso_parse_moof(
           let mut count_sum = 0L
           let mut count_bad = false
           let mut parsed = 0
+          // 整条 traf（可有多条 trun）的轨级累计：各 trun 声明条数之和 / 实际解析条数之和（stride 0 的 trun 没有
+          // 条目字节，声明条数就是全部条目，不逐空条循环）、时长之和（显式逐条 + 无逐条字段时按 tfhd / trex 默认
+          // × 声明条数）、某条 trun 没有时长来源、载荷尺寸是否每条都有来源且解析齐
+          let mut count_all = 0L
+          let mut parsed_all = 0L
+          let mut dur_total = 0L
+          let mut dur_missing = false
+          let mut sizes_ok = true
+          // 任一 trun 的原始 sample_count 超出 Int32（不可表示）：不是空表，整条 traf 记不齐
+          let mut unrep = false
           let deltas : Array[Int32] = []
           let mut has_explicit = false
           let mut explicit_total = 0L
@@ -1556,13 +1801,68 @@ fn iso_parse_moof(
           let mut sizes_complete = false
           let mut data_start = -1L
           let mut truns = 0
+          // 分片时间事实（FragTime）的本 traf 累积：tfdt / 合成偏移位 / 声明与解析条数 / 结构坏
+          let mut tfdt : Int64 = -1L
+          let mut tfdt_count = 0
+          let mut tfdt_bad = false
+          let mut ct_present = false
+          let mut tfhd_dur_bad = false
+          // tfhd / trun 的版本与未知位、tfhd 声明字段装不下 → 呈现跨度留空（旧读取照旧）
+          let mut tfhd_bad = false
+          let mut trun_bad = false
+          let mut traf_bad = false
+          let mut last_declared = 0L
+          let mut last_has_dur = false
+          // tfhd / trun 盒类型出现次数（不论体长短），给「恰一个」门槛
+          let mut tfhd_boxes = 0
+          let mut trun_boxes = 0
           let mut p2 = bs
           while p2 + 8 <= be {
             match iso_box_range(data, p2) {
-              None => break
+              None => {
+                traf_bad = true
+                break
+              }
               Some((bs2, be2)) => {
                 let t2 = iso_fourcc(data, p2 + 4)
                 let be64 = be2.to_int64()
+                // 子盒声明越过 traf 尾：iso_box_range 按整段缓冲算、已把它钳到缓冲尾，裁后的 be 看不出来
+                // （traf 恰在缓冲尾时尤其如此）；按原始声明和「从 p2 到 traf 尾还剩多少」比（减法，不溢出）→ 结构坏
+                let remain2 = be.to_int64() - p2.to_int64()
+                if iso_box_declared_size(data, p2, length=be.to_int64())
+                  is Some(declared) {
+                  if declared > remain2 {
+                    traf_bad = true
+                  }
+                }
+                // tfhd / trun 都按「盒类型出现次数」计，不管体是否读得满：不恰一个 → 结构坏；
+                // 短 tfhd（连 ver/flags + track_id 都装不下）单独标坏
+                if t2 == "tfhd" {
+                  tfhd_boxes = tfhd_boxes + 1
+                  if bs2.to_int64() + 8 > be64 {
+                    traf_bad = true
+                  }
+                }
+                if t2 == "trun" {
+                  trun_boxes = trun_boxes + 1
+                }
+                if t2 == "tfdt" {
+                  // tfdt：ver/flags@bs2+0（版本 0：4 字节 base；版本 1：8 字节），flags 须为 0；
+                  // 读不满 / 版本不在 0、1 / traf 里不恰一个 → 本段时间事实坏
+                  tfdt_count = tfdt_count + 1
+                  let ver = iso_uint(data, bs2, 1)
+                  let fl = iso_uint(data, bs2 + 1, 3)
+                  let need : Int64 = if ver == 1L { 12L } else { 8L }
+                  if fl != 0L ||
+                    (ver != 0L && ver != 1L) ||
+                    bs2.to_int64() + need > be64 {
+                    tfdt_bad = true
+                  } else if ver == 1L {
+                    tfdt = iso_uint(data, bs2 + 4, 8)
+                  } else {
+                    tfdt = iso_uint(data, bs2 + 4, 4)
+                  }
+                }
                 if t2 == "tfhd" && bs2.to_int64() + 8 <= be64 {
                   // tfhd：ver/flags@bs2+0（低 24 位 flags），track_id@bs2+4；可选字段按
                   // flags 顺序排：bit0 base_data_offset(8)、bit1 描述索引(4)、bit3 默认时长(4)、
@@ -1571,6 +1871,14 @@ fn iso_parse_moof(
                   let tflags = iso_uint(data, bs2 + 1, 3).to_int()
                   track_id = iso_uint(data, bs2 + 4, 4).to_int()
                   base_is_moof = iso_bit(tflags, 17)
+                  // 呈现跨度的保守门槛（只记坏标记，不改上面的旧读取与缺省）：版本须 0；只用已知位
+                  // bit0 base_data_offset / bit1 描述索引 / bit3 默认时长 / bit4 默认尺寸 / bit5 默认标志 / bit17
+                  // default-base-is-moof，其余位（含 bit2、bit16 duration-is-empty——它本身就不给时长来源）一律留空；
+                  // 每个声明的可选字段按声明长度完整装下（bit0 8 字节、其余 4 字节），装不下就是布局不能完整解释
+                  if iso_uint(data, bs2, 1) != 0L ||
+                    (tflags & 0x02003B) != tflags {
+                    tfhd_bad = true
+                  }
                   let mut q = bs2 + 8
                   if iso_bit(tflags, 0) {
                     if q.to_int64() + 8 <= be64 {
@@ -1578,10 +1886,15 @@ fn iso_parse_moof(
                       if b >= 0L {
                         base = b
                       }
+                    } else {
+                      tfhd_bad = true
                     }
                     q = q + 8
                   }
                   if iso_bit(tflags, 1) {
+                    if q.to_int64() + 4 > be64 {
+                      tfhd_bad = true
+                    }
                     q = q + 4
                   }
                   if iso_bit(tflags, 3) {
@@ -1592,6 +1905,12 @@ fn iso_parse_moof(
                       } else {
                         -1
                       }
+                      // 默认时长字段在但超 Int32：原口径当没给；呈现跨度按「来源不可信」留空
+                      if d > 2147483647L {
+                        tfhd_dur_bad = true
+                      }
+                    } else {
+                      tfhd_dur_bad = true
                     }
                     q = q + 4
                   }
@@ -1603,6 +1922,15 @@ fn iso_parse_moof(
                       } else {
                         -1
                       }
+                    } else {
+                      tfhd_bad = true
+                    }
+                    q = q + 4
+                  }
+                  // bit5 默认标志：旧读取不用它，只按声明核它装不装得下（最后一个字段）
+                  if iso_bit(tflags, 5) {
+                    if q.to_int64() + 4 > be64 {
+                      tfhd_bad = true
                     }
                     q = q + 4
                   }
@@ -1612,20 +1940,36 @@ fn iso_parse_moof(
                   // first_sample_flags(bit2)，条目从其后起，每条按 bit8 时长、bit9 尺寸、
                   // bit10 标志、bit11 合成时间偏移排列。
                   let flags = iso_uint(data, bs2 + 1, 3).to_int()
+                  // 呈现跨度的保守门槛：trun 版本只认 0 / 1（v1 只改合成偏移的解释，而合成偏移本来就不给）；
+                  // 只用已知位（bit0 data_offset / bit2 first_sample_flags / bit8 时长 / bit9 尺寸 / bit10 标志 /
+                  // bit11 合成时间偏移），其余位（含 bit12）一律留空
+                  let trun_ver = iso_uint(data, bs2, 1)
+                  if (trun_ver != 0L && trun_ver != 1L) ||
+                    (flags & 0x000F05) != flags {
+                    trun_bad = true
+                  }
+                  // 合成时间偏移位（bit 11）：不解析，呈现跨度按证据不足留空
+                  if iso_bit(flags, 11) {
+                    ct_present = true
+                  }
                   // sample_count：Int32 视图给条目循环；原始值 ≥ 2^31 的 trun 让整条 traf 不可表示，
                   // 否则按 Int64 累加进 traf 总数（不能只记最后一个 trun）
                   let craw = iso_uint(data, bs2 + 4, 4)
                   count = craw.to_int()
+                  last_declared = craw
                   if craw > 2147483647L {
                     count_bad = true
                   } else {
                     count_sum = count_sum + craw
                   }
+                  // 条目区上界 = min(trun 盒尾, traf 盒尾)：traf 盒声明比内容短时，trun 声明的尾条目落在父界之外，
+                  // 不能借下一个盒（如音轨 tfhd / traf 头）的字节当条目
+                  let lim = (if be2 <= be { be2 } else { be }).to_int64()
                   let mut p3 = bs2 + 8
                   let mut data_offset : Int64 = 0L
                   let mut has_data_offset = false
                   if iso_bit(flags, 0) {
-                    if p3.to_int64() + 4 <= be64 {
+                    if p3.to_int64() + 4 <= lim {
                       let dv = iso_uint(data, p3, 4)
                       data_offset = if dv >= 2147483648L {
                         dv - 4294967296L
@@ -1640,6 +1984,7 @@ fn iso_parse_moof(
                     p3 = p3 + 4
                   }
                   let has_dur = iso_bit(flags, 8)
+                  last_has_dur = has_dur
                   let has_size = iso_bit(flags, 9)
                   let mut stride = 0
                   if has_dur {
@@ -1657,14 +2002,16 @@ fn iso_parse_moof(
                   let dur_off = 0
                   let size_off = if has_dur { 4 } else { 0 }
                   // 时长全部累加；deltas 只存前 512 个（限读量，众数已具代表性）。
+                  // stride 0（没有任何逐条字段）：没有条目字节可读，声明条数就是全部条目——直接记满、不逐空条循环
                   let mut i = 0
                   while i < count &&
                         stride > 0 &&
-                        p3.to_int64() + stride.to_int64() <= be64 {
+                        p3.to_int64() + stride.to_int64() <= lim {
                     if has_dur {
                       let d = iso_uint(data, p3 + dur_off, 4)
                       has_explicit = true
                       explicit_total = explicit_total + d
+                      dur_total = dur_total + d
                       if deltas.length() < 512 {
                         deltas.push(d.to_int())
                       }
@@ -1675,16 +2022,50 @@ fn iso_parse_moof(
                     p3 = p3 + stride
                     i = i + 1
                   }
+                  if stride == 0 {
+                    i = if count >= 0 { count } else { 0 }
+                  }
                   parsed = i
-                  // 载荷完整性：trun 带尺寸要全部条目都解析了才算；不带尺寸时用 tfhd
-                  // 默认尺寸 × 全部条目；两者都没有按未知记。
-                  if has_size {
-                    sizes_complete = i == count && count > 0
-                  } else if tfhd_size >= 0 {
-                    size_total = tfhd_size.to_int64() * count.to_int64()
-                    sizes_complete = count > 0
+                  // 整条 traf 的轨级累计（见 count_all 处注释）：没有逐条时长的 trun 按 tfhd 显式默认（含显式零）→
+                  // trex 默认 → 没有来源 的顺序取默认 × 声明条数（Int64 乘，不逐条循环、不回绕）。
+                  // 口径：① 原始 sample_count 超出 Int32（> 2147483647）= 不可表示——不是空表，整条 traf
+                  // 记不齐（任一位置首 / 中 / 尾都一样），不能忽略它后报剩余表的部分值；② 合法零样本 trun（count 0，没有
+                  // 条目字节）既不贡献时长、也不需要默认时长 / 尺寸来源、不清掉前面的表；③ Int32 最大值本身可表示：
+                  // 无逐条字段 + 合法默认 → 默认 × 条数，累计超过 Int32 上限才在构造 Frag 时记不齐
+                  if craw > 2147483647L {
+                    unrep = true
+                  } else if count == 0 {
+                    // 合法零样本 trun：什么都不要求、什么都不贡献（载荷完整性也不看它）
+                    ignore(count)
                   } else {
-                    sizes_complete = false
+                    parsed_all = parsed_all + i.to_int64()
+                    count_all = count_all + count.to_int64()
+                    if !has_dur {
+                      if tfhd_default >= 0 {
+                        dur_total = dur_total +
+                          tfhd_default.to_int64() * count.to_int64()
+                      } else {
+                        let td = iso_trex_default(trex, track_id)
+                        if td > 0 {
+                          dur_total = dur_total +
+                            td.to_int64() * count.to_int64()
+                        } else {
+                          dur_missing = true
+                        }
+                      }
+                    }
+                  }
+                  // 载荷完整性：带尺寸的 trun 要全部条目都解析了才算；不带尺寸时用 tfhd 默认尺寸 × 本 trun
+                  // 声明条数（累加，不覆盖前面 trun 的和）；两者都没有按未知记
+                  if has_size {
+                    if !(i == count && count > 0) {
+                      sizes_ok = false
+                    }
+                  } else if tfhd_size >= 0 {
+                    size_total = size_total +
+                      tfhd_size.to_int64() * count.to_int64()
+                  } else {
+                    sizes_ok = false
                   }
                   // 首样本绝对偏移：显式 base_data_offset 优先，否则 default-base-is-moof
                   // 用 moof 盒起点；没有 data_offset 或基准不明就算不出。
@@ -1704,6 +2085,12 @@ fn iso_parse_moof(
               }
             }
           }
+          // 载荷事实：每条 trun 的尺寸都有来源且解析齐（见 trun 分支）、整条 traf 声明条数 > 0 且全部解析，才算完整
+          sizes_complete = sizes_ok && count_all > 0L && parsed_all == count_all
+          // traf 末尾不足 8 字节的残字节（循环条件静默退出）：呈现跨度按结构坏记
+          if p2 != be {
+            traf_bad = true
+          }
           // 一个 traf 里多个 trun 时载荷事实只对最后一个成立，按不完整记
           if truns > 1 {
             sizes_complete = false
@@ -1712,20 +2099,74 @@ fn iso_parse_moof(
           if track_id > 0 {
             facts.push((track_id, count_sum, count_bad))
           }
-          // Frag 去留按原口径：最后一条 trun 的 sample_count（Frag.count）> 0 才保留整条 traf
+          // 分片时间事实同样不随 Frag 去留：trun 不是恰一个 / tfdt 不是恰一个或坏 / 子盒声明越过尾 / 残尾 → bad
+          times.push({
+            id: track_id,
+            moof_idx,
+            mfhd_seq,
+            mfhd_bad,
+            tfdt,
+            ct_present,
+            declared: last_declared,
+            parsed,
+            durs_explicit: last_has_dur,
+            explicit_total,
+            tfhd_default,
+            pay_start: data_start,
+            pay_len: size_total,
+            pay_ok: sizes_complete && data_start >= 0L,
+            bad: traf_bad ||
+            trun_boxes != 1 ||
+            tfhd_boxes != 1 ||
+            tfdt_bad ||
+            tfdt_count != 1 ||
+            tfhd_dur_bad ||
+            tfhd_bad ||
+            trun_bad,
+            moof_bad: false,
+          })
+          // Frag（轨级用）的 count / parsed 是整条 traf 各 trun 的声明 / 解析条数之和：任一 trun 截断、父界短、
+          // 缺时长来源、累加溢出、原始 sample_count 超出 Int32（不可表示）→ parsed 记 −1（≠ count），由
+          // iso_frag_durations_complete 统一拦下；声明总和超出 Int32 时 count 记上限、parsed 记上限 − 1（永不相等）。
+          // 合法零样本 trun（count 0）不计入条数与时长、也不算缺。有显式时长时 explicit_total 记「显式逐条之和 +
+          // 无逐条字段 trun 的默认 × 声明条数」（混用按 trun 相加）；没有显式时长时记 0，由 iso_frag_total_of 按
+          // 默认 × 解析条数算（同一默认解析规则，两者一致）。已解析小计口径不变。
+          let over32 = count_all > 2147483647L
+          let frag_count = if over32 { 2147483647 } else { count_all.to_int() }
+          let frag_parsed = if unrep ||
+            dur_missing ||
+            dur_total < 0L ||
+            parsed_all < 0L ||
+            parsed_all > count_all ||
+            over32 {
+            if over32 {
+              2147483646
+            } else {
+              -1
+            }
+          } else {
+            parsed_all.to_int()
+          }
           let frag : Frag = {
             id: track_id,
-            count,
-            parsed,
+            count: frag_count,
+            parsed: frag_parsed,
             deltas,
             has_explicit,
-            explicit_total,
+            explicit_total: if has_explicit {
+              dur_total
+            } else {
+              0L
+            },
             tfhd_default,
             size_total,
             sizes_complete,
             data_start,
           }
-          if track_id > 0 && frag.count > 0 {
+          // 去留：整条 traf 的声明条数 > 0 才保留，不再由最后一张表决定——零样本表（count 0）
+          // 既不贡献也不清前表；全是零样本的 traf 不保留（不贡献、不算缺）；含不可表示表的 traf 即使声明和为 0 也保留
+          // （以 parsed −1 让整轨留空，坏表不能伪装成空表）
+          if track_id > 0 && (count_all > 0L || unrep) {
             out.push(frag)
           }
         }
@@ -1733,7 +2174,18 @@ fn iso_parse_moof(
       }
     }
   }
-  (out, facts)
+  // moof 末尾不足 8 字节的残字节：结构坏，盖到本 moof 全部 traf 的时间事实上
+  if pos != end {
+    moof_bad = true
+  }
+  if moof_bad || mfhd_bad || mfhd_count != 1 {
+    for t in times {
+      t.bad = true
+      t.mfhd_bad = t.mfhd_bad || mfhd_bad || mfhd_count != 1
+      t.moof_bad = t.moof_bad || moof_bad
+    }
+  }
+  (out, facts, times)
 }
 
 ///|
@@ -1750,6 +2202,15 @@ priv struct IsoLayout {
   mut moov_seen : Bool
   // moof 先于 moov 出现时寄存的分片声明条数事实（轨 id、和、坏标记），moov 建轨后再挂到轨上
   mut frag_counts_pending : Array[(Int32, Int64, Bool)]
+  // 分片呈现跨度（容器时长退路）要的顶层事实：moov / moof 盒体是否没读全（短读 / 预算截断 / 盒体缺）、
+  // moof 盒数、每条 traf 的时间事实（FragTime）；顶层遍历是否确切走到文件尾且没有任何盒被文件尾截断
+  // （top_exact_eof / top_truncated 由遍历方置）。默认全是「证据不足」。
+  mut moov_unread : Bool
+  mut moof_unread : Bool
+  mut moof_count : Int64
+  frag_times : Array[FragTime]
+  mut top_exact_eof : Bool
+  mut top_truncated : Bool
 }
 
 ///|
@@ -1762,6 +2223,12 @@ fn iso_layout_default() -> IsoLayout {
     trex: [],
     moov_seen: false,
     frag_counts_pending: [],
+    moov_unread: false,
+    moof_unread: false,
+    moof_count: 0L,
+    frag_times: [],
+    top_exact_eof: false,
+    top_truncated: false,
   }
 }
 
@@ -1786,6 +2253,14 @@ fn iso_top_box(
   if typ == "moov" {
     if !layout.moov_seen {
       layout.moov_seen = true
+      // 盒体没给或比声明短（读窗上限 / 预算 / 短读）：呈现跨度退路按「moov 没读全」留空
+      match body {
+        Some(b) =>
+          if b.length().to_int64() < be - bs {
+            layout.moov_unread = true
+          }
+        None => layout.moov_unread = true
+      }
       match body {
         Some(b) => {
           let (dur, traks, trex) = iso_parse_moov_infos(b, 0, b.length())
@@ -1809,15 +2284,21 @@ fn iso_top_box(
       }
     }
   } else if typ == "moof" {
+    layout.moof_count = layout.moof_count + 1
     match body {
       // 盒体缓冲下标 0 对应文件绝对偏移 bs；moof 盒真实起点（含 8 / 16 字节头）由遍历方以 box_start 传入，
       // 不再按 bs − 8 反推（size=1 的 64 位扩展头下会差 8）
       Some(b) => {
-        let (frags, facts) = iso_parse_moof(
+        if b.length().to_int64() < be - bs {
+          layout.moof_unread = true
+        }
+        let (frags, facts, times) = iso_parse_moof(
           b,
           0,
           b.length(),
           moof_start=box_start,
+          moof_idx=layout.moof_count - 1L,
+          trex=layout.trex,
         )
         for f in frags {
           layout.frags.push(f)
@@ -1825,8 +2306,11 @@ fn iso_top_box(
         for (fid, fsum, fbad) in facts {
           iso_attach_frag_count(layout, fid, fsum, fbad)
         }
+        for t in times {
+          layout.frag_times.push(t)
+        }
       }
-      None => ()
+      None => layout.moof_unread = true
     }
   } else if typ == "mdat" {
     // 盒体区间（盒头之后到盒尾，largesize 的 16 字节头也已跳过）恰为载荷；

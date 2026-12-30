@@ -122,14 +122,15 @@ let expected : Array[Exp] = [
     name: "fmp4_frag.mp4",
     size: 98243,
     label: "MP4",
-    dur: None,
+    // mvhd 时长 0 → 容器时长 = 分片最晚呈现终点 25898/12800（视频轨时间基，不取整）
+    dur: d(25898, 12800),
     tracks: [video("avc1", d(25898, 12800)), audio("mp4a", d(89224, 44100))],
   },
   {
     name: "fmp4_sep_moof.mp4",
     size: 98307,
     label: "MP4",
-    dur: None,
+    dur: d(25898, 12800),
     tracks: [video("avc1", d(25898, 12800)), audio("mp4a", d(89224, 44100))],
   },
   {

@@ -118,6 +118,15 @@ async fn probe_walk(
     guard iso_box_span(hdr, 0, length=size - pos) is Some((bs, be)) else {
       return
     }
+    // 盒声明越过文件尾（iso_box_span 已把它钳到文件尾）：记「顶层有截断」，呈现跨度退路据此留空。
+    // 声明大小是相对 pos 的，和「从这里到文件尾还剩多少」直接比（减法、不加 pos，不会溢出）；
+    // size=0 的「到文件尾」按剩余长度返回，不算越界。
+    let remain = size - pos
+    if iso_box_declared_size(hdr, 0, length=remain) is Some(declared) {
+      if declared > remain {
+        layout.top_truncated = true
+      }
+    }
     let typ = iso_fourcc(hdr, 4)
     let abs_bs = pos + bs
     let abs_be = pos + be
@@ -150,6 +159,11 @@ async fn probe_walk(
       return
     }
     pos = abs_be
+  }
+  // 顶层遍历自然结束、游标恰在文件尾（没有 1–7 字节残尾）、盒数没到上限：记「确切 EOF」。
+  // 上面任何一处 return（盒头短读 / 坏盒 / 游标不前进）都不置，呈现跨度退路据此留空。
+  if boxes < probe_max_boxes && pos == size {
+    layout.top_exact_eof = true
   }
 }
 
@@ -373,6 +387,8 @@ pub async fn probe(r : &Reader) -> Report {
           }
         }
       }
+      // 遍历坏掉的 moof 里整段缺席的轨不拿半截当全轨（在组装 Track 前标好，不改读取）
+      iso_mark_lost_frags(layout.frags, layout.frag_times)
       let tracks = iso_make_tracks(
         layout.traks,
         layout.frags,
@@ -382,7 +398,12 @@ pub async fn probe(r : &Reader) -> Report {
       Report::{
         container,
         file_size: size,
-        duration: layout.duration,
+        // 有效 mvhd 时长优先；没有时只在证据齐全（见 iso_frag_presentation_span）用分片最晚呈现终点，
+        // 码率仍只按 mvhd 口径（layout.duration），不随退路变
+        duration: match layout.duration {
+          Some(d) => Some(d)
+          None => iso_frag_presentation_span(layout)
+        },
         // 总平均码率：文件实际字节 × 8 ÷ 有效总秒数（容器时长，分片文件取最长轨）
         bitrate: iso_total_bitrate(size, layout.duration, tracks),
         tags: [],

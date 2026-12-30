@@ -405,23 +405,22 @@ async test "tc7）同一 traf 多 trun：声明条数按 traf 累加——2 + 3 
 }
 
 ///|
-async test "tc8）非时码行为对齐基准：视频轨片 A 同一 traf = 显式时长 5×700 的 trun + 高位计数 trun，片 B 显式 5×100；音频轨两片各 5×800——视频时长 0.5 s、帧率 10、码率 None；音频时长 1 s；高位片不得把前一段显式时长 / 间隔泄进总数" {
+async test "tc8）非时码行为（frag_track 勘误）：视频轨片 A 同一 traf = 显式时长 5×700 的 trun + 高位计数 trun（原始条数超出 Int32 = 不可表示），片 B 显式 5×100；音频轨两片各 5×800——片 A 没有独立时长 / 帧率依据、表又不可表示 → 视频时长 None、帧率 None（不能把片 B 的 500/1000、10 帧当完整视频）、码率 None；音频 8000/8000；对照：只有片 B 的文件仍读出 500/1000 与 10 帧" {
   let f = tc_nontmcd_file()
   tc_check_trun_counts(f, [5L, 0x80000000L, 5L, 5L, 5L])
   let r = probe_bytes(f)
   assert_eq(r.tracks.length(), 2)
   match r.tracks[0] {
     @moodiainfo.Track::Video(v) => {
+      // 勘误（原件：dur(500, 1000)「视频时长只算可表示的片」、帧率 10/1「只按可表示的片」——与「不可表示时不得忽略该表后
+      // 照报剩余时长 / 帧率」冲突，修后按新口径、原件失败记录留档）：片 A 的表不可表示，整轨留空
       assert_eq(
         v.duration,
-        dur(500, 1000),
-        msg="视频时长只算可表示的片（高位片的前段显式时长不得泄入）",
+        None,
+        msg="片 A 含不可表示表 → 视频时长留空",
       )
-      assert_eq(
-        v.frame_rate,
-        Some(@moodiainfo.Rational::make(num=10, den=1).unwrap()),
-        msg="视频帧率只按可表示的片",
-      )
+      assert_eq(v.playback_duration, None)
+      assert_eq(v.frame_rate, None, msg="不拿片 B 的部分值算帧率")
       assert_eq(v.bitrate, None)
     }
     _ => fail("应为视频轨")
@@ -437,6 +436,55 @@ async test "tc8）非时码行为对齐基准：视频轨片 A 同一 traf = 显
     }
     _ => fail("应为音频轨")
   }
+  // 对照：同一 moov、只有片 B（正常 5×100）→ 视频 500/1000、帧率 10/1（对照值本身可读，不是解析器读不到）
+  let g = tc_nontmcd_file_b_only()
+  let rg = probe_bytes(g)
+  assert_eq(rg.tracks.length(), 2)
+  match rg.tracks[0] {
+    @moodiainfo.Track::Video(v) => {
+      assert_eq(
+        v.duration,
+        dur(500, 1000),
+        msg="只有正常片 B → 500/1000",
+      )
+      assert_eq(
+        v.frame_rate,
+        Some(@moodiainfo.Rational::make(num=10, den=1).unwrap()),
+        msg="只有正常片 B → 10 帧",
+      )
+      assert_eq(v.bitrate, None)
+    }
+    _ => fail("对照应为视频轨")
+  }
+  match rg.tracks[1] {
+    @moodiainfo.Track::Audio(a) => assert_eq(a.duration, dur(4000, 8000))
+    _ => fail("对照应为音频轨")
+  }
+}
+
+///|
+/// 对照夹具：与 tc_nontmcd_file 同一 moov，只带片 B（视频 5×100、音频 5×800）
+fn tc_nontmcd_file_b_only() -> Bytes {
+  let moov = box(
+    "moov",
+    mvhd(1000, 0) +
+    trak(1, "vide", 1000, 0, b"") +
+    trak(2, "soun", 8000, 0, b"") +
+    box("mvex", trex(1, 100) + trex(2, 800)),
+  )
+  let fragB = box(
+    "moof",
+    box("mfhd", zeros(4) + be32(2)) +
+    box(
+      "traf",
+      tfhd(1, 0x020000, 0) + trun(0x100, [100, 100, 100, 100, 100], 0),
+    ) +
+    box(
+      "traf",
+      tfhd(2, 0x020000, 0) + trun(0x100, [800, 800, 800, 800, 800], 0),
+    ),
+  )
+  ftyp() + moov + fragB + box("mdat", zeros(100))
 }
 
 ///|
@@ -486,8 +534,8 @@ fn tc_parity_file(v_kind : String, a_kind : String) -> Bytes {
 }
 
 ///|
-async test "tc9）非时码行为对齐正式基准（按最后一条 trun 决定整条 traf 去留）：[高位, 显式 6×700] 与 [最大值, 显式 6×700] 基准保留整片 → 视频 4700/1000 s、帧率 1000/700；[显式 6×700, 0] 基准丢弃整片 → 500/1000 s、帧率 10；音频同理 8800/8000 与 4000/8000；轨数 2、码率 None" {
-  // 高位在前、显式在后：最后一条 trun 6 条 > 0 → 整片保留，前段高位被基准忽略，显式 6×700 计入
+async test "tc9）非时码行为（frag_track 勘误）：[高位, 显式 6×700] 与 [最大值, 显式 6×700] 的首表不可表示 / 总数越界、无独立依据 → 视频 / 音频时长与帧率留空（原件 4700/1000、1000/700）；[显式 6×700, 0] 的零样本表不清前表、不由最后一张表决定去留 → 视频 4700/1000、帧率 1000/700、音频 8800/8000（原件 500/1000、10、4000/8000）；轨数 2、码率 None" {
+  // 高位在前、显式在后（勘误）：首表原始条数超出 Int32 = 不可表示，不能忽略后只报 6 条加片 B 的部分值 → 整轨留空
   let a = tc_parity_file("hi_then_explicit", "hi_then_explicit")
   tc_check_trun_counts(a, [0x80000000L, 6L, 0x80000000L, 6L, 5L, 5L])
   let ra = probe_bytes(a)
@@ -496,13 +544,13 @@ async test "tc9）非时码行为对齐正式基准（按最后一条 trun 决�
     @moodiainfo.Track::Video(v) => {
       assert_eq(
         v.duration,
-        dur(4700, 1000),
-        msg="[高位, 显式 6×700] 视频时长同基准",
+        None,
+        msg="[高位, 显式 6×700] 首表不可表示 → 视频时长留空",
       )
       assert_eq(
         v.frame_rate,
-        Some(@moodiainfo.Rational::make(num=1000, den=700).unwrap()),
-        msg="帧率众数 700",
+        None,
+        msg="不可表示 → 不报剩余表的帧率",
       )
       assert_eq(v.bitrate, None)
     }
@@ -512,12 +560,12 @@ async test "tc9）非时码行为对齐正式基准（按最后一条 trun 决�
     @moodiainfo.Track::Audio(x) =>
       assert_eq(
         x.duration,
-        dur(8800, 8000),
-        msg="[高位, 显式 6×800] 音频时长同基准",
+        None,
+        msg="[高位, 显式 6×800] 音频同理留空",
       )
     _ => fail("应为音频轨")
   }
-  // 显式在前、末项 0：最后一条 trun 0 条 → 基准丢弃整片
+  // 显式在前、末项 0（勘误）：零样本表合法、不清前表、也不由最后一张表决定整片去留 → 整片保留，6×700 + 片 B 5×100
   let b = tc_parity_file("explicit_then_zero", "explicit_then_zero")
   tc_check_trun_counts(b, [6L, 0L, 6L, 0L, 5L, 5L])
   let rb = probe_bytes(b)
@@ -526,12 +574,13 @@ async test "tc9）非时码行为对齐正式基准（按最后一条 trun 决�
     @moodiainfo.Track::Video(v) => {
       assert_eq(
         v.duration,
-        dur(500, 1000),
-        msg="[显式 6×700, 0] 视频时长同基准（整片丢弃）",
+        dur(4700, 1000),
+        msg="[显式 6×700, 0] 零样本表不清前片 → 4700/1000（原件 500/1000）",
       )
       assert_eq(
         v.frame_rate,
-        Some(@moodiainfo.Rational::make(num=10, den=1).unwrap()),
+        Some(@moodiainfo.Rational::make(num=1000, den=700).unwrap()),
+        msg="帧率按完整样本既有规则取众数 700（原件 10/1）",
       )
       assert_eq(v.bitrate, None)
     }
@@ -541,12 +590,12 @@ async test "tc9）非时码行为对齐正式基准（按最后一条 trun 决�
     @moodiainfo.Track::Audio(x) =>
       assert_eq(
         x.duration,
-        dur(4000, 8000),
-        msg="[显式 6×800, 0] 音频时长同基准",
+        dur(8800, 8000),
+        msg="[显式 6×800, 0] 音频同理 8800/8000（原件 4000/8000）",
       )
     _ => fail("应为音频轨")
   }
-  // 最大值在前：最后一条 6 条 → 整片保留
+  // 最大值在前（勘误）：Int32 最大值本身可表示，但与后面 6 条累加超过 Int32 上限 → 无独立依据 → 整轨留空
   let c = tc_parity_file("max_then_explicit", "max_then_explicit")
   tc_check_trun_counts(c, [2147483647L, 6L, 2147483647L, 6L, 5L, 5L])
   let rc = probe_bytes(c)
@@ -555,12 +604,13 @@ async test "tc9）非时码行为对齐正式基准（按最后一条 trun 决�
     @moodiainfo.Track::Video(v) => {
       assert_eq(
         v.duration,
-        dur(4700, 1000),
-        msg="[最大值, 显式 6×700] 视频时长同基准",
+        None,
+        msg="[最大值, 显式 6×700] 总数越界 → 视频时长留空（原件 4700/1000）",
       )
       assert_eq(
         v.frame_rate,
-        Some(@moodiainfo.Rational::make(num=1000, den=700).unwrap()),
+        None,
+        msg="总数越界 → 不报剩余表的帧率",
       )
       assert_eq(v.bitrate, None)
     }
@@ -570,8 +620,8 @@ async test "tc9）非时码行为对齐正式基准（按最后一条 trun 决�
     @moodiainfo.Track::Audio(x) =>
       assert_eq(
         x.duration,
-        dur(8800, 8000),
-        msg="[最大值, 显式 6×800] 音频时长同基准",
+        None,
+        msg="[最大值, 显式 6×800] 音频同理留空",
       )
     _ => fail("应为音频轨")
   }
