@@ -1,0 +1,176 @@
+// Generated file, DON'T EDIT IT
+package "MaoDingA/moodiainfo/spec"
+
+import {
+  "MaoDingA/moodiainfo",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn check_batch(DeliverySpec, Array[(String, @moodiainfo.Report)]) -> BatchSpecResult
+
+pub fn check_report(DeliverySpec, @moodiainfo.Report, path? : String) -> SpecCheckResult
+
+pub fn compare_reports(String, @moodiainfo.Report, String, @moodiainfo.Report) -> DiffReport
+
+pub fn container_kind(@moodiainfo.Container) -> String
+
+pub fn parse_spec(String) -> Result[DeliverySpec, String]
+
+pub let spec_schema_version : String
+
+// Errors
+
+// Types and methods
+pub(all) struct AudioSpec {
+  scope : String
+  codecs : Array[String]?
+  codec_ids : Array[String]?
+  channels : Array[Int32]?
+  sample_rates : Array[Int32]?
+  bit_depths : Array[Int32]?
+  bitrate : Int64Range?
+}
+
+pub(all) struct BatchSpecResult {
+  schema_version : String
+  spec_version : String
+  spec_id : String
+  passed : Bool
+  file_count : Int32
+  passed_count : Int32
+  failed_count : Int32
+  results : Array[SpecCheckResult]
+}
+pub fn BatchSpecResult::to_json(Self) -> @json.Json
+pub fn BatchSpecResult::to_json_string(Self, indent? : Int32) -> String
+
+pub(all) struct ContainerSpec {
+  kinds : Array[String]?
+  isobmff_brands_any : Array[String]?
+  isobmff_brands_all : Array[String]?
+  matroska_doctypes : Array[String]?
+  riff_form_types : Array[String]?
+  mpeg_ts_m2ts : Bool?
+  file_size : Int64Range?
+  duration_sec : RationalRange?
+  bitrate : Int64Range?
+}
+
+pub(all) struct DeliverySpec {
+  id : String
+  name : String
+  spec_version : String
+  description : String?
+  container : ContainerSpec?
+  track_counts : TrackCountsSpec?
+  video : VideoSpec?
+  audio : AudioSpec?
+  subtitle : SubtitleSpec?
+  timecode : TimecodeSpec?
+  tags_required : Array[String]?
+  chapters_required : Bool?
+}
+pub fn DeliverySpec::to_json(Self) -> @json.Json
+pub fn DeliverySpec::to_json_string(Self, indent? : Int32) -> String
+
+pub(all) struct DiffReport {
+  schema_version : String
+  left_path : String
+  right_path : String
+  identical : Bool
+  equal_count : Int32
+  diff_count : Int32
+  entries : Array[FieldDiff]
+}
+pub fn DiffReport::to_json(Self) -> @json.Json
+pub fn DiffReport::to_json_string(Self, indent? : Int32) -> String
+
+pub(all) struct FieldDiff {
+  path : String
+  left : String?
+  right : String?
+  identical : Bool
+}
+
+pub(all) struct Int64Range {
+  min : Int64?
+  max : Int64?
+}
+
+pub(all) struct IntRange {
+  min : Int32?
+  max : Int32?
+}
+
+pub(all) struct RationalRange {
+  min : @moodiainfo.Rational?
+  max : @moodiainfo.Rational?
+}
+
+pub(all) struct RuleCheck {
+  rule_id : String
+  target : String
+  field : String
+  expected : String
+  actual : String?
+  passed : Bool
+}
+pub fn RuleCheck::to_json_string(Self, indent? : Int32) -> String
+
+pub(all) struct SpecCheckResult {
+  schema_version : String
+  spec_version : String
+  spec_id : String
+  path : String
+  passed : Bool
+  passed_count : Int32
+  failed_count : Int32
+  checks : Array[RuleCheck]
+}
+pub fn SpecCheckResult::to_json(Self) -> @json.Json
+pub fn SpecCheckResult::to_json_string(Self, indent? : Int32) -> String
+
+pub(all) struct SubtitleSpec {
+  codecs : Array[String]?
+  languages_any : Array[String]?
+}
+
+pub(all) struct TimecodeSpec {
+  codecs : Array[String]?
+  mxf_drop_frame : Bool?
+  mxf_edit_rates : Array[@moodiainfo.Rational]?
+}
+
+pub(all) struct TrackCountsSpec {
+  video : IntRange?
+  audio : IntRange?
+  subtitle : IntRange?
+  data : IntRange?
+  timecode : IntRange?
+  chapter : IntRange?
+}
+
+pub(all) struct VideoSpec {
+  scope : String
+  codecs : Array[String]?
+  codec_ids : Array[String]?
+  width : IntRange?
+  height : IntRange?
+  frame_rates : Array[@moodiainfo.Rational]?
+  bit_depths : Array[Int32]?
+  chroma_subsamplings : Array[String]?
+  interlaced : Bool?
+  rotations : Array[Int32]?
+  color_primaries : Array[Int32]?
+  color_transfers : Array[Int32]?
+  color_matrices : Array[Int32]?
+  color_full_range : Bool?
+  constant_interval : Bool?
+  static_hdr_required : Bool?
+  bitrate : Int64Range?
+}
+
+// Type aliases
+
+// Traits

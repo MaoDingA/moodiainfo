@@ -30,6 +30,15 @@ async fn dn_main_dispatch(
   out : (String) -> Unit,
   err : (String) -> Unit,
 ) -> Int32 {
+  // 规范检查 / 两文件对比 / 目录盘点：只有明确出现 --spec / --compare / --batch 才进这里，其余零变化
+  match m6_parse(args) {
+    Err(message) => {
+      err(message)
+      return 2
+    }
+    Ok(Some(o)) => return m6_run(o, out, err)
+    Ok(None) => ()
+  }
   match m5_parse(args) {
     Ok(o) => if o.has_new { return m5_run(o, out, err) }
     Err(message) => {

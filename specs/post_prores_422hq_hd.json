@@ -1,0 +1,29 @@
+{
+  "spec_schema_version": "0.1",
+  "id": "post_prores_422hq_hd",
+  "name": "影视后期高清母版交付（ProRes 422 HQ）",
+  "spec_version": "1.0.0",
+  "description": "剪辑/调色/混录间流转的高清母版：QuickTime 容器，ProRes 422 HQ 1920x1080 10-bit 4:2:2 逐行，帧率 23.976 / 24 / 25；音频 PCM 48 kHz 24-bit。",
+  "container": {
+    "kinds": ["isobmff"]
+  },
+  "track_counts": {
+    "video": { "min": 1, "max": 1 },
+    "audio": { "min": 1 }
+  },
+  "video": {
+    "codecs": ["prores"],
+    "codec_ids": ["apch"],
+    "width": { "min": 1920, "max": 1920 },
+    "height": { "min": 1080, "max": 1080 },
+    "bit_depths": [10],
+    "chroma_subsamplings": ["4:2:2"],
+    "interlaced": false,
+    "frame_rates": ["24000/1001", "24/1", "25/1"]
+  },
+  "audio": {
+    "codecs": ["pcm_s24le"],
+    "sample_rates": [48000],
+    "bit_depths": [24]
+  }
+}

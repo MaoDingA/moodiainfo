@@ -24,6 +24,8 @@ HEIF（含 HEIC）、AVIF 和 JPEG 2000 目前只按文件头识别容器。
 
 命令行 `moon run src/cmd/main --target native -- a.mp4` 可以把结果输出成文本、JSON、CSV、HTML 或 XML；JSON 的形状由 `schema/report.schema.json` 描述。
 
+命令行也可以做交付规范核对：`--spec specs/web_streaming_mp4_h264_aac.json a.mp4` 会按规范逐条列出通过和未通过的事实项，`specs/` 里有几份内置规范，自写的话格式在 `schema/delivery-spec.schema.json`。另外 `--compare a.mp4 b.mp4` 对比两份报告的字段差异，`--batch dir/` 盘点一个目录里各文件的容器与编码。
+
 ## 许可证
 
 Apache-2.0

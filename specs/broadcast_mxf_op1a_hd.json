@@ -1,0 +1,28 @@
+{
+  "spec_schema_version": "0.1",
+  "id": "broadcast_mxf_op1a_hd",
+  "name": "广电高清播出交付（MXF OP1a）",
+  "spec_version": "1.0.0",
+  "description": "电视台高清播出带：MXF OP1a 单文件，1920x1080，帧率 25 / 29.97 / 50 / 59.94，音频 PCM 48 kHz 24-bit，至少一条时间码轨且 MXF 编辑速率与视频同族。",
+  "container": {
+    "kinds": ["mxf"]
+  },
+  "track_counts": {
+    "video": { "min": 1, "max": 1 },
+    "audio": { "min": 1 },
+    "timecode": { "min": 1 }
+  },
+  "video": {
+    "width": { "min": 1920, "max": 1920 },
+    "height": { "min": 1080, "max": 1080 },
+    "frame_rates": ["25/1", "30000/1001", "50/1", "60000/1001"]
+  },
+  "audio": {
+    "codecs": ["pcm_s24le"],
+    "sample_rates": [48000],
+    "bit_depths": [24]
+  },
+  "timecode": {
+    "mxf_edit_rates": ["25/1", "30000/1001", "50/1", "60000/1001"]
+  }
+}

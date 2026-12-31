@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/json",
   "MaoDingA/moodiainfo",
   "MaoDingA/moodiainfo/file",
+  "MaoDingA/moodiainfo/spec",
 }
 
 import {

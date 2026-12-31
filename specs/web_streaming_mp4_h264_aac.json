@@ -1,0 +1,25 @@
+{
+  "spec_schema_version": "0.1",
+  "id": "web_streaming_mp4_h264_aac",
+  "name": "网络流媒体标准交付（MP4 H.264 + AAC）",
+  "spec_version": "1.0.0",
+  "description": "点播 / Web 通用播放：MP4 容器，恰 1 条 H.264 8-bit 4:2:0 逐行视频轨，恰 1 条 AAC 音轨（44.1 / 48 kHz，单声道或立体声）。",
+  "container": {
+    "kinds": ["isobmff"]
+  },
+  "track_counts": {
+    "video": { "min": 1, "max": 1 },
+    "audio": { "min": 1, "max": 1 }
+  },
+  "video": {
+    "codecs": ["h264"],
+    "bit_depths": [8],
+    "chroma_subsamplings": ["4:2:0"],
+    "interlaced": false
+  },
+  "audio": {
+    "codecs": ["aac"],
+    "sample_rates": [44100, 48000],
+    "channels": [1, 2]
+  }
+}

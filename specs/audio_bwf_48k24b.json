@@ -1,0 +1,20 @@
+{
+  "spec_schema_version": "0.1",
+  "id": "audio_bwf_48k24b",
+  "name": "影视与广播声音母版交付（BWF 48 kHz 24-bit）",
+  "spec_version": "1.0.0",
+  "description": "声音母版 / 对白 / 混录交付：WAVE（BWF）容器，无视频轨，至少 1 条 48 kHz 24-bit PCM 音轨。",
+  "container": {
+    "kinds": ["riff"],
+    "riff_form_types": ["WAVE"]
+  },
+  "track_counts": {
+    "video": { "max": 0 },
+    "audio": { "min": 1 }
+  },
+  "audio": {
+    "codecs": ["pcm_s24le"],
+    "sample_rates": [48000],
+    "bit_depths": [24]
+  }
+}

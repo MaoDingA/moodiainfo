@@ -1,0 +1,11 @@
+import {
+  "moonbitlang/core/json",
+  "MaoDingA/moodiainfo",
+}
+
+// 盘上契约测试（规范库 + JSON Schema）只在 native 读盘；其它目标没有文件系统，只跑内存规则
+#cfg(target="native")
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+} for "test"

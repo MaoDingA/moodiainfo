@@ -1,0 +1,26 @@
+{
+  "spec_schema_version": "0.1",
+  "id": "uhd_hdr10_hevc_master",
+  "name": "4K UHD HDR10 母版交付（HEVC 10-bit）",
+  "spec_version": "1.0.0",
+  "description": "UHD HDR10 母版：MP4 或 Matroska 容器，HEVC Main10 3840x2160 逐行，BT.2020 原色 / PQ 传递 / BT.2020nc 矩阵，窄色域范围，须带静态 HDR 元数据。",
+  "container": {
+    "kinds": ["isobmff", "matroska"]
+  },
+  "track_counts": {
+    "video": { "min": 1, "max": 1 }
+  },
+  "video": {
+    "codecs": ["hevc"],
+    "width": { "min": 3840, "max": 3840 },
+    "height": { "min": 2160, "max": 2160 },
+    "bit_depths": [10],
+    "chroma_subsamplings": ["4:2:0"],
+    "interlaced": false,
+    "color_primaries": [9],
+    "color_transfers": [16],
+    "color_matrices": [9],
+    "color_full_range": false,
+    "static_hdr_required": true
+  }
+}
