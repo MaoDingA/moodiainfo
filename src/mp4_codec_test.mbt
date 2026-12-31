@@ -114,7 +114,7 @@ async test "mp4_codec1 正例 · 视频：apco / ap4x → prores（既有 apch /
 ///|
 /// mp4_codec2 校核（复核）：in24 / in32 只凭标识补小端无依据（MKV 的 A_PCM/INT/LIT 不能证明 MOV 字节序）→ 按 S 旧行为回退为 codec None，
 /// 位深（sample_size 24 / 32）/ 采样率 / 声道不变；alac / alaw / ulaw 与 sowt / twos / mp4a 的预期照旧
-async test "mp4_codec1 正例 · 音频：alac → alac；alaw → pcm_alaw（位深 8 仍走 sample_size）；ulaw → pcm_mulaw；in24 / in32 → codec None（mp4_codec2 撤回端序臆测，位深 24 / 32 不变）；既有 sowt / twos / mp4a 不变；声道 / 采样率不变" {
+async test "mp4_codec1 正例 · 音频：alac → alac；alaw → pcm_alaw（位深 8 仍走 sample_size）；ulaw → pcm_mulaw；in24 / in32 → codec None（编码名恢复留下一单；位深 24 / 32 按标识）；既有 sowt / twos / mp4a 不变；声道 / 采样率不变" {
   let al = probe_bytes(mc_afile("alac"))
   assert_eq(mc_audio(al), ("alac", "alac", "48000", "2", "none"))
   let la = probe_bytes(mc_afile("alaw", size=8))
@@ -157,8 +157,11 @@ async test "mp4_codec1 轨种 / 大小写 / 未知 / 加密：apch 挂 soun → 
   assert_eq(mc_video(enc), ("none", "encv", 1920, 1080))
   let enca = probe_bytes(mc_afile("enca"))
   assert_eq(mc_audio(enca), ("none", "enca", "48000", "2", "none"))
+  // fl32 / fl64：IEEE float，编码名暂空（同 in24），位深按标识 32 / 64（samplesize 不可信）
   let fl = probe_bytes(mc_afile("fl32", size=32))
-  assert_eq(mc_audio(fl), ("none", "fl32", "48000", "2", "none"))
+  assert_eq(mc_audio(fl), ("none", "fl32", "48000", "2", "32"))
+  let fl64 = probe_bytes(mc_afile("fl64", size=64))
+  assert_eq(mc_audio(fl64), ("none", "fl64", "48000", "2", "64"))
 }
 
 ///|

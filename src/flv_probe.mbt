@@ -337,6 +337,25 @@ priv struct FlvFacts {
 }
 
 ///|
+/// 色彩三元组接线：解析器的「未知」哨兵 -1 → None（其余非负值照给）；三个分量与范围全缺 → 整个 color 为 None
+/// （与 colr 盒缺失同口径），有任一已知分量才给对象
+fn flv_color_of(
+  primaries : Int32,
+  transfer : Int32,
+  matrix : Int32,
+  full_range : Bool?,
+) -> ColorInfo? {
+  let p : Int32? = if primaries < 0 { None } else { Some(primaries) }
+  let t : Int32? = if transfer < 0 { None } else { Some(transfer) }
+  let m : Int32? = if matrix < 0 { None } else { Some(matrix) }
+  if p is None && t is None && m is None && full_range is None {
+    None
+  } else {
+    Some(cf_color(primaries=p, transfer=t, matrix=m, full_range~))
+  }
+}
+
+///|
 fn flv_video_facts(facts : FlvFacts, d : Bytes) -> Unit {
   if d.length() < 2 {
     return
@@ -372,13 +391,12 @@ fn flv_video_facts(facts : FlvFacts, d : Bytes) -> Unit {
         Some(a) => {
           facts.vchroma = cf_chroma(a.chroma)
           facts.vbit_depth = Some(a.bit_depth)
-          facts.vcolor = Some(
-            cf_color(
-              primaries=Some(a.primaries),
-              transfer=Some(a.transfer),
-              matrix=Some(a.matrix),
-              full_range=a.full_range,
-            ),
+          // 序列头没写 / 不可知的分量在解析器里是 -1：这里按 None 接线（与 ISO / MKV 的 colr 口径一致），不把 -1 当值
+          facts.vcolor = flv_color_of(
+            a.primaries,
+            a.transfer,
+            a.matrix,
+            a.full_range,
           )
         }
         None => ()
@@ -409,13 +427,12 @@ fn flv_video_facts(facts : FlvFacts, d : Bytes) -> Unit {
           facts.vheight = a.height
           facts.vbit_depth = Some(a.bit_depth)
           facts.vchroma = cf_chroma(a.chroma)
-          facts.vcolor = Some(
-            cf_color(
-              primaries=Some(a.primaries),
-              transfer=Some(a.transfer),
-              matrix=Some(a.matrix),
-              full_range=a.full_range,
-            ),
+          // 序列头没写 / 不可知的分量在解析器里是 -1：这里按 None 接线（与 ISO / MKV 的 colr 口径一致），不把 -1 当值
+          facts.vcolor = flv_color_of(
+            a.primaries,
+            a.transfer,
+            a.matrix,
+            a.full_range,
           )
         }
         None => ()

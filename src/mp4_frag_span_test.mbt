@@ -407,9 +407,28 @@ async test "mp4_frag_span 保守留空：首 tfdt 非 0 / 段间缺口（tfdt 14
       ]),
     ),
   ]
+  // 呈现跨度链对这些形态都留空；mvhd 为 0 时容器时长退回最长轨源时长（纯分片、时长齐全时）——
+  // 单段 13098 → 13098/12800；两段（第二段 tfhd 默认 512 不带时长）→ 13610/12800；
+  // 没时长依据（无 tfdt 段无默认时长 / ct 位段无时长 / trex 默认 0 且无时长）或 tfdt 版本坏 → 源时长也证不出 / 时间线不明 → 留空
+  let expected : Array[(String, String)] = [
+    ("first-tfdt-nonzero", "13098/12800"),
+    ("gap", "13610/12800"),
+    ("overlap", "13610/12800"),
+    ("no-tfdt", "none"),
+    ("tfdt-bad-version", "none"),
+    ("mfhd-skip", "13610/12800"),
+    ("ct-present", "none"),
+    ("trex-default-zero-for-nodur", "none"),
+  ]
   for (name, f) in cases {
     let d = fs_dur(probe_bytes(f))
-    assert_eq(d, "none", msg=name)
+    let mut want = "?"
+    for (n, w) in expected {
+      if n == name {
+        want = w
+      }
+    }
+    assert_eq(d, want, msg=name)
   }
   // mfhd 缺：手工 moof 不带 mfhd
   let draft = box(
@@ -432,11 +451,11 @@ async test "mp4_frag_span 保守留空：首 tfdt 非 0 / 段间缺口（tfdt 14
       },
     ),
   ])
-  assert_eq(fs_dur(probe_bytes(dup)), "none", msg="dup-track-in-moof")
+  assert_eq(fs_dur(probe_bytes(dup)), "13610/12800", msg="dup-track-in-moof")
 }
 
 ///|
-async test "mp4_frag_span 其它留空：非分片轨混在分片文件（无 trex）/ 轨有 edts·elst / 截断 moof（声明越过文件尾）/ tfdt 高位 2^33（预算耗尽与短读未在本测核，列未核）" {
+async test "mp4_frag_span 其它留空：非分片轨混在分片文件（无 trex）/ 轨有 edts·elst / 截断 moof（声明越过文件尾）→ 容器时长留空；tfdt 高位 2^33 → 跨度留空但源时长可证 13098/12800（预算耗尽与短读未在本测核，列未核）" {
   let v_entry = c1_entry("avc1", c1_head(320, 240), b"")
   // 无 trex 的轨
   let notrex = fs_file(fs_moov(fs_trak(1, "vide", 12800, v_entry), b""), [
@@ -477,7 +496,8 @@ async test "mp4_frag_span 其它留空：非分片轨混在分片文件（无 tr
       ),
     ],
   )
-  assert_eq(fs_dur(probe_bytes(high)), "none", msg="tfdt-high")
+  // 呈现位置溢出 → 跨度留空；源时长 13098 可证 → 容器时长回退
+  assert_eq(fs_dur(probe_bytes(high)), "13098/12800", msg="tfdt-high")
 }
 
 ///|
@@ -548,7 +568,7 @@ async test "mp4_frag_span 旧字段不变：轨数照旧 / 码率口径不变（
 /// ① 载荷区间须确在 mdat 内且互不重叠（含跨轨）：无 mdat / 越界 / 同 moof 两轨同一 off（旧错位）→ 留空；错位改对（各轨 off 分开）→ 照给
 /// ② mfhd 值变化不代表 moof 边界：两个不同 moof 同号各放一轨 → 留空；moof 里两个 mfhd → 留空；traf 里两个 tfdt → 留空；moof 里坏盒 → 留空
 /// ③ 有效轨表外的未知分片轨 / trex 重复 / 已有非空初始采样（stts）/ 有效轨没有任何片段 → 留空
-async test "mp4_frag_span 漏判反例①②③：载荷不在 mdat·越界·跨轨重叠 / 同号双 moof·重复 mfhd·双 tfdt·坏盒 / 未知轨·重复 trex·初始采样·无片段轨 → 全部留空；各轨 off 分开的正例照给" {
+async test "mp4_frag_span 漏判反例①②③：载荷不在 mdat·越界·跨轨重叠 / 同号双 moof·重复 mfhd·双 tfdt·坏盒 / 未知轨·重复 trex·初始采样·无片段轨 → 呈现跨度全部留空；其中纯分片且时长齐全、分片字段完好的（越界 / 跨轨重叠 / 同号双 moof / 未知分片轨 / 同 moof 重复轨）容器时长回退最长轨源时长，坏盒 / 双 tfdt / 空 traf / mfhd 重复 / mfhd 缺 / 重复 trex / 初始采样 / 无片段轨 仍留空；各轨 off 分开的正例照给" {
   let v_entry = c1_entry("avc1", c1_head(320, 240), b"")
   let one = fs_moov(fs_trak(1, "vide", 12800, v_entry), vc2_trex(1, 1, 0))
   let two = fs_target_moov()
@@ -559,10 +579,11 @@ async test "mp4_frag_span 漏判反例①②③：载荷不在 mdat·越界·跨
   let draft = moof(1, single_off(0))
   let off = draft.length() + 8 + 16
   let nomdat = ftyp() + one + moof(1, single_off(off))
-  assert_eq(fs_dur(probe_bytes(nomdat)), "none", msg="no-mdat")
+  // 载荷不在 mdat → 跨度链留空；分片时长仍齐全 → 容器时长回退最长轨源时长（轨时长同口径）
+  assert_eq(fs_dur(probe_bytes(nomdat)), "13098/12800", msg="no-mdat")
   // ①-b 越界：off 指到 mdat 外（mdat 200000，off + 10_000_000）
   let oob = fs_file(one, [(1, fn(o) { single_off(o + 10000000) })])
-  assert_eq(fs_dur(probe_bytes(oob)), "none", msg="out-of-mdat")
+  assert_eq(fs_dur(probe_bytes(oob)), "13098/12800", msg="out-of-mdat")
   // ①-c 跨轨重叠：同一 moof 两轨用同一 off（旧错位，修前当成正例）
   let overlap = fs_file(two, [
     (
@@ -588,7 +609,11 @@ async test "mp4_frag_span 漏判反例①②③：载荷不在 mdat·越界·跨
       },
     ),
   ])
-  assert_eq(fs_dur(probe_bytes(overlap)), "none", msg="cross-track-overlap")
+  assert_eq(
+    fs_dur(probe_bytes(overlap)),
+    "25898/12800",
+    msg="cross-track-overlap",
+  )
   // ① 正例对照：两轨 off 分开（音轨 +100000）→ 照给 25898/12800（文件其余同上）
   let apart = fs_file(two, [
     (
@@ -654,7 +679,11 @@ async test "mp4_frag_span 漏判反例①②③：载荷不在 mdat·越界·跨
       },
     ),
   ])
-  assert_eq(fs_dur(probe_bytes(sameseq)), "none", msg="two-moofs-same-seq")
+  assert_eq(
+    fs_dur(probe_bytes(sameseq)),
+    "25898/12800",
+    msg="two-moofs-same-seq",
+  )
   // ②-b 一个 moof 两个 mfhd
   let twomfhd_draft = box(
     "moof",
@@ -709,7 +738,11 @@ async test "mp4_frag_span 漏判反例①②③：载荷不在 mdat·越界·跨
       },
     ),
   ])
-  assert_eq(fs_dur(probe_bytes(unknown)), "none", msg="unknown-frag-track")
+  assert_eq(
+    fs_dur(probe_bytes(unknown)),
+    "13098/12800",
+    msg="unknown-frag-track",
+  )
   // ③-b trex 重复（轨 1 两条 trex）
   let duptrex = fs_file(
     fs_moov(
@@ -740,4 +773,99 @@ async test "mp4_frag_span 漏判反例①②③：载荷不在 mdat·越界·跨
   // ③-d 有效轨没有任何片段（两轨 moov，只给轨 1 分片）
   let nofrag = fs_file(two, [(1, fn(o) { single_off(o) })])
   assert_eq(fs_dur(probe_bytes(nofrag)), "none", msg="track-without-frags")
+}
+
+///|
+async test "mp4_frag_span 源时长回退（mvhd 为 0）：呈现跨度证不出（tfdt 高位 2^33 / mfhd 跳号）但全部轨都是纯分片且分片时长齐全 → 容器时长 = 最长轨源时长（与码率同口径）；无 trex / 编辑表 / 初始采样 / 截断 → 仍留空" {
+  let v_entry = c1_entry("avc1", c1_head(320, 240), b"")
+  // tfdt 高位：呈现位置溢出 → 跨度留空，但一条轨的源时长 = 13098 / 12800 可证
+  let high = fs_file(
+    fs_moov(fs_trak(1, "vide", 12800, v_entry), vc2_trex(1, 1, 0)),
+    [
+      (
+        1,
+        fn(off) {
+          fs_traf(fs_tfhd(1), fs_tfdt(8589934592L), fs_trun_ds(off, [13098]))
+        },
+      ),
+    ],
+  )
+  assert_eq(fs_dur(probe_bytes(high)), "13098/12800", msg="tfdt-high")
+  // mfhd 跳号 1,3：跨度链断（mfhd 必须连续）→ 回退：两段各 1000 → 2000 / 12800
+  let skip = fs_file(
+    fs_moov(fs_trak(1, "vide", 12800, v_entry), vc2_trex(1, 1, 0)),
+    [
+      (1, fn(off) { fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(off, [1000])) }),
+      (
+        3,
+        fn(off) { fs_traf(fs_tfhd(1), fs_tfdt(1000), fs_trun_ds(off, [1000])) },
+      ),
+    ],
+  )
+  assert_eq(fs_dur(probe_bytes(skip)), "2000/12800", msg="mfhd-skip")
+  // 两轨：视频 2 × 512 / 12800 = 0.08 s，音频 3 × 1024 / 44100 ≈ 0.0697 s → 最长 = 视频 1024/12800
+  let two = fs_file(
+    fs_moov(
+      fs_trak(1, "vide", 12800, v_entry) +
+      fs_trak(2, "soun", 44100, a4_entry(2, 48000, b"")),
+      vc2_trex(1, 1, 0) + vc2_trex(2, 1, 0),
+    ),
+    [
+      (
+        1,
+        fn(off) {
+          fs_traf(
+            fs_tfhd(1, default_dur=512),
+            fs_tfdt(0),
+            fs_trun_ds(off, [512, 512]),
+          ) +
+          fs_traf(fs_tfhd(2), fs_tfdt(0), fs_trun_ds(off, [1024, 1024, 1024]))
+        },
+      ),
+      (
+        2,
+        fn(off) {
+          fs_traf(fs_tfhd(1), fs_tfdt(8589934592L), fs_trun_ds(off, [1000]))
+        },
+      ),
+    ],
+  )
+  // 第二段 tfdt 溢出让跨度留空；回退 = 最长轨源时长 = 视频 (512 + 512 + 1000) / 12800
+  assert_eq(fs_dur(probe_bytes(two)), "2024/12800", msg="two-tracks")
+  // 保守不变：无 trex / 编辑表 / 截断 moof → 留空
+  let notrex = fs_file(fs_moov(fs_trak(1, "vide", 12800, v_entry), b""), [
+    (1, fn(off) { fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(off, [13098])) }),
+  ])
+  assert_eq(fs_dur(probe_bytes(notrex)), "none", msg="no-trex")
+  let withelst = fs_file(
+    fs_moov(
+      fs_trak(
+        1,
+        "vide",
+        12800,
+        v_entry,
+        elst=box("edts", box("elst", zeros(8))),
+      ),
+      vc2_trex(1, 1, 0),
+    ),
+    [(1, fn(off) { fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(off, [13098])) })],
+  )
+  assert_eq(fs_dur(probe_bytes(withelst)), "none", msg="elst")
+  // 一条轨有初始采样（stts 非空）→ 不是纯分片 → 留空
+  let mixed = fs_file(
+    fs_moov(
+      fs_trak(1, "vide", 12800, v_entry) +
+      fs_trak(2, "soun", 44100, a4_entry(2, 48000, b"")),
+      vc2_trex(1, 1, 0),
+    ),
+    [
+      (
+        1,
+        fn(off) {
+          fs_traf(fs_tfhd(1), fs_tfdt(8589934592L), fs_trun_ds(off, [1000]))
+        },
+      ),
+    ],
+  )
+  assert_eq(fs_dur(probe_bytes(mixed)), "none", msg="stts-track")
 }

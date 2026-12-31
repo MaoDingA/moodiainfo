@@ -215,13 +215,14 @@ fn ts_es_locate(layout : TsLayout, pid : Int32) -> (Int32, Int32) {
 }
 
 ///|
-/// 流的类型：0 AVC 视频 / 1 PMT 已判 ac3 的音频 / 2 ADTS AAC（stream_type 0x0F；0x11 LATM 不碰）/ 3 HEVC 视频（stream_type 0x24；
+/// 流的类型：0 AVC 视频 / 1 PMT 已判 ac3（0x81+AC-3）或 eac3（0x87+EAC3）的音频 / 2 ADTS AAC（stream_type 0x0F；0x11 LATM 不碰）/ 3 HEVC 视频（stream_type 0x24；
 /// 0x25 HEVC temporal subset 不借用）/ 4 MPEG-1 音频（stream_type 0x03，帧头版本须 1）/ 5 MPEG-2 音频（stream_type 0x04，帧头版本须 2；
 /// 帧头版本 1 = MPEG-1、2 = MPEG-2）/ 6 MPEG-2 视频（stream_type 0x02，须序列头 + 序列扩展）/ -1 不碰
 fn ts_es_kind_of(s : TsStream) -> Int32 {
   if s.stream_type == 0x1B {
     0
-  } else if s.stream_type == 0x81 && s.ac3 {
+  } else if (s.stream_type == 0x81 && s.ac3) ||
+    (s.stream_type == 0x87 && s.eac3) {
     1
   } else if s.stream_type == 0x0F {
     2
@@ -882,6 +883,35 @@ fn ts_es_find_hevc_sps(e : TsEs) -> (TsEsFacts?, Bool) {
 }
 
 ///|
+/// 负载 `at` 处的一个同步帧头（只看帧头、不要求整帧在缓冲内）：E-AC-3 独立子流头 16 字节（ac3_parse_eac3_sub；
+/// strmtyp 0 / substreamid 0；帧长 = (frmsiz + 1) × 2；带依赖子流的帧这里不展开——下一帧头落在依赖子流上会被互证拒绝），
+/// 否则按 AC-3 头 8 字节（ac3_parse_ac3_head，查表帧长）。返回 (帧信息, 帧字节长)；字节不够 / 不是已知头 → None。
+fn ts_es_ac3_head(buf : Array[Byte], at : Int32) -> (Ac3Info, Int32)? {
+  if at + 8 > buf.length() {
+    return None
+  }
+  // E-AC-3：同步字后 bsid 在第 6 字节高 5 位（11–16）；AC-3 的 bsid ≤ 8
+  if buf[at].to_int() == 0x0B &&
+    buf[at + 1].to_int() == 0x77 &&
+    at + 16 <= buf.length() &&
+    buf[at + 5].to_int() >> 3 >= 11 {
+    match ac3_parse_eac3_sub(Bytes::from_array(buf[at:at + 16].to_owned())) {
+      None => None
+      Some(sub) =>
+        match ac3_frame_info([sub]) {
+          None => None
+          Some(h) => Some((h, sub.size.to_int()))
+        }
+    }
+  } else {
+    match ac3_parse_ac3_head(Bytes::from_array(buf[at:at + 8].to_owned())) {
+      None => None
+      Some(h) => Some((h, h.frame_len.to_int()))
+    }
+  }
+}
+
+///|
 /// 音频负载：首帧头 → 帧长 → 次帧头（fscod / acmod / LFE 同）互证。Some(Some) = 得出；Some(None) = 这个 PES 不可信（丢）；
 /// None = 字节还不够，继续收
 fn ts_es_check_ac3(e : TsEs) -> TsEsFacts?? {
@@ -889,19 +919,17 @@ fn ts_es_check_ac3(e : TsEs) -> TsEsFacts?? {
   if buf.length() < 8 {
     return None
   }
-  let h1bytes = Bytes::from_array(buf[0:8].to_owned())
-  let h1 = match ac3_parse_ac3_head(h1bytes) {
-    Some(h) => h
+  // 首帧头：AC-3（查表帧长）或 E-AC-3 独立子流（frmsiz 帧长）
+  let (h1, l1) = match ts_es_ac3_head(buf, 0) {
     None => return Some(None)
+    Some(v) => v
   }
-  let l1 = h1.frame_len.to_int()
   if buf.length() < l1 + 8 {
     return None
   }
-  let h2bytes = Bytes::from_array(buf[l1:l1 + 8].to_owned())
-  let h2 = match ac3_parse_ac3_head(h2bytes) {
-    Some(h) => h
+  let (h2, _) = match ts_es_ac3_head(buf, l1) {
     None => return Some(None)
+    Some(v) => v
   }
   if h2.sample_rate != h1.sample_rate ||
     h2.acmod != h1.acmod ||

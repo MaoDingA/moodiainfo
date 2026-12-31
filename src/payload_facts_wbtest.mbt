@@ -236,3 +236,89 @@ test "ts_ac3_feed：连续流数 AC-3 同步帧（首帧定长、帧头跨包残
   let so = tac3_timing(0x0F)
   assert_eq((so.ac3_frames, so.ac3_broken), (0L, false))
 }
+
+///|
+/// E-AC-3 帧夹具（TS 102 366 4.3.2）：sync 0x0B77、strmtyp 0、substreamid 0、frmsiz（帧长 = (frmsiz+1)×2）、
+/// fscod、numblkscod nb（块数 [1, 2, 3, 6][nb]）、acmod 2、lfeon 0、bsid 16
+fn teac3_frame(
+  nb : Int32,
+  frmsiz : Int32,
+  fscod~ : Int32 = 0,
+  strmtyp~ : Int32 = 0,
+  bsid~ : Int32 = 16,
+) -> Bytes {
+  let len = (frmsiz + 1) * 2
+  let head = Bytes::makei(6, fn(k) {
+    if k == 0 {
+      0x0B
+    } else if k == 1 {
+      0x77
+    } else if k == 2 {
+      ((strmtyp << 6) | ((frmsiz >> 8) & 0x07)).to_byte()
+    } else if k == 3 {
+      (frmsiz & 0xFF).to_byte()
+    } else if k == 4 {
+      ((fscod << 6) | ((nb & 0x03) << 4)).to_byte()
+    } else {
+      (bsid << 3).to_byte()
+    }
+  })
+  head + Bytes::makei(len - 6, fn(i) { ((i & 0x3F) + 0xA5).to_byte() })
+}
+
+///|
+test "ts_ac3_feed E-AC-3（stream_type 0x87）：逐帧 frmsiz 定长（可变）、numblkscod 逐帧块数累计采样；帧头 6 字节跨包残留；strmtyp ≠ 0 / fscod 3 / fscod 中途变 / bsid 不在 11–16 / 同步字坏 → 链断；帧长 < 6 → 断" {
+  let st = tac3_timing(0x87)
+  // 三种帧长 / 块数：256 B × 6 块、128 B × 1 块、300 B × 3 块 → 采样 6×256 + 256 + 768 = 2560
+  let f1 = teac3_frame(3, 127)
+  let f2 = teac3_frame(0, 63)
+  let f3 = teac3_frame(2, 149)
+  ts_ac3_feed(st, f1[0:f1.length()])
+  ts_ac3_feed(st, f2[0:f2.length()])
+  ts_ac3_feed(st, f3[0:f3.length()])
+  assert_eq(
+    (st.ac3_frames, st.ac3_samples, st.ac3_left, st.ac3_broken),
+    (3L, 2560L, 0L, false),
+  )
+  // 第四帧按 4 字节小块喂（6 字节头被切成多段：残留 ≤ 5）
+  let f4 = teac3_frame(3, 127)
+  let mut i = 0
+  while i < f4.length() {
+    let j = if i + 4 < f4.length() { i + 4 } else { f4.length() }
+    ts_ac3_feed(st, f4[i:j])
+    i = j
+  }
+  assert_eq(
+    (st.ac3_frames, st.ac3_samples, st.ac3_carry.length()),
+    (4L, 4096L, 0),
+  )
+  // 坏头：strmtyp 1（依赖子流）/ fscod 3 / bsid 8 / 同步字坏 / 帧长 4 字节（frmsiz 1）
+  for
+    bad in [
+      teac3_frame(3, 127, strmtyp=1),
+      teac3_frame(3, 127, fscod=3),
+      teac3_frame(3, 127, bsid=8),
+      Bytes::from_array([0x0B, 0x78, 0x07, 0xF0, 0x30, 0x80]) +
+      Bytes::makei(250, fn(_) { 0x00 }),
+      teac3_frame(3, 1),
+    ] {
+    let b = tac3_timing(0x87)
+    ts_ac3_feed(b, teac3_frame(3, 127)[0:256])
+    ts_ac3_feed(b, bad[0:bad.length()])
+    assert_true(b.ac3_broken, msg="应链断")
+    assert_eq(b.ac3_frames, 1L)
+  }
+  // fscod 中途变：首帧 0、次帧 1 → 断
+  let c = tac3_timing(0x87)
+  ts_ac3_feed(c, teac3_frame(3, 127)[0:256])
+  ts_ac3_feed(c, teac3_frame(3, 127, fscod=1)[0:256])
+  assert_true(c.ac3_broken)
+  // 已断的链不再喂
+  let n = c.ac3_frames
+  ts_ac3_feed(c, teac3_frame(3, 127)[0:256])
+  assert_eq(c.ac3_frames, n)
+  // 末帧不完整：帧体只到一半 → left > 0（链未断但没走完）
+  let d = tac3_timing(0x87)
+  ts_ac3_feed(d, teac3_frame(3, 127)[0:100])
+  assert_eq((d.ac3_frames, d.ac3_left, d.ac3_broken), (1L, 156L, false))
+}

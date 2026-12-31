@@ -200,12 +200,12 @@ fn ps_psm_parse(pkt : Bytes) -> PsPsmParsed {
     if info > 0 && !ps_descriptors_ok(pkt[i:i + info]) {
       return { ..empty, reserved_off, }
     }
-    // ts_ac3reg1 起 ts_descriptors 返回三元（第三项 = TS 的 0x81 AC-3 注册证据，只给 TS 轨构造用）；
-    // PS 不套用 TS 私有 81 规则：这里只取注册 / 语言，第三项丢弃；PS 合法性仍由上面的 ps_descriptors_ok 先验把关
-    let (registration, language, _) = if info > 0 {
+    // ts_descriptors 返回四元（后两项 = TS 的 0x81 AC-3 / 0x87 EAC-3 注册证据，只给 TS 轨构造用）；
+    // PS 不套用 TS 私有流规则：这里只取注册 / 语言，后两项丢弃；PS 合法性仍由上面的 ps_descriptors_ok 先验把关
+    let (registration, language, _, _) = if info > 0 {
       ts_descriptors(pkt[i:i + info])
     } else {
-      (None, None, false)
+      (None, None, false, false)
     }
     if stream_id == 0xFD {
       // 扩展流：single_ext 1 时类型在 PES 扩展里、0 时靠伪描述符（4731–4766）——都不支持，宁缺

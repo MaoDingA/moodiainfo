@@ -181,7 +181,8 @@ test "mkv_payload_add：块计数 / 帧数据字节 / 时间戳间隔 / lacing /
   assert_eq(b.ts_set, [0L, 100000000L, 200000000L])
   assert_eq(mkv_payload_duration_ns(b, default_ns=None), Some(300000000L))
   assert_eq(mkv_payload_constant(b), Some(true))
-  // 不同时间戳超过上限 → overflow：跨度 / 间隔 / 时长都不给
+  // 不同时间戳超过集合上限：集合标 overflow，但流式事实（min / max / 锚点 gcd / 计数）仍在——
+  // 恒定 1 ms 间隔可以精确证明（max − min == g × (count − 1)）→ 时长 / 间隔 / CFR 照给
   let o = mkv_payload_default()
   for i in 0L..<(mkv_max_distinct_deltas.to_int64() + 2L) {
     mkv_payload_add(
@@ -193,8 +194,9 @@ test "mkv_payload_add：块计数 / 帧数据字节 / 时间戳间隔 / lacing /
     )
   }
   assert_true(o.ts_overflow)
-  assert_eq(mkv_payload_duration_ns(o, default_ns=Some(1000000L)), None)
-  assert_eq(mkv_payload_constant(o), None)
+  assert_eq(mkv_payload_duration_ns(o, default_ns=None), Some(66000000L))
+  assert_eq(mkv_payload_constant(o), Some(true))
+  assert_eq(mkv_payload_intervals(o), None)
 }
 
 ///|
@@ -241,4 +243,124 @@ test "mkv_parse_cluster：Timestamp + SimpleBlock + BlockGroup>Block 逐轨累�
   mkv_parse_cluster(cluster, body_at, cluster.length(), p2, full=false)
   assert_false(p2.payload_complete)
   assert_true(t3.payload is None)
+}
+
+///|
+test "mkv 载荷时间戳流式统计：> 64 个恒定间隔的时间戳 → 时长 / CFR / 末间隔照给（集合 overflow 只影响精确间隔集）；乱序（B 帧）到达不影响；VFR 超上限 → 时长按声明的 DefaultDuration、CFR=false；无声明 → 留空；重复时间戳 → 不唯一；单位间隔 0 / 负值防溢出" {
+  // 96 个 20 ms 音频块（真实长度轨的典型）
+  let a = mkv_payload_default()
+  for i in 0L..<96L {
+    mkv_payload_add(
+      a,
+      abs_ns=Some(i * 20000000L),
+      laced=false,
+      data=b"\x00",
+      keyframe=None,
+    )
+  }
+  assert_true(a.ts_overflow)
+  assert_eq(mkv_payload_duration_ns(a, default_ns=None), Some(1920000000L))
+  assert_eq(mkv_payload_constant(a), Some(true))
+  assert_eq(mkv_payload_interval_ns(a), Some(20000000L))
+  // 乱序到达（B 帧：显示顺序 0, 2, 1, 4, 3, …），间隔恒定 40 ms → 仍唯一
+  let b = mkv_payload_default()
+  for i in 0L..<80L {
+    let k = i / 2L * 2L + (if i % 2L == 0L { 0L } else { -1L })
+    mkv_payload_add(
+      b,
+      abs_ns=Some((k + 1L) * 40000000L),
+      laced=false,
+      data=b"\x00",
+      keyframe=None,
+    )
+  }
+  assert_true(b.ts_overflow)
+  // k ∈ {−1, 0, 1, …, 78} → 时间戳 0..3160 ms 共 80 个，跨度 3160 + 间隔 40 = 3200 ms
+  assert_eq(mkv_payload_duration_ns(b, default_ns=None), Some(3200000000L))
+  assert_eq(mkv_payload_interval_ns(b), Some(40000000L))
+  // VFR：交替 20 ms / 30 ms 超上限 → 不唯一：有声明 → 时长按声明、CFR=false、间隔 None；无声明 → 时长留空
+  let v = mkv_payload_default()
+  for i in 0L..<100L {
+    let ns = i / 2L * 50000000L + (if i % 2L == 1L { 20000000L } else { 0L })
+    mkv_payload_add(
+      v,
+      abs_ns=Some(ns),
+      laced=false,
+      data=b"\x00",
+      keyframe=None,
+    )
+  }
+  assert_eq(mkv_payload_constant(v), Some(false))
+  assert_eq(mkv_payload_interval_ns(v), None)
+  // 末块 i = 99：49 × 50 ms + 20 ms = 2470 ms → 跨度 2470 + 声明 25 = 2495 ms
+  assert_eq(
+    mkv_payload_duration_ns(v, default_ns=Some(25000000L)),
+    Some(2495000000L),
+  )
+  assert_eq(mkv_payload_duration_ns(v, default_ns=None), None)
+  // 重复时间戳（两块同一时刻，≤ 上限）：沿用「不同显示时间戳」去重口径 → 唯一 10 ms、时长 340 + 10 = 350 ms
+  let d = mkv_payload_default()
+  for i in 0L..<70L {
+    mkv_payload_add(
+      d,
+      abs_ns=Some(i / 2L * 10000000L),
+      laced=false,
+      data=b"\x00",
+      keyframe=None,
+    )
+  }
+  assert_eq((d.ts_count, d.ts_overflow), (35L, false))
+  assert_eq(mkv_payload_constant(d), Some(true))
+  assert_eq(
+    mkv_payload_duration_ns(d, default_ns=Some(10000000L)),
+    Some(350000000L),
+  )
+  // 重复时间戳且超过上限：计数按块数 → 证明不成立 → 保守判不唯一、时长退回声明（只会漏判不会误判）
+  let d2 = mkv_payload_default()
+  for i in 0L..<200L {
+    mkv_payload_add(
+      d2,
+      abs_ns=Some(i / 2L * 10000000L),
+      laced=false,
+      data=b"\x00",
+      keyframe=None,
+    )
+  }
+  assert_true(d2.ts_overflow)
+  assert_eq(mkv_payload_constant(d2), Some(false))
+  assert_eq(
+    mkv_payload_duration_ns(d2, default_ns=Some(10000000L)),
+    Some(1000000000L),
+  )
+  assert_eq(mkv_payload_duration_ns(d2, default_ns=None), None)
+  // 不足两个时间戳：只有 min / max，无间隔
+  let one = mkv_payload_default()
+  mkv_payload_add(
+    one,
+    abs_ns=Some(5000000L),
+    laced=false,
+    data=b"\x00",
+    keyframe=None,
+  )
+  assert_eq((one.ts_min, one.ts_max, one.ts_count), (5000000L, 5000000L, 1L))
+  assert_eq(mkv_payload_interval_ns(one), None)
+  assert_eq(mkv_payload_duration_ns(one, default_ns=Some(1000000L)), None)
+  // 极端值不溢出：锚点 0、时间戳接近 Int64 最大 ÷ 2 → 跨度与 gcd 仍按 Int64 算（不回绕成负）
+  let e = mkv_payload_default()
+  let base = 4000000000000000000L
+  mkv_payload_add(
+    e,
+    abs_ns=Some(base),
+    laced=false,
+    data=b"\x00",
+    keyframe=None,
+  )
+  mkv_payload_add(
+    e,
+    abs_ns=Some(base + 1000000000L),
+    laced=false,
+    data=b"\x00",
+    keyframe=None,
+  )
+  assert_eq(mkv_payload_duration_ns(e, default_ns=None), Some(2000000000L))
 }

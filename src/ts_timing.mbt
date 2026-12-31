@@ -115,6 +115,8 @@ priv struct TsPidTiming {
   mut ac3_frames : Int64
   mut ac3_broken : Bool
   mut ac3_carry : Bytes
+  /// E-AC-3 帧链的累计采样（每帧按 numblkscod 的块数 × 256，逐帧相加；AC-3 链不用这个字段）
+  mut ac3_samples : Int64
   /// 段序列（≤ ts_timing_max_segs；封顶后不再开新段：之后的戳记 untracked、不并入末段、不报跨度）
   segs : Array[TsTsSeg]
   mut segs_overflow : Bool
@@ -541,6 +543,7 @@ fn ts_timing_pid(
       ac3_frames: 0L,
       ac3_broken: false,
       ac3_carry: b"",
+      ac3_samples: 0L,
       pes_bounded: false,
       pes_need: 0L,
       pes_got: 0L,
@@ -644,10 +647,16 @@ fn ts_pes_break(st : TsPidTiming) -> Unit {
 /// AC-3 帧链（ETSI TS 102 366 4.3.1 / 表 4.13）：把 PID 载荷当连续流，帧边界处期望同步字 0x0B77、其后 CRC1（2 字节）、
 /// 第 5 字节的高 2 位 fscod ≠ 3、低 6 位 frmsizecod ≤ 37；首帧头查表定帧长（ac3_frame_words × 2 字节），之后每帧头
 /// 查出的帧长必须相同，否则链断；帧头 5 字节不足时跨包先留 ≤ 4 字节残留。任一次不满足 → ac3_broken，之后不再喂。
+/// E-AC-3 帧链（ATSC A/52 Annex G / TS 102 366 4.3.2，stream_type 0x87）：帧头 6 字节 = 同步字 0x0B77、strmtyp 2 位
+///（须为 0 = 独立子流）、substreamid 3 位、frmsiz 11 位（帧长 = (frmsiz + 1) × 2，逐帧可变）、fscod 2 位（≠ 3 且与首帧相同）、
+/// numblkscod 2 位（每帧块数 [1, 2, 3, 6][nb]）、acmod 3 位、lfeon 1 位、bsid 5 位（11–16）；每帧采样 = 块数 × 256 累计到 ac3_samples；
+/// 帧头不足 6 字节时跨包先留 ≤ 5 字节残留。任一次不满足 → ac3_broken。
 fn ts_ac3_feed(st : TsPidTiming, chunk : BytesView) -> Unit {
   if st.ac3_broken {
     return
   }
+  let eac3 = st.stream_type == 0x87
+  let hdr_len = if eac3 { 6 } else { 5 }
   let n = chunk.length()
   let mut i = 0
   while i < n {
@@ -658,8 +667,8 @@ fn ts_ac3_feed(st : TsPidTiming, chunk : BytesView) -> Unit {
       i = i + take.to_int()
       continue
     }
-    // 帧边界：凑 5 字节帧头（同步字 2 + CRC1 2 + fscod / frmsizecod 1；残留 + 本块）
-    let need = 5 - st.ac3_carry.length()
+    // 帧边界：凑帧头（残留 + 本块）
+    let need = hdr_len - st.ac3_carry.length()
     if n - i < need {
       st.ac3_carry = st.ac3_carry + chunk[i:n].to_owned()
       return
@@ -667,26 +676,62 @@ fn ts_ac3_feed(st : TsPidTiming, chunk : BytesView) -> Unit {
     let h = st.ac3_carry + chunk[i:i + need].to_owned()
     st.ac3_carry = b""
     i = i + need
-    let code = h[4].to_int() & 0x3F
-    let fscod = (h[4].to_int() >> 6) & 0x03
-    if h[0] != 0x0B ||
-      h[1] != 0x77 ||
-      fscod == 3 ||
-      code >= ac3_frame_words.length() {
+    if h[0] != 0x0B || h[1] != 0x77 {
       st.ac3_broken = true
       return
     }
-    let frame_len = ac3_frame_words[code][fscod].to_int64() * 2L
-    if st.ac3_frame_len == 0L {
-      st.ac3_frame_len = frame_len
-    } else if st.ac3_frame_len != frame_len {
-      st.ac3_broken = true
-      return
+    if eac3 {
+      // E-AC-3（4.3.2）：strmtyp 0、frmsiz、fscod、numblkscod、bsid 11–16
+      let strmtyp = (h[2].to_int() >> 6) & 0x03
+      let frmsiz = ((h[2].to_int() & 0x07) << 8) | h[3].to_int()
+      let fscod = (h[4].to_int() >> 6) & 0x03
+      let nb = (h[4].to_int() >> 4) & 0x03
+      let bsid = h[5].to_int() >> 3
+      if strmtyp != 0 || fscod == 3 || bsid < 11 || bsid > 16 {
+        st.ac3_broken = true
+        return
+      }
+      if st.ac3_frame_len == 0L {
+        st.ac3_frame_len = fscod.to_int64() + 1L // 记首帧 fscod（+1 区分「还没见到」的 0）
+      } else if st.ac3_frame_len != fscod.to_int64() + 1L {
+        st.ac3_broken = true
+        return
+      }
+      let frame_len = (frmsiz.to_int64() + 1L) * 2L
+      if frame_len < 6L {
+        st.ac3_broken = true
+        return
+      }
+      let blocks : Int64 = [1, 2, 3, 6][nb].to_int64()
+      if st.ac3_samples <= 9223372036854775807L - blocks * 256L {
+        st.ac3_samples = st.ac3_samples + blocks * 256L
+      } else {
+        st.ac3_broken = true
+        return
+      }
+      if st.ac3_frames < 9223372036854775807L {
+        st.ac3_frames = st.ac3_frames + 1L
+      }
+      st.ac3_left = frame_len - 6L
+    } else {
+      let code = h[4].to_int() & 0x3F
+      let fscod = (h[4].to_int() >> 6) & 0x03
+      if fscod == 3 || code >= ac3_frame_words.length() {
+        st.ac3_broken = true
+        return
+      }
+      let frame_len = ac3_frame_words[code][fscod].to_int64() * 2L
+      if st.ac3_frame_len == 0L {
+        st.ac3_frame_len = frame_len
+      } else if st.ac3_frame_len != frame_len {
+        st.ac3_broken = true
+        return
+      }
+      if st.ac3_frames < 9223372036854775807L {
+        st.ac3_frames = st.ac3_frames + 1L
+      }
+      st.ac3_left = frame_len - 5L
     }
-    if st.ac3_frames < 9223372036854775807L {
-      st.ac3_frames = st.ac3_frames + 1L
-    }
-    st.ac3_left = frame_len - 5L
   }
 }
 
@@ -907,8 +952,8 @@ fn ts_timing_pes(st : TsPidTiming, pay : BytesView) -> Unit {
     return
   }
   st.pes_hdr = 9L + hdl.to_int64()
-  // AC-3 帧（stream_type 0x81）：PES 头之后的帧数据交给连续流扫描器（帧可以跨 PES / 跨包）
-  if st.stream_type == 0x81 &&
+  // AC-3（stream_type 0x81）/ E-AC-3（0x87）帧：PES 头之后的帧数据交给连续流扫描器（帧可以跨 PES / 跨包）
+  if (st.stream_type == 0x81 || st.stream_type == 0x87) &&
     st.pes_hdr > 0L &&
     pay.length() > st.pes_hdr.to_int() {
     ts_ac3_feed(st, pay[st.pes_hdr.to_int():pay.length()])
@@ -1391,7 +1436,9 @@ fn ts_timing_packet(pkt : BytesView, layout : TsLayout) -> Unit {
     ts_timing_pes(s, pay)
   } else if s.pes_open {
     s.pes_got = s.pes_got + pay.length().to_int64()
-    if s.stream_type == 0x81 && s.pes_hdr > 0L && !s.ac3_broken {
+    if (s.stream_type == 0x81 || s.stream_type == 0x87) &&
+      s.pes_hdr > 0L &&
+      !s.ac3_broken {
       ts_ac3_feed(s, pay)
     }
     if s.pes_bounded && s.pes_got >= s.pes_need {

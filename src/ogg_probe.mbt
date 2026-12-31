@@ -262,13 +262,12 @@ fn ogg_comment(s : OggStream, p : Bytes, tags : Array[Tag]) -> Unit {
     s.comment_seen = true
     return
   }
-  // Ogg FLAC 第二包："fLaC" @9、元数据块头 4 @13（type = 低 7 位）、体 @17
-  if has_bytes(p, at=0, b"\x7fFLAC") &&
-    p.length() >= 17 &&
-    has_bytes(p, at=9, b"fLaC") {
-    let btype = byte_at(p, at=13) & 0x7F
+  // Ogg FLAC 第二包（ffmpeg / libFLAC 写法）：裸元数据块——块头 1 字节（type = 低 7 位）+ 长度 3 字节大端 + 体；
+  // 只有 type 4（VORBIS_COMMENT）才解析。BOS 包自带的 STREAMINFO 块（\x7fFLAC … fLaC @9 + 块头 @13）不含注释
+  if s.codec == "flac" && p.length() >= 4 {
+    let btype = byte_at(p, at=0) & 0x7F
     if btype == 4 {
-      flac_parse_comment(p[17:].to_owned(), tags)
+      flac_parse_comment(p[4:].to_owned(), tags)
     }
     s.comment_seen = true
     return
@@ -384,7 +383,10 @@ async fn ogg_make_report(
   let granules : Array[(Int32, Int64)] = []
   ogg_tail_granules(r, head, size, budget, granules)
   let tracks : Array[Track] = []
+  // 轨 id = 1 起的逻辑流序号（BOS 顺序）：serial_number 是 u32，窄化成 Int32 会输出负数，不再当轨号
+  let mut stream_index : Int32 = 0
   for s in streams {
+    stream_index += 1
     let granule = ogg_granule_of(granules, s.serial)
     if s.kind == "audio" {
       let mut samples = None
@@ -402,7 +404,7 @@ async fn ogg_make_report(
       tracks.push(
         Audio(
           cf_audio(
-            id=s.serial,
+            id=stream_index,
             codec=s.codec,
             codec_id=s.codec_id,
             sample_rate=s.sample_rate,
@@ -425,7 +427,7 @@ async fn ogg_make_report(
       tracks.push(
         Video(
           cf_video(
-            id=s.serial,
+            id=stream_index,
             codec=s.codec,
             codec_id=s.codec_id,
             width=s.width,

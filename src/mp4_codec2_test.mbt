@@ -54,7 +54,7 @@ fn m2_afile_stsd(stsd : Bytes) -> Bytes {
 }
 
 ///|
-async test "mp4_codec2 ① 撤回端序臆测：in24 / in32 完整轨（28 字节基础体）→ codec None、codec_id 保 in24 / in32、位深 24 / 32、采样率 48000、声道 2 不变；JSON / 文本不含 pcm_s24le / pcm_s32le，也不含 pcm_s24be / pcm_s32be；sowt / twos 仍 pcm_s16le / pcm_s16be、iso_is_pcm 不变" {
+async test "mp4_codec2 ① 撤回端序臆测：in24 / in32 完整轨（28 字节基础体）→ codec None、codec_id 保 in24 / in32、位深 24 / 32 按条目标识（samplesize 写 16 也按标识；QuickTime File Format「Sound Sample Descriptions」）、采样率 48000、声道 2 不变；JSON / 文本不含 pcm_s24le / pcm_s32le，也不含 pcm_s24be / pcm_s32be；sowt / twos 仍 pcm_s16le / pcm_s16be、iso_is_pcm 不变" {
   let i24 = probe_bytes(mc_afile("in24", size=24))
   assert_eq(mc_audio(i24), ("none", "in24", "48000", "2", "24"))
   let i32 = probe_bytes(mc_afile("in32", size=32))
@@ -71,8 +71,10 @@ async test "mp4_codec2 ① 撤回端序臆测：in24 / in32 完整轨（28 字�
   assert_eq(mc_audio(so).0, "pcm_s16le")
   let tw = probe_bytes(mc_afile("twos"))
   assert_eq(mc_audio(tw).0, "pcm_s16be")
-  // in24 位深仍给（iso_is_pcm 名单不动）
+  // in24 位深仍给，且按条目标识（SoundDescription 的 samplesize 恒写 16 不可信，真实 ffmpeg 写法）
   assert_eq(mc_audio(probe_bytes(mc_afile("in24", size=24))).4, "24")
+  assert_eq(mc_audio(probe_bytes(mc_afile("in24", size=16))).4, "24")
+  assert_eq(mc_audio(probe_bytes(mc_afile("in32", size=16))).4, "32")
 }
 
 ///|

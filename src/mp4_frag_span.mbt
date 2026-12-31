@@ -24,8 +24,120 @@
 // 码率、各轨、章节、读请求一律不变。
 
 ///|
-/// 分片呈现跨度：返回最晚呈现终点的精确有理数（胜出轨时间基），任一门槛不过 → None
+/// mvhd 为 0 / 没声明时的容器时长：先取分片呈现跨度（严格链：最晚呈现终点、胜出轨时间基），跨度证不出时退回
+/// 最长轨源时长（iso_frag_source_duration：全部轨都是纯分片且分片时长齐全）。两者共用同一道完整性门槛
+///（moov 读全 + 确切 EOF + 没没读全的 moof + 无结构坏段 + 有分片）；门槛不过 → None。
 fn iso_frag_presentation_span(layout : IsoLayout) -> Duration? {
+  if !iso_frag_gates(layout) {
+    return None
+  }
+  match iso_frag_span_strict(layout) {
+    Some(d) => Some(d)
+    None => iso_frag_source_duration(layout)
+  }
+}
+
+///|
+/// 完整性门槛：moov 读全 + 确切 EOF + 没有没读全的 moof + 无结构坏段 + 有分片
+fn iso_frag_gates(layout : IsoLayout) -> Bool {
+  layout.moov_seen &&
+  !layout.moov_unread &&
+  !layout.moof_unread &&
+  !layout.moof_struct_bad &&
+  layout.top_exact_eof &&
+  layout.frags.length() > 0
+}
+
+///|
+/// 最长轨源时长（与 iso_total_bitrate 的最长轨口径一致）：每条轨都是纯分片（无编辑表、无初始采样、时间基有效、
+/// 轨号唯一、有 trex 且 trex 不重复 / 不悬空）且全部分片时长齐全（iso_frag_durations_complete）、时长和 > 0 → 取最长；
+/// 任一条件不满足 → None。分数比较走 iso_frac_greater（不裸乘）
+fn iso_frag_source_duration(layout : IsoLayout) -> Duration? {
+  if layout.traks.length() == 0 {
+    return None
+  }
+  // 任一分片有字段级畸形（mfhd / tfhd / trun 版本、未支持的标志位、坏盒…）、mfhd 缺 / 坏、moof 归属不明、
+  // tfdt 缺 / 坏 → 时间线不明，整体不给（trun 的合成偏移只挪呈现位置、不改样本时长，不拒：真实 CMAF 带 B 帧偏移）
+  for f in layout.frags {
+    if f.span_bad || f.mfhd < 0 || f.moof_idx < 0 || f.tfdt < 0 {
+      return None
+    }
+  }
+  let ids : Array[Int32] = []
+  let trex_ids : Array[Int32] = []
+  for (tid, _, _) in layout.trex {
+    for x in trex_ids {
+      if x == tid {
+        return None
+      }
+    }
+    trex_ids.push(tid)
+  }
+  for t in layout.traks {
+    if t.elst_present ||
+      t.info.stts_runs.length() > 0 ||
+      t.info.stts_sum > 0 ||
+      t.info.stts_bad ||
+      t.info.timescale <= 0 ||
+      t.id <= 0 {
+      return None
+    }
+    for x in ids {
+      if x == t.id {
+        return None
+      }
+    }
+    ids.push(t.id)
+    let mut has_trex = false
+    for x in trex_ids {
+      if x == t.id {
+        has_trex = true
+      }
+    }
+    if !has_trex {
+      return None
+    }
+  }
+  for tid in trex_ids {
+    let mut known = false
+    for x in ids {
+      if x == tid {
+        known = true
+      }
+    }
+    if !known {
+      return None
+    }
+  }
+  let mut best : Duration? = None
+  for t in layout.traks {
+    let trex_default = iso_trex_default(layout.trex, t.id)
+    if !iso_frag_durations_complete(layout.frags, t.id, trex_default) {
+      return None
+    }
+    let total = iso_frag_total(layout.frags, t.id, trex_default)
+    if total <= 0L {
+      return None
+    }
+    let d = match
+      Duration::make(units=total, timescale=t.info.timescale.to_int64()) {
+      None => return None
+      Some(x) => x
+    }
+    match best {
+      None => best = Some(d)
+      Some(cur) =>
+        if iso_frac_greater(d.units, d.timescale, cur.units, cur.timescale) {
+          best = Some(d)
+        }
+    }
+  }
+  best
+}
+
+///|
+/// 分片呈现跨度（严格链）：返回最晚呈现终点的精确有理数（胜出轨时间基），任一门槛不过 → None
+fn iso_frag_span_strict(layout : IsoLayout) -> Duration? {
   // moov 读全 + 确切 EOF + 没有没读全的 moof + 无结构坏段 + 有分片
   if !layout.moov_seen ||
     layout.moov_unread ||

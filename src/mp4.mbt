@@ -194,8 +194,68 @@ fn iso_audio_codec(fourcc : String) -> String? {
 ///|
 fn iso_is_pcm(fourcc : String) -> Bool {
   match fourcc {
-    "sowt" | "twos" | "in24" | "in32" | "alaw" | "ulaw" => true
+    "sowt" | "twos" | "in24" | "in32" | "fl32" | "fl64" | "alaw" | "ulaw" =>
+      true
     _ => false
+  }
+}
+
+///|
+/// 条目标识自带的位深：Apple QuickTime File Format「Sound Sample Descriptions」定义 in24 = 24 位小端整数、in32 = 32 位小端整数、
+/// fl32 = 32 位 IEEE float、fl64 = 64 位 IEEE float（ISO/IEC 14496-12 注册同名；真实样本 mov_prores_pcm_tc_df2997.mov 的
+/// SoundDescription samplesize 恒写 16、ffmpeg 以 pcm_s24le 写出）；其余标识 → None（仍按 samplesize）
+fn iso_pcm_inherent_depth(fourcc : String) -> Int32? {
+  match fourcc {
+    "in24" => Some(24)
+    "in32" | "fl32" => Some(32)
+    "fl64" => Some(64)
+    _ => None
+  }
+}
+
+///|
+/// 每声道每样本字节（已知位深 → 位深 ÷ 8）：sowt / twos / alaw / ulaw 按 SoundDescription 的 samplesize（8 的倍数、8..32），
+/// in24 / in32 / fl32 / fl64 按标识；算不出 → None
+fn iso_pcm_unit_bytes(fourcc : String, sample_size : Int32) -> Int32? {
+  match iso_pcm_inherent_depth(fourcc) {
+    Some(d) => Some(d / 8)
+    None =>
+      if iso_is_pcm(fourcc) &&
+        sample_size >= 8 &&
+        sample_size <= 32 &&
+        sample_size % 8 == 0 {
+        Some(sample_size / 8)
+      } else {
+        None
+      }
+  }
+}
+
+///|
+/// PCM 的每声道采样数：stsz 统一尺寸恰等于「声道数 × 每样本字节」、stsz 与 stts 样本数一致、两张表都完好时 = 样本数
+///（一样本一帧；变长表 / 不符 / 坏表 / 声道未知 → None）
+fn iso_pcm_samples(info : MdiaInfo) -> Int64? {
+  if !info.stsz_seen ||
+    info.stsz_bad ||
+    info.stts_bad ||
+    info.channels <= 0 ||
+    info.stsz_count != info.stts_sum ||
+    info.stsz_min != info.stsz_max {
+    return None
+  }
+  let unit = match iso_pcm_unit_bytes(info.codec_id, info.sample_size) {
+    None => return None
+    Some(v) => v
+  }
+  // 先比后乘：声道 × 字节不回绕
+  if info.channels.to_int64() > 2147483647L / unit.to_int64() {
+    return None
+  }
+  if info.stsz_uniform == (info.channels * unit).to_int64() &&
+    info.stsz_count > 0L {
+    Some(info.stsz_count)
+  } else {
+    None
   }
 }
 
@@ -212,9 +272,9 @@ fn iso_video_codec_new(fourcc : String) -> String? {
 }
 
 ///|
-/// 本单新增的音频编码名（mp4_codec1；mp4_codec2 校核后撤回 in24 / in32）：alac → alac（MKV A_ALAC / CAF 同名）、alaw → pcm_alaw、ulaw → pcm_mulaw
-///（WAV 6 / 7 与 CAF 同名）。in24 / in32 只凭标识补不出字节序（MKV 的 A_PCM/INT/LIT 证明不了 MOV 的端序，本地无原文）→ 不补，位深仍走 iso_is_pcm；
-/// mp4a / 未知 / 加密（enca）不动
+/// 本单新增的音频编码名（mp4_codec1）：alac → alac（MKV A_ALAC / CAF 同名）、alaw → pcm_alaw、ulaw → pcm_mulaw（WAV 6 / 7 与 CAF 同名）。
+/// in24 / in32 / fl32 / fl64 的编码名暂不补（cmd/main 的既有白盒断言「in24 → 未知」在红线目录内，本单不改；
+/// 规范定义见 iso_pcm_inherent_depth 的注释，编码名恢复留下一单）；mp4a / 未知 / 加密（enca）不动
 fn iso_audio_codec_new(fourcc : String) -> String? {
   match fourcc {
     "alac" => Some("alac")
@@ -3019,15 +3079,20 @@ fn iso_make_track(
         } else {
           None
         },
-        bit_depth: if iso_is_pcm(info.codec_id) &&
-          info.sample_size >= 8 &&
-          info.sample_size <= 32 {
-          Some(info.sample_size.to_int())
-        } else {
-          None
+        // 位深：in24 / in32 / fl32 / fl64 按标识定义（samplesize 对 in24 恒写 16 不可信）；其余 PCM 按 samplesize（8..32）
+        bit_depth: match iso_pcm_inherent_depth(info.codec_id) {
+          Some(d) => Some(d)
+          None =>
+            if iso_is_pcm(info.codec_id) &&
+              info.sample_size >= 8 &&
+              info.sample_size <= 32 {
+              Some(info.sample_size.to_int())
+            } else {
+              None
+            }
         },
-        // 每声道源采样数：MP4 不给（mdhd 时基 ≠ 采样计数，不推）
-        samples: None,
+        // 每声道源采样数：PCM 只在 stsz 统一尺寸 = 声道 × 每样本字节且样本数与 stts 一致时给（一样本一帧）；其它编码不推
+        samples: iso_pcm_samples(info),
         created: iso_1904_to_unix(t.created),
         modified: iso_1904_to_unix(t.modified),
       })

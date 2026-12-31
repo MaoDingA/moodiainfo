@@ -69,13 +69,15 @@ let ts_desc_registration : Int32 = 0x05
 let ts_desc_language : Int32 = 0x0A
 
 ///|
-/// PMT 里的一条基本流（只记可证事实）；ac3 = 本 ES 的 stream_type 0x81 且描述符界内恰有一个 05 04 41 43 2D 33 注册
+/// PMT 里的一条基本流（只记可证事实）；ac3 = 本 ES 的 stream_type 0x81 且描述符界内恰有一个 05 04 41 43 2D 33 注册；
+/// eac3 = 本 ES 的 stream_type 0x87 且描述符界内恰有一个 05 04 45 41 43 33（"EAC3"）注册（ffmpeg / ATSC A/52 Annex G 的 E-AC-3 写法）
 priv struct TsStream {
   pid : Int32
   stream_type : Int32
   registration : String?
   language : String?
   ac3 : Bool
+  eac3 : Bool
   /// 从已读整包里的首个可信 PES 取到的本质流头（SPS / AC-3 两帧头互证）；没取到 None
   mut es : TsEsFacts?
 }
@@ -302,11 +304,13 @@ fn ts_codec(stream_type : Int32) -> String? {
 /// 第三项：这段描述符「结构完整且恰有一个 AC-3 注册」——描述符逐个铺满到界尾（没有越界 / 没有孤立尾巴字节）、
 /// 注册描述符恰好一个、长度恰为 4、四字节是 41 43 2D 33（ETSI TS 102 366 A.2.3）。多注册、长度 ≠ 4、其它格式标识、截断（含头在体不在的坏尾）都为 false；
 /// 这只是给 stream_type 0x81 判 AC-3 用的双重依据之一，不是所有私有类型的通则（节目级描述符不走这里）。
-fn ts_descriptors(run : BytesView) -> (String?, String?, Bool) {
+/// 第四项：同一口径下恰有一个 45 41 43 33（"EAC3"）注册——给 stream_type 0x87 判 E-AC-3 用。
+fn ts_descriptors(run : BytesView) -> (String?, String?, Bool, Bool) {
   let mut registration : String? = None
   let mut language : String? = None
   let mut reg_count = 0
   let mut ac3_single = false
+  let mut eac3_single = false
   let mut i = 0
   let mut overflow = false
   while i + 2 <= run.length() {
@@ -342,6 +346,13 @@ fn ts_descriptors(run : BytesView) -> (String?, String?, Bool) {
           val[3].to_int() == 0x33 {
           ac3_single = true
         }
+        if len == 4 &&
+          val[0].to_int() == 0x45 &&
+          val[1].to_int() == 0x41 &&
+          val[2].to_int() == 0x43 &&
+          val[3].to_int() == 0x33 {
+          eac3_single = true
+        }
       }
     } else if tag == ts_desc_language && len >= 4 && language is None {
       let sb = StringBuilder()
@@ -366,7 +377,12 @@ fn ts_descriptors(run : BytesView) -> (String?, String?, Bool) {
     i = i + len
   }
   let complete = !overflow && i == run.length()
-  (registration, language, complete && reg_count == 1 && ac3_single)
+  (
+    registration,
+    language,
+    complete && reg_count == 1 && ac3_single,
+    complete && reg_count == 1 && eac3_single,
+  )
 }
 
 ///|
@@ -403,6 +419,14 @@ fn ts_payload_wanted(layout : TsLayout, size : Int64) -> Bool {
   for s in layout.timing.pids {
     if s.bound && ts_kind(s.stream_type) != 2 {
       return true
+    }
+  }
+  // PMT 已判的 E-AC-3（0x87 + 注册 EAC3）：它的包通常在 PMT 之后、头窗里还没见到，时序表没它的条目 → 按节目流表判
+  for p in layout.programs {
+    for s in p.streams {
+      if s.stream_type == 0x87 && s.eac3 {
+        return true
+      }
     }
   }
   false
@@ -1038,7 +1062,7 @@ fn ts_handle_pmt(
       layout.bad_sections = layout.bad_sections + 1L
       return
     }
-    let (registration, language, ac3) = ts_descriptors(sec[i:i + eil])
+    let (registration, language, ac3, eac3) = ts_descriptors(sec[i:i + eil])
     i = i + eil
     let mut dup = false
     for s in streams {
@@ -1060,6 +1084,7 @@ fn ts_handle_pmt(
       registration,
       language,
       ac3,
+      eac3,
       es: None,
     })
   }
@@ -1423,15 +1448,9 @@ fn ts_ac3_chain_samples(
   layout : TsLayout,
   pid : Int32,
   facts : TsEsFacts,
+  eac3~ : Bool,
 ) -> Int64? {
   if layout.capped || layout.timing.stop != "trailing" {
-    return None
-  }
-  let per = match facts.ac3_samples_per_frame {
-    None => return None
-    Some(v) => v
-  }
-  if per <= 0L || facts.ac3_frame_len is None {
     return None
   }
   let st = match ts_payload_timing(layout, pid) {
@@ -1444,11 +1463,40 @@ fn ts_ac3_chain_samples(
     st.ac3_carry.length() != 0 {
     return None
   }
+  if eac3 {
+    // E-AC-3：每帧块数按 numblkscod 逐帧累计（ts_ac3_feed），帧长逐帧可变、无固定每帧采样数
+    return if st.ac3_samples > 0L { Some(st.ac3_samples) } else { None }
+  }
+  let per = match facts.ac3_samples_per_frame {
+    None => return None
+    Some(v) => v
+  }
+  if per <= 0L || facts.ac3_frame_len is None {
+    return None
+  }
   // 帧数 × 每帧采样数：先比后乘
   if st.ac3_frames > 9223372036854775807L / per {
     return None
   }
   Some(st.ac3_frames * per)
+}
+
+///|
+/// AC-3 / E-AC-3 帧链时长（采样数 ÷ 采样率）
+fn ts_ac3_chain_duration(
+  layout : TsLayout,
+  pid : Int32,
+  facts : TsEsFacts,
+  eac3~ : Bool,
+) -> Duration? {
+  let n = match ts_ac3_chain_samples(layout, pid, facts, eac3~) {
+    None => return None
+    Some(v) => v
+  }
+  match facts.sample_rate {
+    Some(rate) if rate > 0 => Duration::make(units=n, timescale=rate.to_int64())
+    _ => None
+  }
 }
 
 ///|
@@ -1525,7 +1573,8 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
     None => Some("stream_type 0x" + ts_hex2(s.stream_type))
   }
   let ac3 = s.stream_type == 0x81 && s.ac3
-  let kind = if ac3 { 1 } else { ts_kind(s.stream_type) }
+  let eac3 = s.stream_type == 0x87 && s.eac3
+  let kind = if ac3 || eac3 { 1 } else { ts_kind(s.stream_type) }
   match kind {
     0 =>
       Track::Video({
@@ -1595,16 +1644,19 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
         id: s.pid,
         codec: if ac3 {
           Some("ac3")
+        } else if eac3 {
+          Some("eac3")
         } else {
           ts_codec(s.stream_type)
         },
         codec_id,
         title: None,
         language: s.language,
-        // 源时长：AC-3 整条帧链的采样数 ÷ 采样率（PID 载荷当连续流数同步帧，链断 / 末帧不全不给）
+        // 源时长：AC-3 / E-AC-3 整条帧链的采样数 ÷ 采样率（PID 载荷当连续流数同步帧，链断 / 末帧不全不给）
         duration: match s.es {
           Some(e) =>
-            match (ts_ac3_chain_samples(layout, s.pid, e), e.sample_rate) {
+            match
+              (ts_ac3_chain_samples(layout, s.pid, e, eac3~), e.sample_rate) {
               (Some(n), Some(rate)) if rate > 0 && n > 0L =>
                 Duration::make(units=n, timescale=rate.to_int64())
               _ => None
@@ -1612,9 +1664,22 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
           None => None
         },
         playback_duration: None,
-        // AC-3 声明码率：两帧互证后的首帧头 → 帧长 × 8 × 采样率 ÷ 1536（ETSI TS 102 366 表 4.13）；其它不给
+        // AC-3 声明码率：两帧互证后的首帧头 → 帧长 × 8 × 采样率 ÷ 1536（ETSI TS 102 366 表 4.13）；
+        // E-AC-3 帧长逐帧可变、无声明码率 → 闭合 PES 的帧数据字节 × 8 ÷ 时长（与视频轨同一实测口径）；其它不给
         bitrate: match s.es {
-          Some(e) => e.ac3_bitrate
+          Some(e) =>
+            if eac3 {
+              match ts_payload_bytes_of(layout, s.pid) {
+                None => None
+                Some(bytes) =>
+                  match ts_ac3_chain_duration(layout, s.pid, e, eac3~) {
+                    None => None
+                    Some(d) => iso_bitrate_of(bytes, Some(d))
+                  }
+              }
+            } else {
+              e.ac3_bitrate
+            }
           None => None
         },
         // AC-3 两帧头互证后才给；没取到与接线前逐字相同
@@ -1629,7 +1694,7 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
         bit_depth: None,
         // 每声道源采样数：AC-3 整条帧链数帧（帧数 × 1536；见 ts_ac3_chain_samples）；其它不给
         samples: match s.es {
-          Some(e) => ts_ac3_chain_samples(layout, s.pid, e)
+          Some(e) => ts_ac3_chain_samples(layout, s.pid, e, eac3~)
           None => None
         },
         created: None,

@@ -508,7 +508,7 @@ async test "fx9）trun version 2 → None；trun version 1 且无合成偏移 �
 }
 
 ///|
-async test "fx10）trun 未支持位 bit12（0x1000）→ None；trun 版本 1 + 合成偏移位（0x800）→ 留空（对照）" {
+async test "fx10）trun 未支持位 bit12（0x1000）→ 留空（字段级畸形，源时长也不给）；trun 版本 1 + 合成偏移位（0x800）→ 呈现跨度留空、容器时长回退最长轨源时长 2859/12800" {
   let b12 = fx(1, 0L, [811, 512, 512]).with_trun(extra=0x1000)
   let f = fx_file(zfs_moov(), fx_with(fx_two(), 0, 0, b12))
   fx_check_bytes(f, 0, b12)
@@ -537,7 +537,8 @@ async test "fx10）trun 未支持位 bit12（0x1000）→ None；trun 版本 1 +
   )
   let r2 = probe_bytes(f2.bytes)
   fx_check_tracks(f2, r2)
-  assert_eq(r2.duration, None, msg="trun 版本 1 带合成偏移 → 留空")
+  // 合成偏移只挪呈现位置 → 呈现跨度留空；mvhd 为 0 时容器时长回退最长轨源时长（本夹具 = 2859 / 12800）
+  assert_eq(r2.duration, Some({ units: 2859, timescale: 12800, }))
 }
 
 ///|

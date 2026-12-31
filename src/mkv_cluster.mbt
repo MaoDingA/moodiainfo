@@ -24,7 +24,8 @@ let mkv_cluster_cap : Int32 = 8388608
 let mkv_payload_total_cap : Int64 = 16777216L
 
 ///|
-/// 逐轨记录的不同时间戳间隔上限：超过即视为间隔不固定（不再逐个收，也不因此丢弃已记的）。
+/// 逐轨记录的不同显示时间戳上限（精确间隔集只对前这么多个不同值成立）；超过即标 overflow，
+/// 但 min / max / 锚点 gcd / 计数继续流式累计——恒定间隔由「max − min == g × (count − 1)」精确证明，与集合无关。
 let mkv_max_distinct_deltas : Int32 = 64
 
 ///|
@@ -59,6 +60,13 @@ priv struct MkvTrackPayload {
   /// 块顺序 ≠ 显示顺序（B 帧）：跨度与间隔都按排序后的值算；超过 mkv_max_distinct_deltas 个不同值 → overflow
   ts_set : Array[Int64]
   mut ts_overflow : Bool
+  /// 流式事实（每个带时间戳的块都更新，与集合是否溢出无关）：最小 / 最大显示时间戳、时间戳个数、
+  /// 锚点（首个时间戳）与「全部时间戳 − 锚点」的 gcd（格点间距 g；首个块之后 g = 0 表示只有一个点）
+  mut ts_min : Int64
+  mut ts_max : Int64
+  mut ts_count : Int64
+  mut ts_anchor : Int64
+  mut ts_gcd : Int64
   /// 首块帧数据的前 N 字节（无 lacing 的块才有意义）与 SimpleBlock 关键帧标志（BlockGroup > Block 没有 → None）
   mut first_data : Bytes?
   mut first_keyframe : Bool?
@@ -75,6 +83,11 @@ fn mkv_payload_default() -> MkvTrackPayload {
     bytes: 0L,
     ts_set: [],
     ts_overflow: false,
+    ts_min: 0L,
+    ts_max: 0L,
+    ts_count: 0L,
+    ts_anchor: 0L,
+    ts_gcd: 0L,
     first_data: None,
     first_keyframe: None,
     first_size: -1L,
@@ -131,9 +144,10 @@ fn mkv_payload_add(
   }
   match abs_ns {
     None => ()
-    Some(ns) =>
+    Some(ns) => {
       // 升序插入（不同值才收；有界，满了即 overflow）
-      if !x.ts_overflow && !x.ts_set.contains(ns) {
+      let was_overflow = x.ts_overflow
+      if !was_overflow && !x.ts_set.contains(ns) {
         if x.ts_set.length() < mkv_max_distinct_deltas {
           let mut i = 0
           while i < x.ts_set.length() && x.ts_set[i] < ns {
@@ -144,11 +158,76 @@ fn mkv_payload_add(
           x.ts_overflow = true
         }
       }
+      // 流式事实：min / max / 锚点 gcd（差值按绝对值，时间戳非负但锚点可能更大）
+      if x.ts_count == 0L {
+        x.ts_min = ns
+        x.ts_max = ns
+        x.ts_anchor = ns
+        x.ts_gcd = 0L
+      } else {
+        if ns < x.ts_min {
+          x.ts_min = ns
+        }
+        if ns > x.ts_max {
+          x.ts_max = ns
+        }
+        let diff = if ns >= x.ts_anchor {
+          ns - x.ts_anchor
+        } else {
+          x.ts_anchor - ns
+        }
+        x.ts_gcd = if x.ts_gcd == 0L { diff } else { mkv_gcd(x.ts_gcd, diff) }
+      }
+      // 计数：集合未溢出 = 不同值个数；刚溢出的那一块是新值 → 集合上限 + 1；溢出后按块数
+      //（重复时间戳会让唯一性证明失败，正是想要的）
+      if x.ts_overflow {
+        if was_overflow {
+          x.ts_count = x.ts_count + 1L
+        } else {
+          x.ts_count = x.ts_set.length().to_int64() + 1L
+        }
+      } else {
+        x.ts_count = x.ts_set.length().to_int64()
+      }
+    }
   }
 }
 
 ///|
-/// 排序后相邻显示时间戳的不同间隔（纳秒，升序）；时间戳集合溢出 → None。
+/// 二进制 gcd（非负输入；任一为 0 → 另一方）
+fn mkv_gcd(a : Int64, b : Int64) -> Int64 {
+  let mut x = a
+  let mut y = b
+  while y != 0L {
+    let t = x % y
+    x = y
+    y = t
+  }
+  x
+}
+
+///|
+/// 唯一块间隔的精确证明（纳秒）：时间戳 ≥ 2 个且全部落在以 g（锚点 gcd）为间距的格点上、且
+/// max − min == g × (count − 1)（每个格点恰有一个块；重复时间戳 → 差值 0 → g = 0 → 不成立）→ Some(g)；
+/// 否则 None。O(1)、与时间戳集合是否溢出无关；块顺序 ≠ 显示顺序也不影响（只用 min / max / gcd / 计数）。
+fn mkv_payload_interval_ns(x : MkvTrackPayload) -> Int64? {
+  if x.ts_count < 2L || x.ts_gcd <= 0L {
+    return None
+  }
+  let span = x.ts_max - x.ts_min
+  // 先比后乘：g × (count − 1) 不回绕
+  if x.ts_count - 1L > 9223372036854775807L / x.ts_gcd {
+    return None
+  }
+  if span == x.ts_gcd * (x.ts_count - 1L) {
+    Some(x.ts_gcd)
+  } else {
+    None
+  }
+}
+
+///|
+/// 排序后相邻显示时间戳的不同间隔（纳秒，升序）；时间戳集合溢出 → None（精确集只在 ≤ 上限时成立）。
 fn mkv_payload_intervals(x : MkvTrackPayload) -> Array[Int64]? {
   if x.ts_overflow || x.ts_set.length() < 2 {
     None
@@ -339,33 +418,43 @@ fn mkv_wants_payload(p : MkvPlan) -> Bool {
 ///|
 /// 纳秒时长：排序后首末显示时间戳跨度 + 间隔；间隔只认唯一（或轨声明的可信 DefaultDuration）。
 /// 时间戳不足两个 / 集合溢出 / 间隔不唯一且无可信声明 → None。
+
+///|
+/// 纳秒时长：末显示时间戳 − 首显示时间戳 + 一个间隔；间隔只认精确证明的唯一间隔（mkv_payload_interval_ns，
+/// 与集合溢出无关），不唯一时退回轨声明的可信 DefaultDuration；都没有 → None。
 fn mkv_payload_duration_ns(x : MkvTrackPayload, default_ns~ : Int64?) -> Int64? {
-  if x.ts_overflow || x.ts_set.length() < 2 {
+  if x.ts_count < 2L {
     return None
   }
-  let first = x.ts_set[0]
-  let last = x.ts_set[x.ts_set.length() - 1]
-  let intervals = match mkv_payload_intervals(x) {
+  let interval = match mkv_payload_interval_ns(x) {
+    Some(g) => Some(g)
+    None => default_ns
+  }
+  let d = match interval {
     None => return None
     Some(v) => v
   }
-  let interval = if intervals.length() == 1 {
-    Some(intervals[0])
-  } else {
-    default_ns
+  // 先比后加：跨度 + 间隔不回绕
+  if d <= 0L || x.ts_max - x.ts_min > 9223372036854775807L - d {
+    return None
   }
-  match interval {
-    None => None
-    Some(d) => if d > 0L { Some(last - first + d) } else { None }
-  }
+  Some(x.ts_max - x.ts_min + d)
 }
 
 ///|
-/// 块显示时间戳间隔是否固定：时间戳 ≥ 2 且只有一个不同间隔 → true；≥ 2 个 → false；不足 / 溢出 → None。
+/// 块显示时间戳间隔是否固定：时间戳 ≥ 2 → 唯一间隔证明成立 true / 不成立 false（集合溢出同样可判）；不足 → None。
 fn mkv_payload_constant(x : MkvTrackPayload) -> Bool? {
-  match mkv_payload_intervals(x) {
-    None => None
-    Some(v) => if v.length() == 1 { Some(true) } else { Some(false) }
+  if x.ts_count < 2L {
+    return None
+  }
+  match mkv_payload_interval_ns(x) {
+    Some(_) => Some(true)
+    None =>
+      // 集合未溢出时精确集里只有一个间隔就是唯一（与证明等价，这里保持原集合口径的交叉核）
+      match mkv_payload_intervals(x) {
+        Some(v) if v.length() == 1 => Some(true)
+        _ => Some(false)
+      }
   }
 }
 
@@ -584,9 +673,8 @@ fn mkv_payload_sampling(t : MkvTrack, payload_ok~ : Bool) -> VideoSampling? {
   }
   let samples = if x.laced { None } else { Some(x.count) }
   let constant = mkv_payload_constant(x)
-  let last : Duration? = match mkv_payload_intervals(x) {
-    Some(v) if v.length() == 1 && v[0] > 0L =>
-      Duration::make(units=v[0], timescale=1000000000L)
+  let last : Duration? = match mkv_payload_interval_ns(x) {
+    Some(g) if g > 0L => Duration::make(units=g, timescale=1000000000L)
     _ => None
   }
   if samples is None && constant is None && last is None {
