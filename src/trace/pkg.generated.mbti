@@ -1,0 +1,71 @@
+// Generated file, DON'T EDIT IT
+package "MaoDingA/moodiainfo/trace"
+
+import {
+  "MaoDingA/moodiainfo",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn detect_format(BytesView) -> String
+
+pub fn tr_count_nodes(Array[TraceNode]) -> Int32
+
+pub fn trace_bytes(Bytes, limits? : TraceLimits) -> TraceReport
+
+pub async fn trace_reader(&@moodiainfo.Reader, limits? : TraceLimits) -> TraceReport raise @moodiainfo.ReaderError
+
+pub let trace_schema_version : String
+
+pub fn trace_to_json(TraceReport) -> @json.Json
+
+pub fn trace_to_json_string(TraceReport, indent? : Int32) -> String
+
+pub fn trace_to_text(TraceReport) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct TraceField {
+  key : String
+  value : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TraceLimits {
+  max_depth : Int32
+  max_nodes : Int32
+  max_bytes : Int64
+}
+pub fn TraceLimits::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TraceNode {
+  kind : String
+  name : String
+  offset : Int64
+  size : Int64
+  header_size : Int32
+  size_known : Bool
+  truncated : Bool
+  fields : Array[TraceField]
+  children : Array[TraceNode]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TraceReport {
+  schema_version : String
+  format : String
+  total_size : Int64
+  bytes_analyzed : Int64
+  truncated : Bool
+  stop_reason : String?
+  limits : TraceLimits
+  nodes : Array[TraceNode]
+}
+
+// Type aliases
+
+// Traits
