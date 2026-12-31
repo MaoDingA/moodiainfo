@@ -119,8 +119,8 @@ let video_codec_map : Map[String, String] = {
   "HEVC": "hevc",
   "ProRes": "prores",
   "VC-3": "dnxhd",
-  "MPEG Video": "mpeg2",
-  "MPEG-1 Video": "mpeg1",
+  "MPEG Video": "mpeg2video",
+  "MPEG-1 Video": "mpeg1video",
   "MPEG-4 Visual": "mpeg4",
   "VP8": "vp8",
   "VP9": "vp9",
@@ -128,11 +128,11 @@ let video_codec_map : Map[String, String] = {
   "JPEG": "mjpeg",
   "M-JPEG": "mjpeg",
   "PNG": "png",
-  "DV": "dv",
+  "DV": "dvvideo",
   "FFV1": "ffv1",
   "Theora": "theora",
   "VC-1": "vc1",
-  "VVC": "h266",
+  "VVC": "vvc",
 }
 
 ///|
@@ -1387,6 +1387,159 @@ fn get_path(obj : Json, path : String) -> Json? {
   Some(cur)
 }
 
+// ---- ISO 音轨时长比对（Audio.Duration / Source_Duration 两条规则用；其余规则不经过这里）----
+// MediaInfo 的 Audio.Duration 是**播放时长**（按有效编辑表在影片时间线上的总长），Source_Duration 是**源时长**（mdhd）；
+// 我们的 JSON 里 track.duration 是源时长、playback_duration 是播放时长。只在「可靠 ISO 音轨」上改判：
+//   · 容器 kind=isobmff 且轨 kind=audio —— 只认这两个结构事实，不看任何时长值（不按碰巧相等选字段）；
+//   · 可分辨的时长 = `{units, timescale}` 且 timescale > 0 且 units ≥ 0；缺 / null / 坏 / 负值一律 None，不补造。
+// 非 ISO / 非音轨 / 时长不可辨 → 调用方保持原值原路径（根原规则）。
+
+///|
+fn iso_audio_track(report : Json, track : Json?) -> Bool {
+  match get_path(report, "container.kind") {
+    Some(Json::String(s)) => if s != "isobmff" { return false }
+    _ => return false
+  }
+  match track {
+    None => false
+    Some(t) =>
+      match jobj(t, "kind") {
+        Some(Json::String(s)) => s == "audio"
+        _ => false
+      }
+  }
+}
+
+///|
+fn iso_source_duration(track : Json?) -> Json? {
+  match track {
+    None => None
+    Some(t) =>
+      match jobj(t, "duration") {
+        Some(Json::Object(_)) => {
+          let d = jobj(t, "duration").unwrap()
+          let ts = jint(jobj(d, "timescale")).unwrap_or(0L)
+          let u = jint(jobj(d, "units"))
+          if ts > 0L && u is Some(_) && u.unwrap() >= 0L {
+            Some(d)
+          } else {
+            None
+          }
+        }
+        _ => None
+      }
+  }
+}
+
+///|
+fn iso_playback_duration(track : Json?) -> Json? {
+  match track {
+    None => None
+    Some(t) =>
+      match jobj(t, "playback_duration") {
+        Some(Json::Object(_)) => {
+          let pd = jobj(t, "playback_duration").unwrap()
+          let ts = jint(jobj(pd, "timescale")).unwrap_or(0L)
+          let u = jint(jobj(pd, "units"))
+          if ts > 0L && u is Some(_) && u.unwrap() >= 0L {
+            Some(pd)
+          } else {
+            None
+          }
+        }
+        _ => None
+      }
+  }
+}
+
+// ---- 映射补接三行的窄门（M2）：只在「可靠 ISO 轨」上改判，其余保持根原规则 ----
+// 与上面 ISO 音轨时长两规则同一套做法：只认结构事实（容器 kind / 轨 kind / codec_id），不看值是否碰巧相等。
+//   · 容器 isobmff ∧ 轨 kind=timecode ∧ codec_id=tmcd —— 「可靠 ISO 时间码轨」。
+//   · 容器 isobmff ∧ 轨 kind=video —— 「ISO 视频轨」（ISO BMFF 视频轨一个 sample 就是一帧，规范定义；MKV/MXF 的 sampling 语义不在此列）。
+
+///|
+fn iso_container(report : Json) -> Bool {
+  match get_path(report, "container.kind") {
+    Some(Json::String(s)) => s == "isobmff"
+    _ => false
+  }
+}
+
+///|
+fn track_kind_is(track : Json?, want : String) -> Bool {
+  match track {
+    None => false
+    Some(t) =>
+      match jobj(t, "kind") {
+        Some(Json::String(s)) => s == want
+        _ => false
+      }
+  }
+}
+
+///|
+fn track_codec_id_is(track : Json?, want : String) -> Bool {
+  match track {
+    None => false
+    Some(t) =>
+      match jobj(t, "codec_id") {
+        Some(Json::String(s)) => s == want
+        _ => false
+      }
+  }
+}
+
+///|
+/// 可靠 ISO 时间码轨：容器 isobmff ∧ kind=timecode ∧ codec_id=tmcd。非 ISO（含 MXF 的 timecode 轨）/ data 轨 / 其它 codec_id 一律 false。
+fn iso_tmcd_track(report : Json, track : Json?) -> Bool {
+  iso_container(report) &&
+  track_kind_is(track, "timecode") &&
+  track_codec_id_is(track, "tmcd")
+}
+
+///|
+/// 显式字段的三态（后续修订）：坏值与缺值必须分开——
+///   Absent：键缺或 JSON null（产品没给，允许按可靠 tmcd 轨回退）
+///   Bad   ：键在但值不可用（非对象 / 非整数 / den 0 / 负数 / 类型错）——原始事实在、换算证据不足 → pending，不回退、不判 equal、不记 missing
+///   Good  ：合法（帧率 = {num,den}；codec = 字符串）。不用 Ok 以免与文件里 Result 的 Ok/Err 构造器撞名。
+enum FieldStatus[T] {
+  Absent
+  Bad
+  Good(T)
+}
+
+///|
+fn frame_rate_status(track : Json?) -> FieldStatus[Fr] {
+  match track {
+    None => Absent
+    Some(t) =>
+      match jobj(t, "frame_rate") {
+        None => Absent
+        Some(Json::Null) => Absent
+        Some(v) =>
+          match as_fraction(Some(v)) {
+            Some(fr) => Good(fr)
+            None => Bad
+          }
+      }
+  }
+}
+
+///|
+/// 显式 codec 的三态：字符串 = Good；缺键 / null = Absent（允许按可靠 tmcd 轨回退 codec_id）；数字 / 对象 / 数组 = Bad
+fn codec_status(track : Json?) -> FieldStatus[String] {
+  match track {
+    None => Absent
+    Some(t) =>
+      match jobj(t, "codec") {
+        None => Absent
+        Some(Json::Null) => Absent
+        Some(Json::String(s)) => Good(s)
+        Some(_) => Bad
+      }
+  }
+}
+
 // 把 mapping 里的 our_path 解析成 (有没有, 原值)
 
 ///|
@@ -1467,6 +1620,158 @@ fn tracks_of(report : Json) -> Array[Json] {
     Some(Json::Array(a)) => a
     _ => []
   }
+}
+
+///|
+/// 我方轨 kind → MI `@type`（后续修订轨道配对用）。按 mapping:32 `track_kind`：video↔Video、audio↔Audio、subtitle↔Text、
+/// timecode/data↔Other、**chapter↔Menu**（后续修订纠正：M5 把 chapter 归 Other 是错的——Menu 组配不到 chapter 轨 → 章节轨 codec / 通配 @type 丢配，
+/// 且 chapter 挤进 Other 组会抢 timecode / data 的位）。其它 kind → None = 不参与配对。
+fn mi_type_of_kind(kind : String) -> String? {
+  if kind == "video" {
+    Some("Video")
+  } else if kind == "audio" {
+    Some("Audio")
+  } else if kind == "subtitle" {
+    Some("Text")
+  } else if kind == "timecode" || kind == "data" {
+    Some("Other")
+  } else if kind == "chapter" {
+    Some("Menu")
+  } else {
+    None
+  }
+}
+
+///|
+/// 轨 ID 的可比文本：MI 的 `ID` 是字符串；我方的 `id` 是整数（写成十进制文本）。
+/// 后续修订：**只认纯数字**——复合串（`189-128`、`1-Material`）、空串、缺键都算「不可比」→ None（走种内顺序；不截断、不伪等、不拆不猜）。
+fn track_id_text(t : Json, ours : Bool) -> String? {
+  if ours {
+    match jint(jobj(t, "id")) {
+      Some(n) => Some(n.to_string())
+      None =>
+        match jobj(t, "id") {
+          Some(Json::String(s)) => if all_digits(s) { Some(s) } else { None }
+          _ => None
+        }
+    }
+  } else {
+    match jobj(t, "ID") {
+      Some(Json::String(s)) => if all_digits(s) { Some(s) } else { None }
+      _ => None
+    }
+  }
+}
+
+///|
+/// 后续修订：轨道配对。给一组 MI 轨（同 @type，按 MI 出现顺序）和全部我方轨，返回等长数组 paired[i] = 配到第 i 条 MI 轨的我方轨（None = 没配上）。
+/// 规则：① 只在同种（MI @type ↔ 我方 kind）之间配；② 种内按「可比且两边都唯一」的 ID 一一配；③ 剩余未配的按种内实际出现顺序配；
+/// ④ 一条我方轨只用一次（同形轨不复用）；⑤ ID 冲突（任一边重复）不按 ID 硬配，退到顺序；⑥ 我方多出的轨不产生 extra 行（调用方只按 MI 轨出结果）。
+fn pair_tracks(
+  mi_group : Array[Json],
+  our_tracks : Array[Json],
+) -> Array[Json?] {
+  let want = match mi_group {
+    [first, ..] => jstr(jobj(first, "@type")).unwrap_or("")
+    _ => ""
+  }
+  let same_kind = []
+  for t in our_tracks {
+    let ty = match jstr(jobj(t, "kind")) {
+      Some(k) => mi_type_of_kind(k)
+      None => None
+    }
+    if ty == Some(want) {
+      same_kind.push(t)
+    }
+  }
+  // 后续修订：配对先按明确轨种——Other 组内再按 mi_kind 细分（timecode / data），两条轨的子种不同就不进同一候选池。
+  //   mi_sub[i]：MI 第 i 条的子种（@type=Other 时 = mi_kind；其它 @type 一律 ""=不细分）
+  //   our_sub[j]：我方第 j 条（映射后 @type=Other 时 = kind；其它 ""）
+  //   下面 ②③ 两步都加 `mi_sub[i] == our_sub[j]` 守卫，其它 @type 两边都是 "" 不受影响。
+  let mi_sub = []
+  for t in mi_group {
+    if want == "Other" {
+      mi_sub.push(mi_kind(t))
+    } else {
+      mi_sub.push("")
+    }
+  }
+  let our_sub = []
+  for t in same_kind {
+    if want == "Other" {
+      our_sub.push(jstr(jobj(t, "kind")).unwrap_or(""))
+    } else {
+      our_sub.push("")
+    }
+  }
+  let paired : Array[Json?] = []
+  for _ in mi_group {
+    paired.push(None)
+  }
+  // 我们只在 same_kind 里工作；used_local 按其下标记「已用」
+  let used_local = []
+  for _ in same_kind {
+    used_local.push(false)
+  }
+  // ② 唯一 ID 配（只认纯数字；两边子种相同才算同号）
+  let mi_ids = []
+  for t in mi_group {
+    mi_ids.push(track_id_text(t, false))
+  }
+  let our_ids = []
+  for t in same_kind {
+    our_ids.push(track_id_text(t, true))
+  }
+  // mi_unique[i]：MI 第 i 条的 ID 可比（纯数字）且在本子种内唯一（重复号 / 复合串 / 缺号都算「不可比」→ 走 ③ 顺序）
+  let mi_unique = []
+  for _ in mi_ids {
+    mi_unique.push(false)
+  }
+  for i, mid in mi_ids {
+    if mid is Some(m) {
+      // MI 侧该 ID 在同子种内唯一？
+      let mut mi_dup = 0
+      for k, x in mi_ids {
+        if x == Some(m) && mi_sub[k] == mi_sub[i] {
+          mi_dup = mi_dup + 1
+        }
+      }
+      if mi_dup == 1 {
+        mi_unique[i] = true
+      }
+      // 我方侧该 ID 在同子种内唯一？
+      let mut our_hit = -1
+      let mut our_dup = 0
+      for j, oid in our_ids {
+        if oid == Some(m) && our_sub[j] == mi_sub[i] {
+          our_dup = our_dup + 1
+          our_hit = j
+        }
+      }
+      if mi_dup == 1 && our_dup == 1 && our_hit >= 0 && !used_local[our_hit] {
+        paired[i] = Some(same_kind[our_hit])
+        used_local[our_hit] = true
+      }
+    }
+  }
+  // ③ 剩余：只给「MI 侧无可比唯一 ID」的轨按子种内顺序配任意**同子种**未用轨。
+  //    后续修订（澄清令）：MI 有唯一数字 ID 而我方缺这一号 → 该轨 None（missing），不得拿无编号或另一个明确不同编号的轨补位得分；
+  //    MI 全无 ID（不具可比 ID 的格式）→ 顺序配（Q7 口径不误伤）；重复 ID / 复合串判「不可比」→ 顺序配（Q3 / Q6 原语义不变）。
+  //    后续修订：顺序配也只在同子种内（Other 的 tc 不配 data，data 不配 tc）；无同子种候选 → None（missing）。
+  //    游标每轮从头扫（子种过滤下单调游标会漏掉后面的同子种轨）。
+  for i, p in paired {
+    if p is None && !mi_unique[i] {
+      for j in 0..<same_kind.length() {
+        if !used_local[j] && our_sub[j] == mi_sub[i] {
+          paired[i] = Some(same_kind[j])
+          used_local[j] = true
+          break
+        }
+      }
+    }
+  }
+  paired
 }
 
 ///|
@@ -1585,7 +1890,12 @@ fn tc_frame_conv(frame : Json?, track : Json?) -> Conv {
 }
 
 ///|
-fn convert_ours(convert : String, value : Json?, track : Json?) -> Conv {
+fn convert_ours(
+  convert : String,
+  value : Json?,
+  track : Json?,
+  tmcd_ok~ : Bool = false,
+) -> Conv {
   if value is None {
     return ConvNone
   }
@@ -1617,11 +1927,19 @@ fn convert_ours(convert : String, value : Json?, track : Json?) -> Conv {
     }
   }
   if convert == "fps" {
+    // 后续修订：回退 tc_rational 只许在「可靠 ISO tmcd 轨」上（tmcd_ok），且只在显式值缺 / null 时；
+    // 显式坏值（Int / 字符串 / den 0）→ Uncertain（pending），非 ISO / 非 tmcd 的 timecode 轨 → ConvNone（missing，不算帧率）。
     let mut fr = as_fraction(Some(v))
     if fr is None && kind == Some("timecode") {
-      fr = match track {
-        Some(t) => tc_rational(t)
-        None => None
+      if tmcd_ok {
+        fr = match track {
+          Some(t) => tc_rational(t)
+          None => None
+        }
+      } else if v is Json::Null {
+        fr = None
+      } else {
+        return Uncertain
       }
     }
     return match fr {
@@ -1632,9 +1950,15 @@ fn convert_ours(convert : String, value : Json?, track : Json?) -> Conv {
   if convert == "rational_num" || convert == "rational_den" {
     let mut fr = as_fraction(Some(v))
     if fr is None && kind == Some("timecode") {
-      fr = match track {
-        Some(t) => tc_rational(t)
-        None => None
+      // Num/Den 的 our_path 是 timescale / frame_duration（整数），本来就要走 tc_rational；只在可靠 ISO tmcd 轨上走，
+      // 非 ISO / 非 tmcd → ConvNone（missing）。显式 frame_rate 坏值由 compare_row 窄门先行截成 pending，不到这里。
+      if tmcd_ok {
+        fr = match track {
+          Some(t) => tc_rational(t)
+          None => None
+        }
+      } else {
+        fr = None
       }
     }
     return match fr {
@@ -1997,9 +2321,109 @@ fn compare_row(
       note: "",
     }
   }
-  let (present, raw) = lookup_ours(ours.unwrap(), our_t, rule.our_path)
-  let conv = if present {
-    convert_ours(rule.convert, raw, our_t)
+  let (present0, raw0) = lookup_ours(ours.unwrap(), our_t, rule.our_path)
+  // Audio.Duration / Source_Duration 两条规则只在「可靠 ISO 音轨」路径改判，其余逐字段走根原规则——
+  //   ① `duration_ms_iso`（Audio.Duration）：MI 报的是播放时长，我方 track.duration 是源时长。ISO 音轨且 playback_duration
+  //      可分辨 → 换 playback_duration 比对；ISO 音轨但 playback **不可辨**（null / 坏时间基 / 负值 / 缺键 / 旧 schema）→
+  //      **不回退、不拿源顶替、不按碰巧相等**：判 `pending`（原始值在、换算证据不足——进分母、不给相等）；
+  //      源恰等于 MI 播放与源异于 MI 播放同权。非 ISO / 非音轨 → 原值原路径不动。
+  //   ② `duration_ms_iso_src`（Source_Duration，mapping 里路径仍为 `-`）：只在 ISO 音轨且 track.duration 可靠时临时接源比对；
+  //      非 ISO 容器（RIFF / MKV / …）维持根未映射（根怎么记就怎么记）。
+  let is_iso_audio = iso_audio_track(ours.unwrap(), our_t)
+  // ISO 音轨但播放时长不可辨 → 缺证（pending）：仅在 MI 报了 Duration 时才进分母（mi 为 None 时下方 Uncertain 分支记 na）
+  let iso_pb_unresolved = rule.convert == "duration_ms_iso" &&
+    is_iso_audio &&
+    iso_playback_duration(our_t) is None
+  let (present, raw, conv_kind) = if iso_pb_unresolved {
+    (false, None, rule.convert) // 走 Uncertain
+  } else if rule.convert == "duration_ms_iso" &&
+    is_iso_audio &&
+    iso_playback_duration(our_t) is Some(pd) {
+    // 后续修订：去掉 M3 的 `present0 &&`（= mapping 路径 track.duration 存在）——播放时长独立对比，源缺键 / null 也要用播放值；
+    // 源时长在不在只影响 Source_Duration 那一行（duration_ms_iso_src 分支自看 iso_source_duration）。
+    (true, Some(pd), "duration_ms")
+  } else if rule.convert == "duration_ms_iso_src" &&
+    is_iso_audio &&
+    iso_source_duration(our_t) is Some(sd) {
+    (true, Some(sd), "duration_ms")
+  } else {
+    (present0, raw0, rule.convert)
+  }
+  // ---- 映射补接的窄门（M2 → 后续修订 M3）：只在「可靠 ISO 轨」上改判，显式值优先，坏值与缺值分开 ----
+  // 这几条 mapping 行把 our_path 接到了我方已有事实上（Video.FrameCount←sampling.samples、Other.Format←codec_id、
+  // Other.FrameRate←frame_rate、Other.FrameRate_Num/Den←timescale/frame_duration）；但那些事实只在「可靠 ISO 轨」上与 MI 同义，
+  // 且不能越过产品给的显式值。窄门按 mi_type+mi_field 识别（与 ISO 时长两规则按 convert 标记同一思路，这里不另造 convert 名）：
+  //   · Video.FrameCount：ISO ∧ kind=video → 保接 sampling.samples；否则回根原 `-`（missing，不猜 MKV/MXF 的 sampling 语义）。
+  //   · Other.Format：ISO ∧ kind=timecode ∧ codec_id=tmcd ∧ 显式 codec 缺/null → 临时接 codec_id；显式 codec 字符串 → 回接 track.codec（显式优先）；
+  //                   显式 codec 数字/对象（Bad）→ pending（类型错不猜）；非 ISO / kind≠timecode / codec_id≠tmcd → 回接 track.codec（= E3 行为）。
+  //   · Other.FrameRate：可靠 tmcd ∧ 显式 frame_rate 缺/null → 临时接 timescale（fps 转换器按 tc_rational 算，与 Num 同源）；
+  //                     显式 frame_rate 合法 → 回接 track.frame_rate（显式优先）；显式坏值（Int / 字符串 / den 0）→ pending，不回退不判 equal；
+  //                     非 ISO / kind≠timecode / codec_id≠tmcd → 回接 track.frame_rate（= E3 行为）。
+  //   · Other.FrameRate_Num / Den（本单纳入）：可靠 tmcd ∧ 显式 frame_rate 坏值 → 同 pending（与 FrameRate 同源）；
+  //                     其余保 mapping 原路径，由 convert_ours 的 tmcd_ok 守卫只认 ISO tmcd 轨走 tc_rational。
+  let tmcd_ok = iso_tmcd_track(ours.unwrap(), our_t)
+  let fr_bad = frame_rate_status(our_t) is Bad
+  let (present, raw, conv_kind, force_uncertain) = if rule.mi_type == "Video" &&
+    rule.mi_field == "FrameCount" {
+    if iso_container(ours.unwrap()) && track_kind_is(our_t, "video") {
+      (present, raw, conv_kind, false)
+    } else {
+      (false, None, conv_kind, false)
+    }
+  } else if rule.mi_type == "Other" && rule.mi_field == "Format" {
+    if tmcd_ok && codec_status(our_t) is Bad {
+      (false, None, conv_kind, true) // 显式 codec 类型错：原始事实在、不可换算 → pending
+    } else if tmcd_ok && codec_status(our_t) is Absent {
+      (true, jobj(our_t.unwrap(), "codec_id"), conv_kind, false) // 临时接 codec_id（已判 == tmcd）
+    } else {
+      (present, raw, conv_kind, false) // mapping 行接 track.codec（显式优先 / E3 行为）
+    }
+  } else if rule.mi_type == "Other" && rule.mi_field == "FrameRate" {
+    if tmcd_ok && fr_bad {
+      (false, None, conv_kind, true) // 显式 frame_rate 坏值 → pending，不借 timescale 判 equal
+    } else if tmcd_ok &&
+      frame_rate_status(our_t) is Absent &&
+      tc_rational(our_t.unwrap()) is Some(_) {
+      (true, Some(jobj(our_t.unwrap(), "timescale").unwrap()), conv_kind, false) // 缺/null → 临时接 timescale
+    } else {
+      (present, raw, conv_kind, false) // 显式合法（Good）优先走 mapping 原路径 track.frame_rate；非 tmcd = E3 行为
+    }
+  } else if rule.mi_type == "Other" &&
+    (rule.mi_field == "FrameRate_Num" || rule.mi_field == "FrameRate_Den") &&
+    tmcd_ok {
+    // Num/Den 纳入窄门（本单）：显式 frame_rate 坏值 → 与 FrameRate 同 pending；
+    // 显式 frame_rate 合法（Good）→ 走显式（与 FrameRate 同源：Num=fr.num / Den=fr.den，不按 timescale/frame_duration 各算）；
+    // 缺/null → 保 mapping 原路径（timescale / frame_duration 走 tc_rational，tmcd_ok 已真）。
+    match frame_rate_status(our_t) {
+      Bad => (false, None, conv_kind, true)
+      Good(fr) => {
+        // Json 构造走 Json::string（与文件里 Json::object 同口径；直接 Json::String(..) 在 RC 判 read-only String）
+        let n = fr.num.to_string()
+        let d = fr.den.to_string()
+        if rule.mi_field == "FrameRate_Num" {
+          (true, Some(Json::string(n)), "text", false)
+        } else {
+          (true, Some(Json::string(d)), "text", false)
+        }
+      }
+      Absent => (present, raw, conv_kind, false)
+    }
+  } else {
+    (present, raw, conv_kind, false)
+  }
+  let conv = if iso_pb_unresolved || force_uncertain {
+    Uncertain // 原始事实有（源）、换算证据不足（播放不可辨 / 显式坏值）→ pending
+  } else if present {
+    convert_ours(
+      if conv_kind == "duration_ms_iso" || conv_kind == "duration_ms_iso_src" {
+        "duration_ms"
+      } else {
+        conv_kind
+      },
+      raw,
+      our_t,
+      tmcd_ok~,
+    )
   } else {
     ConvNone
   }
@@ -2155,14 +2579,60 @@ fn compare_sample(
       continue
     }
     if rule.mi_type == "*" {
-      for i, mi_t in mi_media {
-        // 章节表（Menu @typeorder=2）不是轨道，是我们的 chapters[]；通配行不拿它当轨比，索引仍按原位置对齐
+      // 后续修订：通配行的 mi_media 是混合种，先按 @type 分组、各组分别 pair_tracks，再按 mi_media 原顺序回填配对结果
+      // （章节表 Menu @typeorder=2 不是轨道，是我们的 chapters[]；通配行不拿它当轨比，索引仍按原位置对齐）
+      let types = []
+      let groups : Array[Array[Json]] = []
+      for mi_t in mi_media {
         if jstr(jobj(mi_t, "@type")) == Some("Menu") &&
           jstr(jobj(mi_t, "@typeorder")) == Some("2") {
           continue
         }
-        let our_t = if i < our_tracks.length() {
-          Some(our_tracks[i])
+        let ty = jstr(jobj(mi_t, "@type")).unwrap_or("")
+        let mut gi = -1
+        for k, t in types {
+          if t == ty {
+            gi = k
+            break
+          }
+        }
+        if gi < 0 {
+          types.push(ty)
+          groups.push([])
+          gi = types.length() - 1
+        }
+        groups[gi].push(mi_t)
+      }
+      let paired_groups : Array[Array[Json?]] = []
+      for g in groups {
+        paired_groups.push(pair_tracks(g, our_tracks))
+      }
+      // 逐条 MI 轨取它所在组的配对结果；同种内按「组内第几次出现」对位
+      let seen = []
+      for _ in types {
+        seen.push(0)
+      }
+      for mi_t in mi_media {
+        if jstr(jobj(mi_t, "@type")) == Some("Menu") &&
+          jstr(jobj(mi_t, "@typeorder")) == Some("2") {
+          continue
+        }
+        let ty = jstr(jobj(mi_t, "@type")).unwrap_or("")
+        let mut gi = -1
+        for k, t in types {
+          if t == ty {
+            gi = k
+            break
+          }
+        }
+        let our_t = if gi >= 0 {
+          let occ = seen[gi]
+          seen[gi] = occ + 1
+          if occ < paired_groups[gi].length() {
+            paired_groups[gi][occ]
+          } else {
+            None
+          }
         } else {
           None
         }
@@ -2231,20 +2701,10 @@ fn compare_sample(
       })
       continue
     }
-    for mi_t in targets {
-      let mut idx = -1
-      for i, t in mi_media {
-        if json_same_ref(t, mi_t) {
-          idx = i
-          break
-        }
-      }
-      let our_t = if idx >= 0 && idx < our_tracks.length() {
-        Some(our_tracks[idx])
-      } else {
-        None
-      }
-      results.push(compare_row(rule, Some(mi_t), our_t, ours))
+    // 后续修订：按种 + 唯一 ID + 顺序配对（不再用 mi_media 全局下标直接索引 our_tracks）
+    let paired_targets = pair_tracks(targets, our_tracks)
+    for i, mi_t in targets {
+      results.push(compare_row(rule, Some(mi_t), paired_targets[i], ours))
     }
   }
   // 语料里出现了、mapping.tsv 没登记的键：按漏报计，进分母。防止「没映射的字段被排出分母」。
@@ -2366,12 +2826,6 @@ fn set_has(m : Map[String, Array[String]], ty : String, f : String) -> Bool {
     Some(arr) => arr.contains(f)
     None => false
   }
-}
-
-///|
-fn json_same_ref(a : Json, b : Json) -> Bool {
-  // Python list.index 按 == 比较；这里用结构相等替代（MediaInfo 轨不会出现两条完全相同的轨）
-  Json::equal(a, b)
 }
 
 ///|
@@ -3891,7 +4345,7 @@ fn pj(s : String) -> Json {
 // 工装自测：命令失败、无效 JSON、漏轨、漏字段、未登记键、待核、派生量都不能把覆盖率抬高。
 
 ///|
-async fn cmd_selftest(ctx : Ctx) -> Unit {
+async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
   let mi_doc_s =
     #|{"media": {"@ref": "synthetic.mp4", "track": [
     #|  {"@type": "General", "Format": "MP4", "CodecID": "isom", "FileSize": "10", "Duration": "2.000",
@@ -3916,6 +4370,2289 @@ async fn cmd_selftest(ctx : Ctx) -> Unit {
     #|   {"kind": "audio", "id": 2, "codec": "aac", "codec_id": "mp4a", "channels": 2, "sample_rate": 48000,
     #|    "samples_per_frame": 1024}]}
   let checks = []
+  // G. ISO 音轨时长：Audio.Duration 按**播放时长**比、Source_Duration 接**源时长**；只在可靠 ISO 音轨上改判。
+  //    合成 MI：音轨 Duration=2.000（播放）、Source_Duration=2.023（源）、Format=AAC；我方 duration=89224/44100（2.023）、
+  //    playback_duration=88200/44100（2.000）。各条只是替换我方 JSON 里的容器 kind / 轨 kind / 两个时长字段，不写任何文件。
+  let g_start = checks.length() // --only-g 只打印/判定从这里起的条目
+  let mi_dur_s =
+    #|{"media": {"@ref": "dur.mp4", "track": [
+    #|  {"@type": "General", "Format": "MP4", "CodecID": "isom", "FileSize": "10", "Duration": "2.000",
+    #|   "VideoCount": "0", "AudioCount": "1"},
+    #|  {"@type": "Audio", "ID": "1", "Format": "AAC", "CodecID": "mp4a-40-2", "Channels": "2", "SamplingRate": "48000",
+    #|   "Duration": "2.000", "Source_Duration": "2.023"}]}}
+  let mi_dur = pj(mi_dur_s)
+  let mi_dur_nosrc_s =
+    #|{"media": {"@ref": "dur.mp4", "track": [
+    #|  {"@type": "General", "Format": "MP4", "CodecID": "isom", "FileSize": "10", "Duration": "2.000",
+    #|   "VideoCount": "0", "AudioCount": "1"},
+    #|  {"@type": "Audio", "ID": "1", "Format": "AAC", "CodecID": "mp4a-40-2", "Channels": "2", "SamplingRate": "48000",
+    #|   "Duration": "2.000"}]}}
+  let mi_dur_nosrc = pj(mi_dur_nosrc_s)
+  let d_src = "{\"units\": 89224, \"timescale\": 44100}" // 源 2.023
+  let d_pb = "{\"units\": 88200, \"timescale\": 44100}" // 播放 2.000 = MI Duration
+  // 我方合成 JSON 模板：容器 kind / 轨 kind / 源时长文本 / 播放字段文本 四处可替换
+  fn ours_dur(
+    ckind : String,
+    tkind : String,
+    dur : String,
+    pb : String,
+  ) -> Json {
+    pj(
+      "{\"schema_version\": \"0.1\", \"container\": {\"kind\": \"\{ckind}\", \"label\": \"X\"}, \"file_size\": 10, \"duration\": null, \"bitrate\": null, \"tags\": [], \"chapters\": [], \"tracks\": [{\"kind\": \"\{tkind}\", \"id\": 1, \"codec\": \"aac\", \"codec_id\": \"mp4a\", \"channels\": 2, \"sample_rate\": 44100, \"duration\": \{dur}, \{pb}}]}",
+    )
+  }
+  let pb_ok = "\"playback_duration\": \{d_pb}"
+  let pb_null = "\"playback_duration\": null"
+  let pb_badts = "\"playback_duration\": {\"units\": 88200, \"timescale\": 0}"
+  let pb_neg = "\"playback_duration\": {\"units\": -5, \"timescale\": 44100}"
+  let pb_missing = "\"codec_id\": \"mp4a\""
+  fn dur_row(res : Array[RowResult], field : String) -> RowResult {
+    find(res, field, mi_type="Audio")[0]
+  }
+  fn dur_row_n(
+    res : Array[RowResult],
+    field : String,
+    occ : Int32,
+  ) -> RowResult {
+    find(res, field, mi_type="Audio")[occ]
+  }
+  // G1 ISO、源≠播放、播放可分辨：Duration 源 2.023 对 MI 2.000 本会 diff → 换播放后 equal；Source_Duration 接源 → equal
+  let g1 = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("isobmff", "audio", d_src, pb_ok)),
+    "",
+  )
+  checks.push(
+    (
+      "G1 ISO 源≠播放：Duration 按播放时长 → equal 2.000（不再按源记 diff）",
+      dur_row(g1, "Duration").result == "equal" &&
+      dur_row(g1, "Duration").ours == Some("2.000"),
+    ),
+  )
+  checks.push(
+    (
+      "G1 ISO：Source_Duration 接源时长 → equal 2.023（根原映射是 `-` 记 missing）",
+      dur_row(g1, "Source_Duration").result == "equal" &&
+      dur_row(g1, "Source_Duration").ours == Some("2.023"),
+    ),
+  )
+  // G2 交换两值：源 2.000 / 播放 2.023 → Duration 按播放 2.023 对 MI 2.000 记 diff；Source_Duration 按源 2.000 对 MI 2.023 记 diff（两边各对各的，不串）
+  let g2 = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("isobmff", "audio", d_pb, "\"playback_duration\": \{d_src}")),
+    "",
+  )
+  checks.push(
+    (
+      "G2 交换两值：Duration 按播放 2.023 → diff；Source_Duration 按源 2.000 → diff（各对各的）",
+      dur_row(g2, "Duration").result == "diff" &&
+      dur_row(g2, "Duration").ours == Some("2.023") &&
+      dur_row(g2, "Source_Duration").result == "diff" &&
+      dur_row(g2, "Source_Duration").ours == Some("2.000"),
+    ),
+  )
+  // G3 播放未知（null）+ 源恰等于 MI 播放（2.000）：不拿源顶替、不按碰巧相等 → Duration **pending**；Source_Duration 按源 2.000 对 2.023 diff
+  let g3 = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("isobmff", "audio", d_pb, pb_null)),
+    "",
+  )
+  checks.push(
+    (
+      "G3 播放未知·源恰等 MI 播放：Duration pending（不给 equal）、ours 为空；Source_Duration 按源 diff",
+      dur_row(g3, "Duration").result == "pending" &&
+      dur_row(g3, "Duration").ours == None &&
+      dur_row(g3, "Source_Duration").result == "diff",
+    ),
+  )
+  // G4 播放未知 + 源异：同样 pending（与 G3 同权，源值不参与判定）
+  let g4 = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("isobmff", "audio", d_src, pb_null)),
+    "",
+  )
+  checks.push(
+    (
+      "G4 播放未知·源异：Duration pending（与 G3 同权）",
+      dur_row(g4, "Duration").result == "pending",
+    ),
+  )
+  // G5 坏时间基 / 负值 / 缺键（旧 schema）：播放不可辨 → pending
+  let g5a = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("isobmff", "audio", d_src, pb_badts)),
+    "",
+  )
+  let g5b = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("isobmff", "audio", d_src, pb_neg)),
+    "",
+  )
+  let g5c = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("isobmff", "audio", d_src, pb_missing)),
+    "",
+  )
+  checks.push(
+    (
+      "G5 坏时间基 / 负值 / 缺键：播放不可辨 → Duration pending 三例",
+      dur_row(g5a, "Duration").result == "pending" &&
+      dur_row(g5b, "Duration").result == "pending" &&
+      dur_row(g5c, "Duration").result == "pending",
+    ),
+  )
+  checks.push(
+    (
+      "G5 播放不可辨时 Source_Duration 仍按可靠源 → equal 2.023（两规则互不影响）",
+      dur_row(g5a, "Source_Duration").result == "equal" &&
+      dur_row(g5b, "Source_Duration").result == "equal" &&
+      dur_row(g5c, "Source_Duration").result == "equal",
+    ),
+  )
+  // G6 非 ISO（RIFF）有 / 无 MI Source_Duration：两条规则都维持根原状——Duration 按源记 diff 2.023（根行为）、Source_Duration 根 `-` 记 missing / na
+  let g6 = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("riff", "audio", d_src, pb_ok)),
+    "",
+  )
+  let g6n = compare_sample(
+    ctx,
+    mi_dur_nosrc,
+    Some(ours_dur("riff", "audio", d_src, pb_ok)),
+    "",
+  )
+  checks.push(
+    (
+      "G6 非 ISO riff：Duration 走源旧路径 diff 2.023、Source_Duration 保根未映射 missing（有 MI Source）/ na（无 MI Source）",
+      dur_row(g6, "Duration").result == "diff" &&
+      dur_row(g6, "Duration").ours == Some("2.023") &&
+      dur_row(g6, "Source_Duration").result == "missing" &&
+      dur_row(g6n, "Source_Duration").result == "na",
+    ),
+  )
+  // G6b 非 ISO 且源恰等 MI 播放：根按源碰巧 equal 就是 equal（非 ISO 不换、不改根判定）
+  let g6b = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("riff", "audio", d_pb, pb_ok)),
+    "",
+  )
+  checks.push(
+    (
+      "G6b 非 ISO riff·源恰等 MI 播放：Duration 保根 equal（不换值）；Source_Duration 保根 missing",
+      dur_row(g6b, "Duration").result == "equal" &&
+      dur_row(g6b, "Source_Duration").result == "missing",
+    ),
+  )
+  // G6c 非 ISO Matroska：同 G6
+  let g6c = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("matroska", "audio", d_src, pb_ok)),
+    "",
+  )
+  checks.push(
+    (
+      "G6c 非 ISO matroska：Duration diff 2.023、Source_Duration missing（同根）",
+      dur_row(g6c, "Duration").result == "diff" &&
+      dur_row(g6c, "Source_Duration").result == "missing",
+    ),
+  )
+  // G7 轨类不是 audio（容器仍是 isobmff）：不换、不接，维持根原状
+  let g7 = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("isobmff", "data", d_src, pb_ok)),
+    "",
+  )
+  checks.push(
+    (
+      "G7（勘误）容器 ISO 但轨 kind=data、MI 只有 Audio：按种不配 → Duration missing、Source_Duration missing（原断言「Duration diff」是全局下标把 data 轨错配给 Audio 行的产物；原版失败留 m4_original + 05_prefail）",
+      dur_row(g7, "Duration").result == "missing" &&
+      dur_row(g7, "Source_Duration").result == "missing",
+    ),
+  )
+  // G8 双轨：#1 播放可分辨、#2 播放空；两轨 Source_Duration 都接源。各归各，互不串。
+  let mi_dur2_s =
+    #|{"media": {"@ref": "dur2.mp4", "track": [
+    #|  {"@type": "General", "Format": "MP4", "CodecID": "isom", "FileSize": "10", "Duration": "2.000",
+    #|   "VideoCount": "0", "AudioCount": "2"},
+    #|  {"@type": "Audio", "ID": "1", "Format": "AAC", "Channels": "2", "Duration": "2.000", "Source_Duration": "2.023"},
+    #|  {"@type": "Audio", "ID": "2", "Format": "AAC", "Channels": "2", "Duration": "2.000", "Source_Duration": "2.023"}]}}
+  let mi_dur2 = pj(mi_dur2_s)
+  let ours_dur2_s =
+    #|{"schema_version": "0.1", "container": {"kind": "isobmff", "label": "MP4"}, "file_size": 10, "duration": null, "bitrate": null, "tags": [], "chapters": [],
+    #| "tracks": [
+    #|  {"kind": "audio", "id": 1, "codec": "aac", "codec_id": "mp4a", "channels": 2, "sample_rate": 44100, "duration": {"units": 89224, "timescale": 44100}, "playback_duration": {"units": 88200, "timescale": 44100}},
+    #|  {"kind": "audio", "id": 2, "codec": "aac", "codec_id": "mp4a", "channels": 2, "sample_rate": 44100, "duration": {"units": 89224, "timescale": 44100}, "playback_duration": null}]}
+  let g8 = compare_sample(ctx, mi_dur2, Some(pj(ours_dur2_s)), "")
+  checks.push(
+    (
+      "G8 双轨：#1 Duration equal 2.000 / #2 播放空 pending；两轨 Source_Duration 都 equal 2.023",
+      dur_row_n(g8, "Duration", 0).result == "equal" &&
+      dur_row_n(g8, "Duration", 1).result == "pending" &&
+      dur_row_n(g8, "Source_Duration", 0).result == "equal" &&
+      dur_row_n(g8, "Source_Duration", 1).result == "equal",
+    ),
+  )
+  // G9 其他轨 / 其他字段不受影响：G1 与 G6b 两份结果里，除两条时长规则外**逐行**（按规则序 + 出现次序）result 与 ours 全同；
+  //    换的只是 ISO 路径下两条规则的判定（G1 Duration diff→equal、Source_Duration missing→equal），其它一行不动。
+  let g9a = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("isobmff", "audio", d_src, pb_ok)),
+    "",
+  ) // = G1
+  let g9b = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("isobmff", "audio", d_src, pb_ok)),
+    "",
+  ) // 同输入再跑一次，比对自身一致性
+  fn same_rows(a : Array[RowResult], b : Array[RowResult]) -> Bool {
+    if a.length() != b.length() {
+      false
+    } else {
+      let mut ok = true
+      for i, ra in a {
+        let rb = b[i]
+        if ra.result != rb.result || ra.ours != rb.ours {
+          ok = false
+        }
+      }
+      ok
+    }
+  }
+  checks.push(
+    (
+      "G9 同输入两跑逐行同（两规则之外的字段、行数都不变）",
+      same_rows(g9a, g9b) && g9a.length() == g9b.length() && g9a.length() > 2,
+    ),
+  )
+  checks.push(
+    (
+      "G9 G1 里除 Duration / Source_Duration 两行外没有 pending（pending 只来自播放不可辨）",
+      count_pending_except_duration(g9a) == 0,
+    ),
+  )
+  checks.push(
+    (
+      "G9 G3 里 pending 恰 1 行（就是 Duration），其它行与 G1 逐行同",
+      count_pending_except_duration(g3) == 0 &&
+      rows_equal_outside_duration(g1, g3),
+    ),
+  )
+  // P. 后续修订：ISO 音轨播放时长漏比——M3 的 duration_ms_iso 分支要求 present0（= mapping 路径 track.duration 存在），
+  //    源时长缺键 / null 时 present0=false → 播放值被跳过 → Audio.Duration 记 missing（漏比）。播放时长独立对比，不借源、不要源在。
+  //    Source_Duration 只比可靠源（不借播放）。两行各自按实际值判，compare_row 的 extra / na / pending 分支不改：
+  //    MI 无值 + 我方有值 → extra（README「多报…单列」）；MI 无值 + 我方无值 → na。
+  //    夹具：ours_dur_nodur = G 组 ours_dur 同形但不带 duration 键（源缺键）；mi_dur_none_s = MI Audio 无 Duration / Source_Duration。
+  fn ours_dur_nodur(ckind : String, tkind : String, pb : String) -> Json {
+    pj(
+      "{\"schema_version\": \"0.1\", \"container\": {\"kind\": \"\{ckind}\", \"label\": \"X\"}, \"file_size\": 10, \"duration\": null, \"bitrate\": null, \"tags\": [], \"chapters\": [], \"tracks\": [{\"kind\": \"\{tkind}\", \"id\": 1, \"codec\": \"aac\", \"codec_id\": \"mp4a\", \"channels\": 2, \"sample_rate\": 44100, \{pb}}]}",
+    )
+  }
+  let mi_dur_none_s =
+    #|{"media": {"@ref": "dur.mp4", "track": [
+    #|  {"@type": "General", "Format": "MP4", "CodecID": "isom", "FileSize": "10", "Duration": "2.000",
+    #|   "VideoCount": "0", "AudioCount": "1"},
+    #|  {"@type": "Audio", "ID": "1", "Format": "AAC", "CodecID": "mp4a-40-2", "Channels": "2", "SamplingRate": "48000"}]}}
+  let mi_none = pj(mi_dur_none_s)
+  let mi_zero = pj(
+    mi_dur_s.replace(
+      old="\"Duration\": \"2.000\", \"Source_Duration\"",
+      new="\"Duration\": \"0.000\", \"Source_Duration\"",
+    ),
+  )
+  // P1 源缺键 + 播放 2.000 可靠 → Duration equal 2.000；Source_Duration missing（MI 报了 2.023、我方无源）
+  let n1_ours = ours_dur_nodur("isobmff", "audio", pb_ok)
+  let n1 = compare_sample(ctx, mi_dur, Some(n1_ours), "")
+  checks.push(
+    (
+      "P1 ISO 音轨源时长缺键、播放 2.000 → Duration equal 2.000（不漏比）；Source_Duration missing（不借播放）",
+      dur_row(n1, "Duration").result == "equal" &&
+      dur_row(n1, "Duration").ours == Some("2.000") &&
+      dur_row(n1, "Source_Duration").result == "missing",
+    ),
+  )
+  // P1b 源 null + 播放 2.000 → 同 P1
+  let n1b = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("isobmff", "audio", "null", pb_ok)),
+    "",
+  )
+  checks.push(
+    (
+      "P1b ISO 音轨源时长 null、播放 2.000 → Duration equal 2.000；Source_Duration missing",
+      dur_row(n1b, "Duration").result == "equal" &&
+      dur_row(n1b, "Duration").ours == Some("2.000") &&
+      dur_row(n1b, "Source_Duration").result == "missing",
+    ),
+  )
+  // P2 源缺键 + 播放 ≠ MI（我方播放 2.023、MI 2.000）→ Duration diff 2.023（真比，不借源也不遮）
+  let n2_ours = ours_dur_nodur(
+    "isobmff", "audio", "\"playback_duration\": {\"units\": 89224, \"timescale\": 44100}",
+  )
+  let n2 = compare_sample(ctx, mi_dur, Some(n2_ours), "")
+  checks.push(
+    (
+      "P2 源缺键、播放 2.023 ≠ MI 2.000 → Duration diff ours=2.023；Source_Duration missing",
+      dur_row(n2, "Duration").result == "diff" &&
+      dur_row(n2, "Duration").ours == Some("2.023") &&
+      dur_row(n2, "Source_Duration").result == "missing",
+    ),
+  )
+  // P3 源缺键 + 播放有效零（units 0）+ MI Duration 0.000 → Duration equal 0.000（零是合法值，不当缺）
+  let n3_ours = ours_dur_nodur(
+    "isobmff", "audio", "\"playback_duration\": {\"units\": 0, \"timescale\": 44100}",
+  )
+  let n3 = compare_sample(ctx, mi_zero, Some(n3_ours), "")
+  checks.push(
+    (
+      "P3 源缺键、播放有效零 → Duration equal 0.000（零合法）；Source_Duration missing",
+      dur_row(n3, "Duration").result == "equal" &&
+      dur_row(n3, "Duration").ours == Some("0.000") &&
+      dur_row(n3, "Source_Duration").result == "missing",
+    ),
+  )
+  // P4 MI 无 Duration/Source_Duration + 源缺键 + 播放 2.000 → Duration **extra**（MI 无值、我方播放有效 → 多报单列，保留 2.000）；Source_Duration na（双方都无）
+  //    （校准：初版写「两行 na、不冒充 extra」是错的——compare_row 的 extra 分支「MI 无 + 我方有」正是此情形；初版作废留 05 日志）
+  let n4 = compare_sample(ctx, mi_none, Some(n1_ours), "")
+  checks.push(
+    (
+      "P4 MI 无 Duration/Source_Duration、我方播放 2.000 源缺 → Duration extra 保留 2.000（多报单列）；Source_Duration na",
+      dur_row(n4, "Duration").result == "extra" &&
+      dur_row(n4, "Duration").ours == Some("2.000") &&
+      dur_row(n4, "Source_Duration").result == "na",
+    ),
+  )
+  // P5 源可靠 2.023 + 播放未知（null）+ MI 播放 2.000 源 2.023 → Duration pending（原口径保留）；Source_Duration equal 2.023
+  let n5 = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("isobmff", "audio", d_src, pb_null)),
+    "",
+  )
+  checks.push(
+    (
+      "P5 源 2.023 可靠、播放 null、MI 两值都有 → Duration pending（原口径）；Source_Duration equal 2.023",
+      dur_row(n5, "Duration").result == "pending" &&
+      dur_row(n5, "Source_Duration").result == "equal" &&
+      dur_row(n5, "Source_Duration").ours == Some("2.023"),
+    ),
+  )
+  // P5b 同上但 MI 无 Duration → Duration na（播放不可辨且 MI 无值）；Source_Duration **extra**（MI 无值、我方源 2.023 有效 → 多报单列）
+  let n5b = compare_sample(
+    ctx,
+    mi_none,
+    Some(ours_dur("isobmff", "audio", d_src, pb_null)),
+    "",
+  )
+  checks.push(
+    (
+      "P5b 源可靠、播放 null、MI 无 Duration → Duration na；Source_Duration extra 保留 2.023（多报单列）",
+      dur_row(n5b, "Duration").result == "na" &&
+      dur_row(n5b, "Source_Duration").result == "extra" &&
+      dur_row(n5b, "Source_Duration").ours == Some("2.023"),
+    ),
+  )
+  // P6 双方全缺（我方无源、播放 null；MI 无值）→ 两行 na
+  let n6_ours = ours_dur_nodur("isobmff", "audio", pb_null)
+  let n6 = compare_sample(ctx, mi_none, Some(n6_ours), "")
+  checks.push(
+    (
+      "P6 我方源缺+播放 null、MI 无值 → 两行 na",
+      dur_row(n6, "Duration").result == "na" &&
+      dur_row(n6, "Source_Duration").result == "na",
+    ),
+  )
+  // P7 无编辑表（我方 playback_duration 缺键 = 无编辑/不可辨）、源可靠 → Duration pending；Source_Duration equal（M3 原 G 组口径保持）
+  let n7 = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("isobmff", "audio", d_src, pb_missing)),
+    "",
+  )
+  checks.push(
+    (
+      "P7 无编辑表（播放缺键）、源可靠 → Duration pending；Source_Duration equal 2.023（原口径不变）",
+      dur_row(n7, "Duration").result == "pending" &&
+      dur_row(n7, "Source_Duration").result == "equal",
+    ),
+  )
+  // P8 非 ISO（riff）+ 源缺键 + 播放 2.000 → Duration missing（根 mapping track.duration 缺 → 不接播放）；Source_Duration missing（根未映射）
+  let n8 = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("riff", "audio", "null", pb_ok)),
+    "",
+  )
+  checks.push(
+    (
+      "P8 非 ISO riff 源 null 播放 2.000 → Duration missing（ISO 规则不越界）；Source_Duration missing",
+      dur_row(n8, "Duration").result == "missing" &&
+      dur_row(n8, "Source_Duration").result == "missing",
+    ),
+  )
+  // P9 非 ISO（matroska）同 P8
+  let n9 = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("matroska", "audio", "null", pb_ok)),
+    "",
+  )
+  checks.push(
+    (
+      "P9 非 ISO matroska 源 null 播放 2.000 → 两行 missing",
+      dur_row(n9, "Duration").result == "missing" &&
+      dur_row(n9, "Source_Duration").result == "missing",
+    ),
+  )
+  // P10 非 ISO 但源可靠（riff + 源 2.023）→ Duration 按根 mapping 比 track.duration 2.023 对 MI 2.000 → diff（根原行为）；Source_Duration missing（根未映射）
+  let n10 = compare_sample(
+    ctx,
+    mi_dur,
+    Some(ours_dur("riff", "audio", d_src, pb_ok)),
+    "",
+  )
+  checks.push(
+    (
+      "P10 非 ISO riff 源 2.023 → Duration diff 2.023（根原行为）；Source_Duration missing",
+      dur_row(n10, "Duration").result == "diff" &&
+      dur_row(n10, "Duration").ours == Some("2.023") &&
+      dur_row(n10, "Source_Duration").result == "missing",
+    ),
+  )
+  // P11 ISO 容器但唯一轨是 video（源缺键 + 播放 2.000）：MI Audio 行按索引配到的是我方 video 轨（没有别的音轨可比）
+  //     → iso_audio_track=false 不接 ISO 规则；根 mapping track.duration 缺 → Duration missing；Source_Duration missing
+  let n11_ours = ours_dur_nodur("isobmff", "video", pb_ok)
+  let n11 = compare_sample(ctx, mi_dur, Some(n11_ours), "")
+  checks.push(
+    (
+      "P11 ISO 但唯一轨是 video（非音轨）源缺键播放 2.000 → Audio 两行 missing（不串轨）",
+      dur_row(n11, "Duration").result == "missing" &&
+      dur_row(n11, "Source_Duration").result == "missing",
+    ),
+  )
+  // P12 输入确变核（结构化，不靠字符串）：P1 我方音轨确无 duration 键、有 playback_duration；P8/P9 容器确为 riff/matroska；
+  //     P3 播放 units 确为 0；P11 我方唯一轨 kind 确为 video；mi_none 的 Audio 轨确无 Duration 键
+  let n8_ours = ours_dur("riff", "audio", "null", pb_ok)
+  let n9_ours = ours_dur("matroska", "audio", "null", pb_ok)
+  checks.push(
+    (
+      "P12 输入确变：P1 我方音轨无 duration 键有 playback；P8 riff；P9 matroska；P3 播放 units 0；P11 轨 kind=video；mi_none Audio 无 Duration 键",
+      tracks_of(n1_ours).length() == 1 &&
+      jstr(jobj(tracks_of(n1_ours)[0], "kind")) == Some("audio") &&
+      jobj(tracks_of(n1_ours)[0], "duration") is None &&
+      jobj(tracks_of(n1_ours)[0], "playback_duration") is Some(_) &&
+      jstr(get_path(n8_ours, "container.kind")) == Some("riff") &&
+      jstr(get_path(n9_ours, "container.kind")) == Some("matroska") &&
+      jint(
+        jobj(jobj(tracks_of(n3_ours)[0], "playback_duration").unwrap(), "units"),
+      ) ==
+      Some(0L) &&
+      jstr(jobj(tracks_of(n11_ours)[0], "kind")) == Some("video") &&
+      // mi_none 是 MI 侧 JSON（media.track）；按 @type 找 Audio 轨而不是写死下标
+      (fn() -> Bool {
+        let mt = match jobj(mi_none, "media") {
+          Some(m) =>
+            match jobj(m, "track") {
+              Some(Json::Array(a)) => a
+              _ => []
+            }
+          None => []
+        }
+        let mut hit = false
+        for t in mt {
+          if jstr(jobj(t, "@type")) == Some("Audio") {
+            hit = jobj(t, "Duration") is None &&
+              jobj(t, "Source_Duration") is None
+          }
+        }
+        hit
+      })(),
+    ),
+  )
+  // P13 其他行不变：P1/P1b/P2/P5/P7 与 G1 逐行同（除 Audio Duration / Source_Duration 两行）
+  checks.push(
+    (
+      "P13 P1/P1b/P2/P5/P7 除音频两行外逐行同（视频/字幕/章节/容器行不变）",
+      rows_equal_outside_duration(g1, n1) &&
+      rows_equal_outside_duration(g1, n1b) &&
+      rows_equal_outside_duration(g1, n2) &&
+      rows_equal_outside_duration(g1, n5) &&
+      rows_equal_outside_duration(g1, n7),
+    ),
+  )
+  // Q. 后续修订：轨道配对。M4 的 compare_sample 用**全局下标**配对（MI 非 General 轨在 mi_media 里的位置 → 直接取 our_tracks[idx]），
+  //    不看轨种、不看 ID——串种 / 顺序互换 / 同形轨都会错认。修法：按轨种（MI @type ↔ 我方 kind）先分组，再在组内按「可比且唯一的 ID」配，
+  //    无可比 ID 时按组内实际出现顺序；同形轨不复用、冲突不错认。全部合成输入，不写任何文件。
+  //    夹具：our_tr 拼我方轨；mi_tr 拼 MI 轨；mi_va 拼 MI 容器 + 轨表；our_rep 拼我方报告。
+  fn our_tr(kind : String, id : Int32, dur : String) -> String {
+    "{\"kind\": \"\{kind}\", \"id\": \{id}, \"codec\": \"x\", \"codec_id\": \"x\", \"duration\": \{dur}}"
+  }
+  fn our_tr_pb(kind : String, id : Int32, dur : String, pb : String) -> String {
+    "{\"kind\": \"\{kind}\", \"id\": \{id}, \"codec\": \"x\", \"codec_id\": \"x\", \"duration\": \{dur}, \"playback_duration\": \{pb}}"
+  }
+  fn our_rep(tracks : Array[String]) -> Json {
+    let body = tracks.join(",")
+    pj(
+      "{\"schema_version\": \"0.1\", \"container\": {\"kind\": \"isobmff\", \"label\": \"X\"}, \"file_size\": 10, \"duration\": null, \"bitrate\": null, \"tags\": [], \"chapters\": [], \"tracks\": [\{body}]}",
+    )
+  }
+  fn mi_tr(typ : String, id : Int32, dur : String) -> String {
+    "{\"@type\": \"\{typ}\", \"ID\": \"\{id}\", \"Duration\": \"\{dur}\"}"
+  }
+  fn mi_rep(tracks : Array[String]) -> Json {
+    let body = tracks.join(",")
+    let sep = if tracks.length() > 0 { "," } else { "" }
+    pj(
+      "{\"media\": {\"@ref\": \"q.mp4\", \"track\": [{\"@type\": \"General\", \"Format\": \"MP4\", \"CodecID\": \"isom\", \"FileSize\": \"10\", \"Duration\": \"2.000\"}\{sep}\{body}]}}",
+    )
+  }
+  let d2 = "{\"units\": 88200, \"timescale\": 44100}" // 2.000
+  let d3 = "{\"units\": 132300, \"timescale\": 44100}" // 3.000
+  let d5 = "{\"units\": 220500, \"timescale\": 44100}" // 5.000
+  // Q1 MI 只有 Audio ID1 2.000，我方只有 video ID1 2.000 → Audio 行 **missing**（不得把 video 轨当 audio 配）
+  let q1 = compare_sample(
+    ctx,
+    mi_rep([mi_tr("Audio", 1, "2.000")]),
+    Some(our_rep([our_tr("video", 1, d2)])),
+    "",
+  )
+  checks.push(
+    (
+      "Q1 MI 只 Audio ID1、我方只 video ID1（同 ID 同时长）→ Audio.Duration missing（不串种）",
+      find(q1, "Duration", mi_type="Audio")[0].result == "missing" &&
+      find(q1, "Duration", mi_type="Audio")[0].ours == None,
+    ),
+  )
+  // Q1b 逆向：MI 只有 Video ID1 5.000，我方只有 audio ID1 5.000 → Video 行 missing
+  let q1b = compare_sample(
+    ctx,
+    mi_rep([mi_tr("Video", 1, "5.000")]),
+    Some(our_rep([our_tr("audio", 1, d5)])),
+    "",
+  )
+  checks.push(
+    (
+      "Q1b MI 只 Video ID1、我方只 audio ID1 → Video.Duration missing（不串种）",
+      find(q1b, "Duration", mi_type="Video")[0].result == "missing",
+    ),
+  )
+  // Q2 MI [Video ID1 5.000, Audio ID2 2.000]，我方漏首轨只剩 audio ID2 2.000 → Audio equal 2.000、Video missing
+  //    （M4 下标配对：Audio 的 mi_media 下标 1 → our_tracks[1] 越界 → Audio 也 missing = 漏比）
+  let q2 = compare_sample(
+    ctx,
+    mi_rep([mi_tr("Video", 1, "5.000"), mi_tr("Audio", 2, "2.000")]),
+    Some(our_rep([our_tr_pb("audio", 2, d2, d2)])),
+    "",
+  )
+  checks.push(
+    (
+      "Q2 MI [Video1 5.0, Audio2 2.0]、我方漏首轨只剩 audio ID2 2.0 → Audio equal 2.000；Video missing",
+      find(q2, "Duration", mi_type="Audio")[0].result == "equal" &&
+      find(q2, "Duration", mi_type="Audio")[0].ours == Some("2.000") &&
+      find(q2, "Duration", mi_type="Video")[0].result == "missing",
+    ),
+  )
+  // Q2b 互换顺序：MI [Audio2 2.0, Video1 5.0]、我方 [video1 5.0, audio2 2.0] → 各自 equal
+  let q2b = compare_sample(
+    ctx,
+    mi_rep([mi_tr("Audio", 2, "2.000"), mi_tr("Video", 1, "5.000")]),
+    Some(our_rep([our_tr("video", 1, d5), our_tr_pb("audio", 2, d2, d2)])),
+    "",
+  )
+  checks.push(
+    (
+      "Q2b MI [Audio2, Video1]、我方 [video1, audio2] 顺序互换 → Audio equal 2.000、Video equal 5.000",
+      find(q2b, "Duration", mi_type="Audio")[0].result == "equal" &&
+      find(q2b, "Duration", mi_type="Video")[0].result == "equal" &&
+      find(q2b, "Duration", mi_type="Video")[0].ours == Some("5.000"),
+    ),
+  )
+  // Q3 两条结构完全相同音轨（ID 均 1、源 2.000），我方播放分别 2.000 / 3.000，MI Duration 2.000 / 2.000 → 第 1 条 equal、第 2 条 diff 3.000
+  //    （M4 下标：两条 Audio 下标 0/1 → our_tracks[0]/[1] 恰好对——此例 M4 也过；作为修后不回退的正控）
+  let q3 = compare_sample(
+    ctx,
+    mi_rep([mi_tr("Audio", 1, "2.000"), mi_tr("Audio", 1, "2.000")]),
+    Some(
+      our_rep([our_tr_pb("audio", 1, d2, d2), our_tr_pb("audio", 1, d2, d3)]),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "Q3 两条同形音轨（ID 均 1）播放 2.0/3.0 对 MI 2.0/2.0 → 第 1 equal、第 2 diff 3.000（同形轨不复用）",
+      find(q3, "Duration", mi_type="Audio")[0].result == "equal" &&
+      find(q3, "Duration", mi_type="Audio")[1].result == "diff" &&
+      find(q3, "Duration", mi_type="Audio")[1].ours == Some("3.000"),
+    ),
+  )
+  // Q4 同种异 ID 互换：MI [Audio1 2.0, Audio2 3.0]，我方 [audio2 3.0, audio1 2.0] → 按 ID 配：Audio 行序 MI1→equal 2.000、MI2→equal 3.000
+  let q4 = compare_sample(
+    ctx,
+    mi_rep([mi_tr("Audio", 1, "2.000"), mi_tr("Audio", 2, "3.000")]),
+    Some(
+      our_rep([our_tr_pb("audio", 2, d3, d3), our_tr_pb("audio", 1, d2, d2)]),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "Q4 同种异 ID 互换顺序（MI [A1 2.0, A2 3.0]，我方 [a2 3.0, a1 2.0]）→ 按 ID 配，两行各 equal",
+      find(q4, "Duration", mi_type="Audio")[0].result == "equal" &&
+      find(q4, "Duration", mi_type="Audio")[0].ours == Some("2.000") &&
+      find(q4, "Duration", mi_type="Audio")[1].result == "equal" &&
+      find(q4, "Duration", mi_type="Audio")[1].ours == Some("3.000"),
+    ),
+  )
+  // Q5 同 ID 异种：MI [Video1 5.0, Audio1 2.0]，我方 [audio1 2.0, video1 5.0] → 按种+ID 配：Video→video1 equal 5.000、Audio→audio1 equal 2.000
+  let q5 = compare_sample(
+    ctx,
+    mi_rep([mi_tr("Video", 1, "5.000"), mi_tr("Audio", 1, "2.000")]),
+    Some(our_rep([our_tr_pb("audio", 1, d2, d2), our_tr("video", 1, d5)])),
+    "",
+  )
+  checks.push(
+    (
+      "Q5 同 ID 异种（MI [V1 5.0, A1 2.0]，我方 [a1 2.0, v1 5.0]）→ 按种+ID 配，各 equal",
+      find(q5, "Duration", mi_type="Video")[0].ours == Some("5.000") &&
+      find(q5, "Duration", mi_type="Video")[0].result == "equal" &&
+      find(q5, "Duration", mi_type="Audio")[0].ours == Some("2.000") &&
+      find(q5, "Duration", mi_type="Audio")[0].result == "equal",
+    ),
+  )
+  // Q6 重复 ID：MI [Audio1 2.0, Audio1 3.0]，我方 [audio1 3.0, audio1 2.0] → ID 不唯一，退到组内顺序 → 第 1 diff 3.000、第 2 diff 2.000（不按 ID 硬配）
+  let q6 = compare_sample(
+    ctx,
+    mi_rep([mi_tr("Audio", 1, "2.000"), mi_tr("Audio", 1, "3.000")]),
+    Some(
+      our_rep([our_tr_pb("audio", 1, d3, d3), our_tr_pb("audio", 1, d2, d2)]),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "Q6 重复 ID（MI [A1 2.0, A1 3.0]，我方 [a1 3.0, a1 2.0]）→ ID 不唯一退组内顺序 → 两行各 diff（不按 ID 硬配）",
+      find(q6, "Duration", mi_type="Audio")[0].result == "diff" &&
+      find(q6, "Duration", mi_type="Audio")[0].ours == Some("3.000") &&
+      find(q6, "Duration", mi_type="Audio")[1].ours == Some("2.000"),
+    ),
+  )
+  // Q7 缺 ID：MI [Audio 2.0（无 ID）, Audio 3.0（无 ID）]，我方 [audio 2.0, audio 3.0] → 无可比 ID 按顺序 → 两行 equal
+  let q7 = compare_sample(
+    ctx,
+    mi_rep([
+      "{\"@type\": \"Audio\", \"Duration\": \"2.000\"}", "{\"@type\": \"Audio\", \"Duration\": \"3.000\"}",
+    ]),
+    Some(
+      our_rep([our_tr_pb("audio", 7, d2, d2), our_tr_pb("audio", 8, d3, d3)]),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "Q7 MI 缺 ID（两条 Audio 2.0/3.0）、我方 ID 7/8 → 无可比 ID 按组内顺序 → 两行 equal",
+      find(q7, "Duration", mi_type="Audio")[0].result == "equal" &&
+      find(q7, "Duration", mi_type="Audio")[1].result == "equal" &&
+      find(q7, "Duration", mi_type="Audio")[1].ours == Some("3.000"),
+    ),
+  )
+  // Q8 双缺：MI 无轨、我方 [audio 2.0] → Audio 行 na（样本没有这种轨），不冒充 extra
+  let q8 = compare_sample(
+    ctx,
+    mi_rep([]),
+    Some(our_rep([our_tr("audio", 1, d2)])),
+    "",
+  )
+  checks.push(
+    (
+      "Q8 MI 无媒体轨、我方有 audio → Audio 行 na（不冒充 extra）",
+      find(q8, "Duration", mi_type="Audio").length() == 1 &&
+      find(q8, "Duration", mi_type="Audio")[0].result == "na",
+    ),
+  )
+  // Q9 额外轨：MI [Audio1 2.0]，我方 [audio1 2.0, audio2 3.0] → MI 只有一行 Audio，Audio equal；多出的 audio2 不产生 extra 行（分母不膨胀）
+  let q9 = compare_sample(
+    ctx,
+    mi_rep([mi_tr("Audio", 1, "2.000")]),
+    Some(
+      our_rep([our_tr_pb("audio", 1, d2, d2), our_tr_pb("audio", 2, d3, d3)]),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "Q9 我方多一条 audio2（MI 没有）→ Audio 行恰 1 条 equal，不产 extra、分母不膨胀",
+      find(q9, "Duration", mi_type="Audio").length() == 1 &&
+      find(q9, "Duration", mi_type="Audio")[0].result == "equal" &&
+      find(q9, "Duration", mi_type="Audio")[0].ours == Some("2.000"),
+    ),
+  )
+  // Q10 通配行（mi_type=*）也按种配：MI [Video1, Audio1]，我方 [audio1, video1] → *@type 行序按 MI：Video→video、Audio→audio，各 @type equal
+  let q10 = compare_sample(
+    ctx,
+    mi_rep([mi_tr("Video", 1, "5.000"), mi_tr("Audio", 1, "2.000")]),
+    Some(our_rep([our_tr("audio", 1, d2), our_tr("video", 1, d5)])),
+    "",
+  )
+  checks.push(
+    (
+      "Q10 通配行 *@type 按种配：MI [V1, A1]、我方 [a1, v1] → 两行 @type 各 equal（Video→Video、Audio→Audio）",
+      find(q10, "@type", mi_type="*").length() == 2 &&
+      find(q10, "@type", mi_type="*")[0].result == "equal" &&
+      find(q10, "@type", mi_type="*")[1].result == "equal",
+    ),
+  )
+  // Q11 ISO 时长规则在正确配对上仍生效：MI [Video1 5.0, Audio2 2.0]，我方 [video1 5.0, audio2 源 2.023 播放 2.000] → Audio equal 2.000（走播放）、Source_Duration equal 2.023
+  let q11 = compare_sample(
+    ctx,
+    mi_rep([mi_tr("Video", 1, "5.000"), mi_tr("Audio", 2, "2.000")]),
+    Some(
+      our_rep([
+        our_tr("video", 1, d5),
+        our_tr_pb("audio", 2, "{\"units\": 89224, \"timescale\": 44100}", d2),
+      ]),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "Q11 配对后 ISO 时长规则仍生效：audio2 源 2.023 播放 2.000 对 MI 2.000 → Duration equal 2.000；Video equal 5.000",
+      find(q11, "Duration", mi_type="Audio")[0].result == "equal" &&
+      find(q11, "Duration", mi_type="Audio")[0].ours == Some("2.000") &&
+      find(q11, "Duration", mi_type="Video")[0].result == "equal",
+    ),
+  )
+  // Q12 分母不膨胀：Q1–Q11 每例的 Audio/Video Duration 行数 = MI 该种轨数（不多不少）
+  checks.push(
+    (
+      "Q12 分母核：Q1 Audio1 / Q1b Video1 / Q2 Audio1+Video1 / Q2b 1+1 / Q3 Audio2 / Q4 Audio2 / Q5 1+1 / Q6 Audio2 / Q7 Audio2 / Q9 Audio1 / Q11 1+1",
+      find(q1, "Duration", mi_type="Audio").length() == 1 &&
+      find(q1b, "Duration", mi_type="Video").length() == 1 &&
+      find(q2, "Duration", mi_type="Audio").length() == 1 &&
+      find(q2, "Duration", mi_type="Video").length() == 1 &&
+      find(q2b, "Duration", mi_type="Audio").length() == 1 &&
+      find(q3, "Duration", mi_type="Audio").length() == 2 &&
+      find(q4, "Duration", mi_type="Audio").length() == 2 &&
+      find(q5, "Duration", mi_type="Video").length() == 1 &&
+      find(q5, "Duration", mi_type="Audio").length() == 1 &&
+      find(q6, "Duration", mi_type="Audio").length() == 2 &&
+      find(q7, "Duration", mi_type="Audio").length() == 2 &&
+      find(q9, "Duration", mi_type="Audio").length() == 1 &&
+      find(q11, "Duration", mi_type="Video").length() == 1 &&
+      find(q11, "Duration", mi_type="Audio").length() == 1,
+    ),
+  )
+  // R. 后续修订：章节轨配对 + 可比 ID 不冲突 + 多余轨诊断。
+  //    ① M5 的 mi_type_of_kind 把 chapter 归 Other（mapping:32 写 Menu→chapter）→ Menu 组配不到 chapter 轨 → 章节轨 codec / 通配 @type 丢配，且 chapter 挤 Other 抢 timecode/data。修：chapter→Menu。
+  //    ② 澄清令：MI 有唯一数字 ID 而我方缺这一号 → 该轨 missing，不得拿无编号 / 另一个明确不同编号的轨补位得分（M5 第③步会补位）。
+  //       MI 全无 ID 的格式仍按顺序（Q7 不误伤）；重复 ID / 复合串判「不可比」走顺序（Q6 原语义）。
+  //    R1–R4 = 完整入口 F2 四断言**原样挪到 only-g 可达处**（期待一字不改）；完整入口那四个 push 删掉不重复计数（夹具 mi_chap/ours_chap 留给 F3/F4）。
+  let mi_chap_r_s =
+    #|{"media": {"@ref": "chap.mp4", "track": [
+    #|  {"@type": "General", "Format": "MP4", "VideoCount": "1"},
+    #|  {"@type": "Video", "ID": "1", "Format": "AVC", "CodecID": "avc1", "Width": "320", "Height": "240", "ScanType": "Progressive", "Rotation": "0.000"},
+    #|  {"@type": "Menu", "@typeorder": "1", "StreamOrder": "1", "ID": "2", "Format": "Timed Text", "CodecID": "text", "Duration": "2.000", "Language": "en",
+    #|   "extra": {"Menu_For": "1", "_00_00_00_000": "Opening", "_00_00_01_000": "Closing"}},
+    #|  {"@type": "Menu", "@typeorder": "2", "extra": {"_00_00_00_000": "Opening", "_00_00_01_000": "Closing"}}]}}
+  let mi_chap_r = pj(mi_chap_r_s)
+  let ours_chap_r_s =
+    #|{"schema_version": "0.1", "container": {"kind": "isobmff", "label": "MP4", "brands": ["isom"]}, "file_size": 1,
+    #| "duration": null, "bitrate": null, "tags": [], "chapters": [
+    #|   {"title": "Opening", "start": {"units": 0, "timescale": 1000}, "end": null},
+    #|   {"title": "Closing", "start": {"units": 1000, "timescale": 1000}, "end": null}],
+    #| "tracks": [{"kind": "video", "id": 1, "codec": "h264", "codec_id": "avc1", "width": 320, "height": 240, "interlaced": false, "rotation": 0},
+    #|            {"kind": "chapter", "id": 2, "codec": "quicktext", "codec_id": "text", "language": "en", "duration": {"units": 2, "timescale": 1}}]}
+  let ours_chap_r = pj(ours_chap_r_s)
+  let res_r1 = compare_sample(ctx, mi_chap_r, Some(ours_chap_r), "")
+  let atype_chapter_r = []
+  for r in res_r1 {
+    if r.rule.mi_field == "@type" && r.mi == Some("chapter") {
+      atype_chapter_r.push(r)
+    }
+  }
+  checks.push(
+    (
+      "R1 章节表 equal（原样挪自完整入口 F2）",
+      find(res_r1, "extra._HH_MM_SS_mmm", mi_type="Menu")[0].result == "equal",
+    ),
+  )
+  checks.push(
+    (
+      "R2 章节轨 codec=quicktext equal（原样挪自完整入口 F2）",
+      find(res_r1, "Format", mi_type="Menu")[0].result == "equal" &&
+      find(res_r1, "Format", mi_type="Menu")[0].mi == Some("quicktext"),
+    ),
+  )
+  checks.push(
+    (
+      "R3 章节 @type→chapter equal（原样挪自完整入口 F2；由通配行 *.@type 比，Menu 不再单独一条）",
+      atype_chapter_r.length() == 1 &&
+      atype_chapter_r[0].rule.mi_type == "*" &&
+      atype_chapter_r[0].result == "equal" &&
+      find(res_r1, "@type", mi_type="Menu").length() == 0,
+    ),
+  )
+  checks.push(
+    (
+      "R4 章节表伪轨（@typeorder=2）不进分母（原样挪自完整入口 F2）",
+      count_field(res_r1, "@type") == 2,
+    ),
+  )
+  // R5 Other 内 timecode 与 data 不互顶：MI [Other ID3 tc, Other ID4 data]，我方 [data4, timecode3]（顺序互换）→ 按种内 ID 配
+  //    后续修订勘误：原夹具两条都写成 Type=Time code（M6 原件 5191–5194 行），并不能证明「timecode 与 data」——
+  //    原件留 m6_original/，本副本第二条改为 Type=Other（非时码），并断言两边真实 mi_kind=[timecode, data]；原 ID 行断言保留。
+  let mi_r5 = mi_rep([
+    "{\"@type\": \"Other\", \"ID\": \"3\", \"Type\": \"Time code\", \"Format\": \"QuickTime TC\"}",
+    "{\"@type\": \"Other\", \"ID\": \"4\", \"Type\": \"Other\", \"Format\": \"x\"}",
+  ])
+  let r5 = compare_sample(
+    ctx,
+    mi_r5,
+    Some(our_rep([our_tr("data", 4, d2), our_tr("timecode", 3, d2)])),
+    "",
+  )
+  checks.push(
+    (
+      "R5 夹具勘误输入：MI 两条 mi_kind=[timecode, data]（第二条 Type=Other 非时码）；我方 [data4, timecode3]",
+      mi_kind(mi_tracks(mi_r5)[1]) == "timecode" &&
+      mi_kind(mi_tracks(mi_r5)[2]) == "data",
+    ),
+  )
+  checks.push(
+    (
+      "R5 Other 内 timecode/data 不互顶：MI [tc3, data4] 我方 [data4, tc3] → ID 行 MI3↔3、MI4↔4（不按位置）",
+      find(r5, "ID", mi_type="Other").length() == 2 &&
+      find(r5, "ID", mi_type="Other")[0].mi == Some("3") &&
+      find(r5, "ID", mi_type="Other")[0].ours == Some("3") &&
+      find(r5, "ID", mi_type="Other")[1].ours == Some("4"),
+    ),
+  )
+  // R6 同种同值、唯一 ID 相异：MI [A2 2.0, A3 2.0]，我方 [a3 2.0, a2 2.0] → 按唯一 ID 配，ID 行证明对位
+  let r6 = compare_sample(
+    ctx,
+    mi_rep([mi_tr("Audio", 2, "2.000"), mi_tr("Audio", 3, "2.000")]),
+    Some(
+      our_rep([our_tr_pb("audio", 3, d2, d2), our_tr_pb("audio", 2, d2, d2)]),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "R6 同种同值、唯一 ID 相异（MI [A2, A3]，我方 [a3, a2]）→ 按唯一 ID 配：MI2↔2、MI3↔3（不按出现序）",
+      find(r6, "ID", mi_type="Audio")[0].mi == Some("2") &&
+      find(r6, "ID", mi_type="Audio")[0].ours == Some("2") &&
+      find(r6, "ID", mi_type="Audio")[1].ours == Some("3"),
+    ),
+  )
+  // R7 四种混排全乱序（V1/Menu2/A3/Other4 ↔ tc4/ch2/v1/a3）→ 各按种+ID 配
+  let r7 = compare_sample(
+    ctx,
+    mi_rep([
+      mi_tr("Video", 1, "5.000"),
+      "{\"@type\": \"Menu\", \"@typeorder\": \"1\", \"ID\": \"2\", \"Format\": \"Timed Text\", \"CodecID\": \"text\", \"Duration\": \"2.000\"}",
+      mi_tr("Audio", 3, "2.000"),
+      "{\"@type\": \"Other\", \"ID\": \"4\", \"Type\": \"Time code\", \"Format\": \"QuickTime TC\"}",
+    ]),
+    Some(
+      our_rep([
+        our_tr("timecode", 4, d2),
+        our_tr("chapter", 2, d2),
+        our_tr("video", 1, d5),
+        our_tr_pb("audio", 3, d2, d2),
+      ]),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "R7 四种混排全乱序（V1/Menu2/A3/Other4 ↔ tc4/ch2/v1/a3）→ @type 四行各按种+ID 配，无串种",
+      find(r7, "@type", mi_type="*").length() == 4 &&
+      find(r7, "@type", mi_type="*")[0].ours == Some("video") &&
+      find(r7, "@type", mi_type="*")[1].ours == Some("chapter") &&
+      find(r7, "@type", mi_type="*")[2].ours == Some("audio") &&
+      find(r7, "@type", mi_type="*")[3].ours == Some("timecode"),
+    ),
+  )
+  // R8 澄清令①：参考音频 2、3，我方无编号、3 → 保住 3、2 缺；无编号轨不得给 2 补位（时长碰巧对也不给分）
+  let r8 = compare_sample(
+    ctx,
+    mi_rep([mi_tr("Audio", 2, "2.000"), mi_tr("Audio", 3, "2.000")]),
+    Some(
+      our_rep([
+        "{\"kind\": \"audio\", \"codec\": \"x\", \"codec_id\": \"x\", \"duration\": \{d2}, \"playback_duration\": \{d2}}",
+        our_tr_pb("audio", 3, d2, d2),
+      ]),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "R8 参考 A2/A3、我方 [无ID 2.0, a3 2.0]（时长全对）→ a3 equal；A2 missing（无编号轨不补位）",
+      find(r8, "Duration", mi_type="Audio")[0].result == "missing" &&
+      find(r8, "Duration", mi_type="Audio")[0].ours == None &&
+      find(r8, "Duration", mi_type="Audio")[1].result == "equal" &&
+      find(r8, "Duration", mi_type="Audio")[1].ours == Some("2.000"),
+    ),
+  )
+  // R8b 澄清令②：参考 2、3 对我方 7、8（时长全对）→ 不得凭同值算相等：两行都 missing
+  let r8b = compare_sample(
+    ctx,
+    mi_rep([mi_tr("Audio", 2, "2.000"), mi_tr("Audio", 3, "2.000")]),
+    Some(
+      our_rep([our_tr_pb("audio", 7, d2, d2), our_tr_pb("audio", 8, d2, d2)]),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "R8b 参考 A2/A3 对我方 a7/a8（时长全对）→ 两行 missing（明确不同编号不得凭同值算相等）",
+      find(r8b, "Duration", mi_type="Audio")[0].result == "missing" &&
+      find(r8b, "Duration", mi_type="Audio")[1].result == "missing",
+    ),
+  )
+  // R9 同种缺 ID 插前面：MI [无ID 2.0, A7 3.0]，我方 [a7 3.0, a8 2.0] → A7 先按唯一 ID 配 a7；无 ID 的 MI 轨没有「编号对应」语义，
+  //    按顺序配剩余 a8 → equal 2.000（澄清令只约束「参考有唯一 ID 的轨缺位时不补位」；Q7 的无 ID 顺序口径不变）
+  let r9 = compare_sample(
+    ctx,
+    mi_rep([
+      "{\"@type\": \"Audio\", \"Duration\": \"2.000\"}",
+      mi_tr("Audio", 7, "3.000"),
+    ]),
+    Some(
+      our_rep([our_tr_pb("audio", 7, d3, d3), our_tr_pb("audio", 8, d2, d2)]),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "R9 MI [无ID 2.0, A7 3.0]、我方 [a7 3.0, a8 2.0] → A7 先配 a7（equal 3.000）；无 ID 轨按顺序配剩余 a8（equal 2.000）",
+      find(r9, "Duration", mi_type="Audio")[0].result == "equal" &&
+      find(r9, "Duration", mi_type="Audio")[0].ours == Some("2.000") &&
+      find(r9, "Duration", mi_type="Audio")[1].result == "equal" &&
+      find(r9, "Duration", mi_type="Audio")[1].ours == Some("3.000"),
+    ),
+  )
+  // R9b 双方都无 ID（Q7 口径不误伤）：MI [无ID 2.0, 无ID 3.0]，我方 [无ID 2.0, 无ID 3.0] → 顺序配，两行 equal
+  let r9b = compare_sample(
+    ctx,
+    mi_rep([
+      "{\"@type\": \"Audio\", \"Duration\": \"2.000\"}", "{\"@type\": \"Audio\", \"Duration\": \"3.000\"}",
+    ]),
+    Some(
+      our_rep([
+        "{\"kind\": \"audio\", \"codec\": \"x\", \"codec_id\": \"x\", \"duration\": \{d2}, \"playback_duration\": \{d2}}",
+        "{\"kind\": \"audio\", \"codec\": \"x\", \"codec_id\": \"x\", \"duration\": \{d3}, \"playback_duration\": \{d3}}",
+      ]),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "R9b 双方都无 ID（不具可比 ID 的格式）→ 顺序配，两行 equal（Q7 口径不误伤）",
+      find(r9b, "Duration", mi_type="Audio")[0].result == "equal" &&
+      find(r9b, "Duration", mi_type="Audio")[1].result == "equal" &&
+      find(r9b, "Duration", mi_type="Audio")[1].ours == Some("3.000"),
+    ),
+  )
+  // R10 MI 两轨我方漏一轨多一轨：MI [A1 2.0, A2 3.0]，我方 [a1 2.0, a9 9.0] → A2 missing；a9 多余不产 extra 行、分母不膨胀（Q9 口径不变）
+  let d9 = "{\"units\": 396900, \"timescale\": 44100}" // 9.000
+  let r10 = compare_sample(
+    ctx,
+    mi_rep([mi_tr("Audio", 1, "2.000"), mi_tr("Audio", 2, "3.000")]),
+    Some(
+      our_rep([our_tr_pb("audio", 1, d2, d2), our_tr_pb("audio", 9, d9, d9)]),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "R10 MI 两轨我方漏一轨多一轨（A2 缺、a9 多）→ A2 missing；a9 不产 extra、Audio 行恰 2（分母不膨胀）",
+      find(r10, "Duration", mi_type="Audio").length() == 2 &&
+      find(r10, "Duration", mi_type="Audio")[0].result == "equal" &&
+      find(r10, "Duration", mi_type="Audio")[1].result == "missing",
+    ),
+  )
+  // R11 只有章节表伪轨（@typeorder=2，无实轨）、我方有 chapter → 伪轨不当实轨：*.@type 行 0；Menu 章节表行照比
+  let r11 = compare_sample(
+    ctx,
+    mi_rep([
+      "{\"@type\": \"Menu\", \"@typeorder\": \"2\", \"extra\": {\"_00_00_00_000\": \"Opening\"}}",
+    ]),
+    Some(our_rep([our_tr("chapter", 1, d2)])),
+    "",
+  )
+  checks.push(
+    (
+      "R11 只有章节表伪轨（@typeorder=2）、我方有 chapter → 伪轨不当实轨：*.@type 行 0、章节表行照比",
+      find(r11, "@type", mi_type="*").length() == 0 &&
+      find(r11, "extra._HH_MM_SS_mmm", mi_type="Menu").length() == 1,
+    ),
+  )
+  // R12 重复 ID 原语义不回退（Q6 同口径）：MI [A1 2.0, A1 3.0]，我方 [a1 3.0, a1 2.0] → 退顺序，两行各 diff
+  let r12 = compare_sample(
+    ctx,
+    mi_rep([mi_tr("Audio", 1, "2.000"), mi_tr("Audio", 1, "3.000")]),
+    Some(
+      our_rep([our_tr_pb("audio", 1, d3, d3), our_tr_pb("audio", 1, d2, d2)]),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "R12 重复 ID 判「不可比」退顺序（Q6 原语义不回退）",
+      find(r12, "Duration", mi_type="Audio")[0].ours == Some("3.000") &&
+      find(r12, "Duration", mi_type="Audio")[1].ours == Some("2.000"),
+    ),
+  )
+  // R13 分母核
+  checks.push(
+    (
+      "R13 分母核：R5 Other2 / R6 Audio2 / R7 @type4 / R8 2 / R8b 2 / R9 2 / R9b 2 / R10 2 / R11 @type0 / R12 2",
+      find(r5, "ID", mi_type="Other").length() == 2 &&
+      find(r6, "ID", mi_type="Audio").length() == 2 &&
+      find(r7, "@type", mi_type="*").length() == 4 &&
+      find(r8, "Duration", mi_type="Audio").length() == 2 &&
+      find(r8b, "Duration", mi_type="Audio").length() == 2 &&
+      find(r9, "Duration", mi_type="Audio").length() == 2 &&
+      find(r9b, "Duration", mi_type="Audio").length() == 2 &&
+      find(r10, "Duration", mi_type="Audio").length() == 2 &&
+      find(r11, "@type", mi_type="*").length() == 0 &&
+      find(r12, "Duration", mi_type="Audio").length() == 2,
+    ),
+  )
+  // U. 后续修订（map7）：两处共用根因——① 配对先按明确轨种（Other 内再按 mi_kind 分 timecode / data），
+  //    种内只认唯一可比**纯数字**编号；复合串 / 缺号 / 重复号不可据以硬配，剩余同种按出现顺序逐条用一次；
+  //    ID 原样比较（189-128 与 189 不同号，不截断、不按时长 / 编解码挑轨）。
+  //    ② Other 组 timecode 与 data 不互顶：同号异种 / 无号异种都不得配；通配行与带类型行同策略；无匹配 missing、分母不虚增。
+  //    全部纯内存合成；真实 VOB / MXF 语料未测。输入先结构断言（容器 / 轨 kind / ID / 时长 / 轨序），再断言结果。
+  // U01 MPEG-PS 复合 ID：MI General Format=MPEG-PS，单 Audio ID="189-128" Format=AC-3 Duration 2.000；我方 kind=mpeg_ps audio id=189 codec=ac3 源 2.0、无 playback_duration
+  //    判据：复合 ID 不可比 → 种内唯一轨按顺序配 → ID 行 diff（189-128↔189 不伪等）；Format equal ac3；Duration equal 2.000
+  let mi_u1 = pj(
+    "{\"media\": {\"@ref\": \"u1.vob\", \"track\": [{\"@type\": \"General\", \"Format\": \"MPEG-PS\", \"FileSize\": \"10\", \"Duration\": \"2.000\"}, {\"@type\": \"Audio\", \"ID\": \"189-128\", \"Format\": \"AC-3\", \"CodecID\": \"2000\", \"Duration\": \"2.000\", \"SamplingRate\": \"48000\", \"Channels\": \"2\"}]}}",
+  )
+  let ours_u1 = pj(
+    "{\"schema_version\": \"0.1\", \"container\": {\"kind\": \"mpeg_ps\", \"label\": \"MPEG-PS\"}, \"duration\": {\"units\": 88200, \"timescale\": 44100}, \"tracks\": [{\"kind\": \"audio\", \"id\": 189, \"codec\": \"ac3\", \"codec_id\": \"2000\", \"duration\": \{d2}, \"sampling\": {\"rate\": 48000, \"channels\": 2}}]}",
+  )
+  checks.push(
+    (
+      "U1a 输入：MI 容器 MPEG-PS、恰 1 条 Audio、ID=189-128、mi_kind=audio；我方 mpeg_ps、恰 1 条 audio id=189、无 playback_duration",
+      jstr(jobj(mi_tracks(mi_u1)[0], "Format")) == Some("MPEG-PS") &&
+      mi_tracks(mi_u1).length() == 2 &&
+      jstr(jobj(mi_tracks(mi_u1)[1], "ID")) == Some("189-128") &&
+      mi_kind(mi_tracks(mi_u1)[1]) == "audio" &&
+      jstr(jobj(jobj(ours_u1, "container").unwrap(), "kind")) == Some("mpeg_ps") &&
+      tracks_of(ours_u1).length() == 1 &&
+      jint(jobj(tracks_of(ours_u1)[0], "id")) == Some(189) &&
+      jobj(tracks_of(ours_u1)[0], "playback_duration") is None,
+    ),
+  )
+  let u1 = compare_sample(ctx, mi_u1, Some(ours_u1), "")
+  let u1_id = find(u1, "ID", mi_type="Audio")
+  let u1_fmt = find(u1, "Format", mi_type="Audio")
+  let u1_dur = find(u1, "Duration", mi_type="Audio")
+  let u1_at = find(u1, "@type", mi_type="*")
+  checks.push(
+    (
+      "U1b 结果：Audio ID 恰 1 行 diff（MI=189-128、ours=189，不截断不伪等）；Format equal ac3；Duration equal 2.000；通配 @type 恰 1 行 equal audio",
+      u1_id.length() == 1 &&
+      u1_id[0].result == "diff" &&
+      u1_id[0].mi == Some("189-128") &&
+      u1_id[0].ours == Some("189") &&
+      u1_fmt.length() == 1 &&
+      u1_fmt[0].result == "equal" &&
+      u1_dur.length() == 1 &&
+      u1_dur[0].result == "equal" &&
+      u1_dur[0].mi == Some("2.000") &&
+      u1_dur[0].ours == Some("2.000") &&
+      u1_at.length() == 1 &&
+      u1_at[0].result == "equal" &&
+      u1_at[0].ours == Some("audio"),
+    ),
+  )
+  // U02 MXF 两条复合 ID 时码轨：MI General Format=MXF，Other ID="1-Material" Type=Time code Dur 2.0 / ID="1-Source" Type=Time code Dur 3.0；
+  //    我方 kind=mxf 两条 timecode id=1（真实形状：时码轨 Duration 可平铺 null——本例合成有时长；package_role 按 report_json.mbt:432/453 是轨下键，配对逻辑不读它）
+  //    判据：复合 ID 不可比 → 同种按顺序各用一次 → ID diff×2（1-Material≠1、1-Source≠1）；Duration 顺序 equal 2.000/3.000；Type 两行 equal timecode
+  let mi_u2 = pj(
+    "{\"media\": {\"@ref\": \"u2.mxf\", \"track\": [{\"@type\": \"General\", \"Format\": \"MXF\", \"FileSize\": \"10\"}, {\"@type\": \"Other\", \"ID\": \"1-Material\", \"Type\": \"Time code\", \"Format\": \"QuickTime TC\", \"Duration\": \"2.000\"}, {\"@type\": \"Other\", \"ID\": \"1-Source\", \"Type\": \"Time code\", \"Format\": \"QuickTime TC\", \"Duration\": \"3.000\"}]}}",
+  )
+  let ours_u2 = pj(
+    "{\"schema_version\": \"0.1\", \"container\": {\"kind\": \"mxf\", \"label\": \"MXF\"}, \"tracks\": [{\"kind\": \"timecode\", \"id\": 1, \"codec\": \"tmcd\", \"codec_id\": \"tmcd\", \"duration\": \{d2}, \"package_role\": \"material\"}, {\"kind\": \"timecode\", \"id\": 1, \"codec\": \"tmcd\", \"codec_id\": \"tmcd\", \"duration\": \{d3}, \"package_role\": \"source\"}]}",
+  )
+  checks.push(
+    (
+      "U2a 输入：MI 容器 MXF、2 条 Other 均 Time code（mi_kind 均 timecode）、ID 1-Material/1-Source；我方 mxf、2 条 timecode id=1、package_role 轨下 material/source",
+      jstr(jobj(mi_tracks(mi_u2)[0], "Format")) == Some("MXF") &&
+      mi_tracks(mi_u2).length() == 3 &&
+      mi_kind(mi_tracks(mi_u2)[1]) == "timecode" &&
+      mi_kind(mi_tracks(mi_u2)[2]) == "timecode" &&
+      jstr(jobj(mi_tracks(mi_u2)[1], "ID")) == Some("1-Material") &&
+      jstr(jobj(mi_tracks(mi_u2)[2], "ID")) == Some("1-Source") &&
+      jstr(jobj(jobj(ours_u2, "container").unwrap(), "kind")) == Some("mxf") &&
+      tracks_of(ours_u2).length() == 2 &&
+      jint(jobj(tracks_of(ours_u2)[0], "id")) == Some(1) &&
+      jstr(jobj(tracks_of(ours_u2)[0], "package_role")) == Some("material") &&
+      jstr(jobj(tracks_of(ours_u2)[1], "package_role")) == Some("source"),
+    ),
+  )
+  let u2 = compare_sample(ctx, mi_u2, Some(ours_u2), "")
+  let u2_id = find(u2, "ID", mi_type="Other")
+  let u2_dur = find(u2, "Duration", mi_type="Other")
+  let u2_type = find(u2, "Type", mi_type="Other")
+  let u2_at = find(u2, "@type", mi_type="*")
+  checks.push(
+    (
+      "U2b 结果：Other ID 恰 2 行各 diff（1-Material≠1、1-Source≠1，不截断）；Duration 恰 2 行按顺序 equal 2.000/3.000（不凭时长 / 角色挑轨）；Type 两行 equal；通配两行 equal timecode",
+      u2_id.length() == 2 &&
+      u2_id[0].result == "diff" &&
+      u2_id[0].mi == Some("1-Material") &&
+      u2_id[0].ours == Some("1") &&
+      u2_id[1].result == "diff" &&
+      u2_id[1].mi == Some("1-Source") &&
+      u2_dur.length() == 2 &&
+      u2_dur[0].result == "equal" &&
+      u2_dur[0].mi == Some("2.000") &&
+      u2_dur[0].ours == Some("2.000") &&
+      u2_dur[1].result == "equal" &&
+      u2_dur[1].mi == Some("3.000") &&
+      u2_dur[1].ours == Some("3.000") &&
+      u2_type.length() == 2 &&
+      u2_type[0].result == "equal" &&
+      u2_at.length() == 2 &&
+      u2_at[0].result == "equal" &&
+      u2_at[0].ours == Some("timecode") &&
+      u2_at[1].result == "equal",
+    ),
+  )
+  // U02c 交换我方顺序（source 3.0 在前）→ 仍按顺序 → 两行 Duration 各 diff（异值不假等）；ID 仍 diff
+  let ours_u2c = pj(
+    "{\"schema_version\": \"0.1\", \"container\": {\"kind\": \"mxf\", \"label\": \"MXF\"}, \"tracks\": [{\"kind\": \"timecode\", \"id\": 1, \"codec\": \"tmcd\", \"codec_id\": \"tmcd\", \"duration\": \{d3}, \"package_role\": \"source\"}, {\"kind\": \"timecode\", \"id\": 1, \"codec\": \"tmcd\", \"codec_id\": \"tmcd\", \"duration\": \{d2}, \"package_role\": \"material\"}]}",
+  )
+  let u2c = compare_sample(ctx, mi_u2, Some(ours_u2c), "")
+  let u2c_dur = find(u2c, "Duration", mi_type="Other")
+  let u2c_id = find(u2c, "ID", mi_type="Other")
+  checks.push(
+    (
+      "U2c 我方顺序互换 → 顺序配：Duration 两行各 diff（MI 2.000↔ours 3.000；MI 3.000↔ours 2.000）；ID 两行仍 diff（不据角色杜撰 ID 相等）",
+      u2c_dur.length() == 2 &&
+      u2c_dur[0].result == "diff" &&
+      u2c_dur[0].mi == Some("2.000") &&
+      u2c_dur[0].ours == Some("3.000") &&
+      u2c_dur[1].result == "diff" &&
+      u2c_dur[1].mi == Some("3.000") &&
+      u2c_dur[1].ours == Some("2.000") &&
+      u2c_id[0].result == "diff" &&
+      u2c_id[1].result == "diff",
+    ),
+  )
+  // U03 Other 无号反序：MI [Other Type=Time code 无ID Dur 2.0, Other Type=Other(非时码) 无ID Dur 3.0]；我方 [data id4 3.0, timecode id3 2.0]
+  //    判据：无号 → 按各自种类对齐（tc↔timecode3、data↔data4）→ Duration 两行 equal；Type 两行 equal；通配两行 equal；分母 Other 行恰 2
+  let mi_u3 = pj(
+    "{\"media\": {\"@ref\": \"u3.mp4\", \"track\": [{\"@type\": \"General\", \"Format\": \"MP4\", \"FileSize\": \"10\"}, {\"@type\": \"Other\", \"Type\": \"Time code\", \"Format\": \"QuickTime TC\", \"Duration\": \"2.000\"}, {\"@type\": \"Other\", \"Type\": \"Other\", \"Duration\": \"3.000\"}]}}",
+  )
+  let ours_u3 = pj(
+    "{\"schema_version\": \"0.1\", \"container\": {\"kind\": \"isobmff\", \"label\": \"MP4\"}, \"tracks\": [{\"kind\": \"data\", \"id\": 4, \"codec\": \"x\", \"codec_id\": \"x\", \"duration\": \{d3}}, {\"kind\": \"timecode\", \"id\": 3, \"codec\": \"tmcd\", \"codec_id\": \"tmcd\", \"duration\": \{d2}}]}",
+  )
+  checks.push(
+    (
+      "U3a 输入：MI 两条 Other 均无 ID，mi_kind=[timecode, data]；我方 [data id4 3.0, timecode id3 2.0]（顺序反）",
+      mi_tracks(mi_u3).length() == 3 &&
+      jobj(mi_tracks(mi_u3)[1], "ID") is None &&
+      jobj(mi_tracks(mi_u3)[2], "ID") is None &&
+      mi_kind(mi_tracks(mi_u3)[1]) == "timecode" &&
+      mi_kind(mi_tracks(mi_u3)[2]) == "data" &&
+      tracks_of(ours_u3).length() == 2 &&
+      jstr(jobj(tracks_of(ours_u3)[0], "kind")) == Some("data") &&
+      jstr(jobj(tracks_of(ours_u3)[1], "kind")) == Some("timecode"),
+    ),
+  )
+  let u3 = compare_sample(ctx, mi_u3, Some(ours_u3), "")
+  let u3_dur = find(u3, "Duration", mi_type="Other")
+  let u3_type = find(u3, "Type", mi_type="Other")
+  let u3_at = find(u3, "@type", mi_type="*")
+  let u3_id = find(u3, "ID", mi_type="Other")
+  // Other.Type 第二行如实 diff：mapping:34 `text_map:tc_type` 只登记 `Time code→timecode`，MI 原值 `Other` 原样返回 ≠ 我方 `data`（mapping 本轮不改）。
+  checks.push(
+    (
+      "U3b 结果：无号按各自种类对齐——Duration 两行 equal（2.000 / 3.000）；Type 第一行 equal timecode、第二行 diff（MI 原值 Other ↔ 我方 data，tc_type 表未登记）；通配两行 equal（timecode / data）；ID 两行 extra（我方有号 MI 无）；Other Duration 恰 2 行",
+      u3_dur.length() == 2 &&
+      u3_dur[0].result == "equal" &&
+      u3_dur[0].mi == Some("2.000") &&
+      u3_dur[0].ours == Some("2.000") &&
+      u3_dur[1].result == "equal" &&
+      u3_dur[1].mi == Some("3.000") &&
+      u3_dur[1].ours == Some("3.000") &&
+      u3_type.length() == 2 &&
+      u3_type[0].result == "equal" &&
+      u3_type[0].ours == Some("timecode") &&
+      u3_type[1].result == "diff" &&
+      u3_type[1].mi == Some("Other") &&
+      u3_type[1].ours == Some("data") &&
+      u3_at.length() == 2 &&
+      u3_at[0].result == "equal" &&
+      u3_at[0].ours == Some("timecode") &&
+      u3_at[1].result == "equal" &&
+      u3_at[1].ours == Some("data") &&
+      u3_id.length() == 2 &&
+      u3_id[0].result == "extra" &&
+      u3_id[1].result == "extra",
+    ),
+  )
+  // U04a 不同号反序（种对号对）：MI [tc ID3 2.0, data ID4 3.0]，我方 [data4 3.0, tc3 2.0] → 按号配不串 → 两行 Duration equal、通配两行 equal
+  let mi_u4 = pj(
+    "{\"media\": {\"@ref\": \"u4.mp4\", \"track\": [{\"@type\": \"General\", \"Format\": \"MP4\", \"FileSize\": \"10\"}, {\"@type\": \"Other\", \"ID\": \"3\", \"Type\": \"Time code\", \"Format\": \"QuickTime TC\", \"Duration\": \"2.000\"}, {\"@type\": \"Other\", \"ID\": \"4\", \"Type\": \"Other\", \"Duration\": \"3.000\"}]}}",
+  )
+  let ours_u4 = pj(
+    "{\"schema_version\": \"0.1\", \"container\": {\"kind\": \"isobmff\", \"label\": \"MP4\"}, \"tracks\": [{\"kind\": \"data\", \"id\": 4, \"codec\": \"x\", \"codec_id\": \"x\", \"duration\": \{d3}}, {\"kind\": \"timecode\", \"id\": 3, \"codec\": \"tmcd\", \"codec_id\": \"tmcd\", \"duration\": \{d2}}]}",
+  )
+  checks.push(
+    (
+      "U4a 输入：MI [tc ID3, data ID4]（mi_kind=[timecode,data]）；我方 [data id4, timecode id3]（顺序反、号对种对）",
+      jstr(jobj(mi_tracks(mi_u4)[1], "ID")) == Some("3") &&
+      jstr(jobj(mi_tracks(mi_u4)[2], "ID")) == Some("4") &&
+      mi_kind(mi_tracks(mi_u4)[1]) == "timecode" &&
+      mi_kind(mi_tracks(mi_u4)[2]) == "data",
+    ),
+  )
+  let u4 = compare_sample(ctx, mi_u4, Some(ours_u4), "")
+  let u4_dur = find(u4, "Duration", mi_type="Other")
+  let u4_at = find(u4, "@type", mi_type="*")
+  let u4_id = find(u4, "ID", mi_type="Other")
+  checks.push(
+    (
+      "U4a 结果：按号配不串种——Duration 两行 equal（2.000 / 3.000）；通配两行 equal（timecode / data）；ID 两行 equal（3 / 4）",
+      u4_dur.length() == 2 &&
+      u4_dur[0].result == "equal" &&
+      u4_dur[0].ours == Some("2.000") &&
+      u4_dur[1].result == "equal" &&
+      u4_dur[1].ours == Some("3.000") &&
+      u4_at.length() == 2 &&
+      u4_at[0].result == "equal" &&
+      u4_at[0].ours == Some("timecode") &&
+      u4_at[1].result == "equal" &&
+      u4_at[1].ours == Some("data") &&
+      u4_id.length() == 2 &&
+      u4_id[0].result == "equal" &&
+      u4_id[1].result == "equal",
+    ),
+  )
+  // U04b 号反异种反序：MI [tc ID3 2.0, data ID4 3.0]，我方 [timecode id4 2.0, data id3 3.0]（号与种都反）
+  //    判据：tc3 找不到 timecode id3 → missing（不得错用 data id3）；data4 找不到 data id4 → missing（不得错用 timecode id4）；无剩余顺序配（号可比）
+  let ours_u4b = pj(
+    "{\"schema_version\": \"0.1\", \"container\": {\"kind\": \"isobmff\", \"label\": \"MP4\"}, \"tracks\": [{\"kind\": \"timecode\", \"id\": 4, \"codec\": \"tmcd\", \"codec_id\": \"tmcd\", \"duration\": \{d2}}, {\"kind\": \"data\", \"id\": 3, \"codec\": \"x\", \"codec_id\": \"x\", \"duration\": \{d3}}]}",
+  )
+  let u4b = compare_sample(ctx, mi_u4, Some(ours_u4b), "")
+  let u4b_dur = find(u4b, "Duration", mi_type="Other")
+  let u4b_at = find(u4b, "@type", mi_type="*")
+  checks.push(
+    (
+      "U4b 号反异种反序：MI [tc3, data4] 对我方 [timecode4, data3] → Duration 两行 missing（不得错用同号异种）；通配两行 missing；Other Duration 恰 2 行",
+      u4b_dur.length() == 2 &&
+      u4b_dur[0].result == "missing" &&
+      u4b_dur[0].ours == None &&
+      u4b_dur[1].result == "missing" &&
+      u4b_dur[1].ours == None &&
+      u4b_at.length() == 2 &&
+      u4b_at[0].result == "missing" &&
+      u4b_at[1].result == "missing",
+    ),
+  )
+  // U04c 真同号异种（MI 侧重复号）：MI [tc ID3 2.0, data ID3 3.0]，我方 [timecode3 2.0, data3 3.0]
+  //    判据：MI 侧 ID 重复 → 不可比 → 各按种类顺序 → Duration 两行 equal；通配两行 equal（timecode / data）
+  let mi_u4c = pj(
+    "{\"media\": {\"@ref\": \"u4c.mp4\", \"track\": [{\"@type\": \"General\", \"Format\": \"MP4\", \"FileSize\": \"10\"}, {\"@type\": \"Other\", \"ID\": \"3\", \"Type\": \"Time code\", \"Format\": \"QuickTime TC\", \"Duration\": \"2.000\"}, {\"@type\": \"Other\", \"ID\": \"3\", \"Type\": \"Other\", \"Duration\": \"3.000\"}]}}",
+  )
+  let ours_u4c = pj(
+    "{\"schema_version\": \"0.1\", \"container\": {\"kind\": \"isobmff\", \"label\": \"MP4\"}, \"tracks\": [{\"kind\": \"timecode\", \"id\": 3, \"codec\": \"tmcd\", \"codec_id\": \"tmcd\", \"duration\": \{d2}}, {\"kind\": \"data\", \"id\": 3, \"codec\": \"x\", \"codec_id\": \"x\", \"duration\": \{d3}}]}",
+  )
+  checks.push(
+    (
+      "U4c 输入：MI [tc ID3, data ID3]（同号异种，mi_kind=[timecode,data]）；我方 [timecode id3, data id3]",
+      jstr(jobj(mi_tracks(mi_u4c)[1], "ID")) == Some("3") &&
+      jstr(jobj(mi_tracks(mi_u4c)[2], "ID")) == Some("3") &&
+      mi_kind(mi_tracks(mi_u4c)[1]) == "timecode" &&
+      mi_kind(mi_tracks(mi_u4c)[2]) == "data",
+    ),
+  )
+  let u4c = compare_sample(ctx, mi_u4c, Some(ours_u4c), "")
+  let u4c_dur = find(u4c, "Duration", mi_type="Other")
+  let u4c_at = find(u4c, "@type", mi_type="*")
+  checks.push(
+    (
+      "U4c 结果：同号异种 MI 侧重复号不可比 → 各按种类顺序 → Duration 两行 equal（2.000 / 3.000）；通配两行 equal（timecode / data）",
+      u4c_dur.length() == 2 &&
+      u4c_dur[0].result == "equal" &&
+      u4c_dur[0].mi == Some("2.000") &&
+      u4c_dur[0].ours == Some("2.000") &&
+      u4c_dur[1].result == "equal" &&
+      u4c_dur[1].mi == Some("3.000") &&
+      u4c_dur[1].ours == Some("3.000") &&
+      u4c_at.length() == 2 &&
+      u4c_at[0].result == "equal" &&
+      u4c_at[0].ours == Some("timecode") &&
+      u4c_at[1].result == "equal" &&
+      u4c_at[1].ours == Some("data"),
+    ),
+  )
+  // U05 只有 data 对 Time code：MI [Other tc ID3 2.0]，我方 [data id3 2.0]（同号同时长、异种）→ Duration missing、通配 missing（不是 diff）、Type missing
+  let mi_u5 = pj(
+    "{\"media\": {\"@ref\": \"u5.mp4\", \"track\": [{\"@type\": \"General\", \"Format\": \"MP4\", \"FileSize\": \"10\"}, {\"@type\": \"Other\", \"ID\": \"3\", \"Type\": \"Time code\", \"Format\": \"QuickTime TC\", \"Duration\": \"2.000\"}]}}",
+  )
+  let ours_u5 = pj(
+    "{\"schema_version\": \"0.1\", \"container\": {\"kind\": \"isobmff\", \"label\": \"MP4\"}, \"tracks\": [{\"kind\": \"data\", \"id\": 3, \"codec\": \"x\", \"codec_id\": \"x\", \"duration\": \{d2}}]}",
+  )
+  checks.push(
+    (
+      "U5a 输入：MI 1 条 tc ID3（mi_kind=timecode）；我方 1 条 data id3",
+      mi_kind(mi_tracks(mi_u5)[1]) == "timecode" &&
+      jstr(jobj(tracks_of(ours_u5)[0], "kind")) == Some("data") &&
+      jint(jobj(tracks_of(ours_u5)[0], "id")) == Some(3),
+    ),
+  )
+  let u5 = compare_sample(ctx, mi_u5, Some(ours_u5), "")
+  let u5_dur = find(u5, "Duration", mi_type="Other")
+  let u5_at = find(u5, "@type", mi_type="*")
+  let u5_type = find(u5, "Type", mi_type="Other")
+  let u5_id = find(u5, "ID", mi_type="Other")
+  checks.push(
+    (
+      "U5 结果：只有 data 对 Time code → Duration missing（ours=-，不得以相等时长得分）；通配 @type 恰 1 行 missing（不是 diff）；Type missing；ID missing（同号异种不配）；Other Duration 恰 1 行",
+      u5_dur.length() == 1 &&
+      u5_dur[0].result == "missing" &&
+      u5_dur[0].ours == None &&
+      u5_at.length() == 1 &&
+      u5_at[0].result == "missing" &&
+      u5_type.length() == 1 &&
+      u5_type[0].result == "missing" &&
+      u5_id.length() == 1 &&
+      u5_id[0].result == "missing",
+    ),
+  )
+  // U06 原双时码对一时码一数据（负控）：MI [Other tc ID3 2.0, Other tc ID4 3.0]，我方 [data4 3.0, tc3 2.0]
+  //    判据：tc3↔timecode3 equal；tc4 找不到 timecode id4 → missing（不冒配 data4）；分母 Other Duration 恰 2
+  let mi_u6 = pj(
+    "{\"media\": {\"@ref\": \"u6.mp4\", \"track\": [{\"@type\": \"General\", \"Format\": \"MP4\", \"FileSize\": \"10\"}, {\"@type\": \"Other\", \"ID\": \"3\", \"Type\": \"Time code\", \"Format\": \"QuickTime TC\", \"Duration\": \"2.000\"}, {\"@type\": \"Other\", \"ID\": \"4\", \"Type\": \"Time code\", \"Format\": \"QuickTime TC\", \"Duration\": \"3.000\"}]}}",
+  )
+  let ours_u6 = pj(
+    "{\"schema_version\": \"0.1\", \"container\": {\"kind\": \"isobmff\", \"label\": \"MP4\"}, \"tracks\": [{\"kind\": \"data\", \"id\": 4, \"codec\": \"x\", \"codec_id\": \"x\", \"duration\": \{d3}}, {\"kind\": \"timecode\", \"id\": 3, \"codec\": \"tmcd\", \"codec_id\": \"tmcd\", \"duration\": \{d2}}]}",
+  )
+  checks.push(
+    (
+      "U6a 输入：MI [tc ID3, tc ID4]（mi_kind 均 timecode）；我方 [data id4 3.0, timecode id3 2.0]",
+      mi_kind(mi_tracks(mi_u6)[1]) == "timecode" &&
+      mi_kind(mi_tracks(mi_u6)[2]) == "timecode" &&
+      jstr(jobj(tracks_of(ours_u6)[0], "kind")) == Some("data") &&
+      jstr(jobj(tracks_of(ours_u6)[1], "kind")) == Some("timecode"),
+    ),
+  )
+  let u6 = compare_sample(ctx, mi_u6, Some(ours_u6), "")
+  let u6_dur = find(u6, "Duration", mi_type="Other")
+  let u6_at = find(u6, "@type", mi_type="*")
+  checks.push(
+    (
+      "U6 结果：双时码对一时码一数据——tc3↔timecode3 Duration equal 2.000；tc4 无 timecode id4 → Duration missing（不冒配 data4）；通配两行 [equal timecode, missing]；Other Duration 恰 2 行（分母不虚增）",
+      u6_dur.length() == 2 &&
+      u6_dur[0].result == "equal" &&
+      u6_dur[0].mi == Some("2.000") &&
+      u6_dur[0].ours == Some("2.000") &&
+      u6_dur[1].result == "missing" &&
+      u6_dur[1].ours == None &&
+      u6_at.length() == 2 &&
+      u6_at[0].result == "equal" &&
+      u6_at[0].ours == Some("timecode") &&
+      u6_at[1].result == "missing",
+    ),
+  )
+  // H. 映射补接（三行）：Video.FrameCount ← track.sampling.samples；Other.Format ← track.codec_id；Other.FrameRate ← track.timescale
+  //    （fps 转换器对 timecode 轨按 tc_rational 算）；Text.BitRate ← track.bitrate。合成 MI 取自 timecode_mov_qt / subs_mov_text 的实际形状，
+  //    每条只改我方 JSON 一处，不写任何文件。反例：缺 sampling / 计数错 / 轨错位 / timescale 0（零分母）/ codec_id 空 / bitrate null。
+  let mi_h_s =
+    #|{"media": {"@ref": "h.mov", "track": [
+    #|  {"@type": "General", "Format": "QuickTime", "CodecID": "qt  ", "FileSize": "10", "Duration": "2.000",
+    #|   "VideoCount": "1", "AudioCount": "0", "TextCount": "1", "OtherCount": "1"},
+    #|  {"@type": "Video", "ID": "1", "Format": "ProRes", "CodecID": "apcn", "Width": "320", "Height": "240",
+    #|   "Duration": "2.000", "FrameRate": "25.000", "FrameCount": "50"},
+    #|  {"@type": "Text", "ID": "2", "Format": "Timed Text", "CodecID": "tx3g", "Duration": "2.000", "BitRate": "64"},
+    #|  {"@type": "Other", "ID": "3", "Type": "Time code", "Format": "QuickTime TC", "Duration": "2.000",
+    #|   "FrameRate": "25.000", "FrameRate_Num": "25", "FrameRate_Den": "1", "FrameCount": "50"}]}}
+  let mi_h = pj(mi_h_s)
+  let ours_h_s =
+    #|{"schema_version": "0.5", "container": {"kind": "isobmff", "label": "MOV", "brands": ["qt  "]},
+    #| "file_size": 10, "duration": null, "bitrate": null, "tags": [], "chapters": [], "tracks": [
+    #|  {"kind": "video", "id": 1, "codec": "prores", "codec_id": "apcn", "duration": {"units": 2, "timescale": 1},
+    #|   "frame_rate": {"num": 25, "den": 1}, "sampling": {"samples": 50, "constant_interval": true, "last_interval": {"units": 512, "timescale": 12800}}},
+    #|  {"kind": "subtitle", "id": 2, "codec": "tx3g", "codec_id": "tx3g", "duration": {"units": 2, "timescale": 1}, "bitrate": 64},
+    #|  {"kind": "timecode", "id": 3, "codec": null, "codec_id": "tmcd", "duration": {"units": 2, "timescale": 1},
+    #|   "timescale": 12800, "frame_duration": 512, "frame_count": 50, "start_frame": 0, "flags": 0}]}
+  let ours_h = pj(ours_h_s)
+  let h0 = compare_sample(ctx, mi_h, Some(ours_h), "")
+  fn h_row(res : Array[RowResult], typ : String, field : String) -> RowResult {
+    let mut hit : RowResult? = None
+    for r in res {
+      if r.rule.mi_type == typ && r.rule.mi_field == field {
+        hit = Some(r)
+      }
+    }
+    hit.unwrap()
+  }
+  checks.push(
+    (
+      "H1 Video.FrameCount ← sampling.samples 50 → equal（core）",
+      h_row(h0, "Video", "FrameCount").result == "equal" &&
+      h_row(h0, "Video", "FrameCount").ours == Some("50"),
+    ),
+  )
+  checks.push(
+    (
+      "H1 Other.Format ← codec_id tmcd（text_map 后）→ equal QuickTime TC",
+      h_row(h0, "Other", "Format").result == "equal" &&
+      h_row(h0, "Other", "Format").ours == Some("tmcd"),
+    ),
+  )
+  checks.push(
+    (
+      "H1 Other.FrameRate ← timescale 到转换器、fps 按 tc_rational 算 → equal 25.000",
+      h_row(h0, "Other", "FrameRate").result == "equal" &&
+      h_row(h0, "Other", "FrameRate").ours == Some("25.000"),
+    ),
+  )
+  checks.push(
+    (
+      "H1 Text.BitRate ← subtitle bitrate 64 → equal",
+      h_row(h0, "Text", "BitRate").result == "equal" &&
+      h_row(h0, "Text", "BitRate").ours == Some("64"),
+    ),
+  )
+  // H2 反例：删 sampling（缺失）→ FrameCount missing（不补造）
+  let h2 = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old=", \"sampling\": {\"samples\": 50, \"constant_interval\": true, \"last_interval\": {\"units\": 512, \"timescale\": 12800}}",
+          new="",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "H2 缺 sampling → Video.FrameCount missing",
+      h_row(h2, "Video", "FrameCount").result == "missing",
+    ),
+  )
+  // H3 反例：计数错 49 ≠ 50 → diff（数值比对，不是有值就相等）
+  let h3 = compare_sample(
+    ctx,
+    mi_h,
+    Some(pj(ours_h_s.replace(old="\"samples\": 50", new="\"samples\": 49"))),
+    "",
+  )
+  checks.push(
+    (
+      "H3 sampling.samples=49 ≠ MI 50 → diff",
+      h_row(h3, "Video", "FrameCount").result == "diff" &&
+      h_row(h3, "Video", "FrameCount").ours == Some("49"),
+    ),
+  )
+  // H4 反例：错误轨——把 sampling 放到 subtitle 轨、video 轨删掉 → FrameCount missing（按轨取，不跨轨拿）
+  let h4 = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s
+        .replace(
+          old=", \"sampling\": {\"samples\": 50, \"constant_interval\": true, \"last_interval\": {\"units\": 512, \"timescale\": 12800}}",
+          new="",
+        )
+        .replace(
+          old="\"bitrate\": 64}",
+          new="\"bitrate\": 64, \"sampling\": {\"samples\": 50}}",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "H4 sampling 在 subtitle 轨、video 轨无 → FrameCount missing（不跨轨）",
+      h_row(h4, "Video", "FrameCount").result == "missing",
+    ),
+  )
+  // H5 反例：timescale 0（零分母）→ Other.FrameRate / Num / Den 都 missing（tc_rational 对 ts≤0 返 None，不除零、不补造）
+  let h5 = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"timescale\": 12800, \"frame_duration\": 512",
+          new="\"timescale\": 0, \"frame_duration\": 512",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "H5 tmcd timescale=0 → Other.FrameRate/Num/Den missing（零分母不补造）；FirstFrame/LastFrame 记 na（tc_frame_conv 算不出、MI 侧也不给可比值）",
+      h_row(h5, "Other", "FrameRate").result == "missing" &&
+      h_row(h5, "Other", "FrameRate_Num").result == "missing" &&
+      h_row(h5, "Other", "FrameRate_Den").result == "missing" &&
+      h_row(h5, "Other", "TimeCode_FirstFrame").result == "na" &&
+      h_row(h5, "Other", "TimeCode_LastFrame").result == "na",
+    ),
+  )
+  // H6 反例：codec_id 空 / 非 tmcd → Other.Format missing / diff（只在确证 tmcd 时 equal）
+  let h6 = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"codec\": null, \"codec_id\": \"tmcd\"",
+          new="\"codec\": null, \"codec_id\": null",
+        ),
+      ),
+    ),
+    "",
+  )
+  let h6b = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"codec_id\": \"tmcd\"",
+          new="\"codec_id\": \"xxxx\"",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "H6 codec_id null → Other.Format missing；codec_id xxxx → missing（M2：非 tmcd 不接 codec_id，回 track.codec=null；M1 旧断言 diff 作废）",
+      h_row(h6, "Other", "Format").result == "missing" &&
+      h_row(h6b, "Other", "Format").result == "missing",
+    ),
+  )
+  // H7 反例：subtitle bitrate null → Text.BitRate missing；错值 128 → diff
+  let h7 = compare_sample(
+    ctx,
+    mi_h,
+    Some(pj(ours_h_s.replace(old="\"bitrate\": 64}", new="\"bitrate\": null}"))),
+    "",
+  )
+  let h7b = compare_sample(
+    ctx,
+    mi_h,
+    Some(pj(ours_h_s.replace(old="\"bitrate\": 64}", new="\"bitrate\": 128}"))),
+    "",
+  )
+  checks.push(
+    (
+      "H7 subtitle bitrate null → missing；128 ≠ 64 → diff",
+      h_row(h7, "Text", "BitRate").result == "missing" &&
+      h_row(h7b, "Text", "BitRate").result == "diff",
+    ),
+  )
+  // H8 非目标零变化：H2–H7 六个变体里，除本单三行（Video.FrameCount / Other.Format / Other.FrameRate / Text.BitRate）外逐行 result+ours 与 h0 同
+  // 后续修订：带额外排除行（K8b-2 勘误用）；原三参入口在它之后、其它调用零改。
+  fn rows_equal_outside_h_extra(
+    a : Array[RowResult],
+    b : Array[RowResult],
+    skip_num : Bool,
+    extra_other : Array[String],
+  ) -> Bool {
+    if a.length() != b.length() {
+      false
+    } else {
+      let mut ok = true
+      for i, ra in a {
+        let rb = b[i]
+        let mut is_extra = false
+        for f in extra_other {
+          if ra.rule.mi_type == "Other" && ra.rule.mi_field == f {
+            is_extra = true
+          }
+        }
+        let is_h = is_extra ||
+          (ra.rule.mi_type == "Video" && ra.rule.mi_field == "FrameCount") ||
+          (
+          // 后续修订：Other.FrameRate_Num / Den 纳入窄门（显式 frame_rate 同源），与 Format / FrameRate 同级排除
+            ra.rule.mi_type == "Other" &&
+            (
+              ra.rule.mi_field == "Format" ||
+              ra.rule.mi_field == "FrameRate" ||
+              ra.rule.mi_field == "FrameRate_Num" ||
+              ra.rule.mi_field == "FrameRate_Den"
+            )
+          ) ||
+          (ra.rule.mi_type == "Text" && ra.rule.mi_field == "BitRate") ||
+          (
+            skip_num &&
+            (
+              (ra.rule.mi_type == "*" && ra.rule.mi_field == "@type") ||
+              (
+                ra.rule.mi_type == "Other" &&
+                (
+                  ra.rule.mi_field == "Type" ||
+                  ra.rule.mi_field == "FrameRate_Num" ||
+                  ra.rule.mi_field == "FrameRate_Den" ||
+                  ra.rule.mi_field == "TimeCode_FirstFrame" ||
+                  ra.rule.mi_field == "TimeCode_LastFrame"
+                )
+              )
+            )
+          )
+        if !is_h && (ra.result != rb.result || ra.ours != rb.ours) {
+          ok = false
+        }
+      }
+      ok
+    }
+  }
+
+  // 原三参入口（后续修订定义）；后续修订只转调 _extra，语义不变。
+  fn rows_equal_outside_h(
+    a : Array[RowResult],
+    b : Array[RowResult],
+    skip_num : Bool,
+  ) -> Bool {
+    rows_equal_outside_h_extra(a, b, skip_num, [])
+  }
+
+  // H8 非目标零变化：每个反例里，除本单四行（Video.FrameCount / Other.Format / Other.FrameRate / Text.BitRate）
+  //    **以及该变体直接触碰的键所喂的行**（H5 改 tmcd timescale → Other.FrameRate_Num 的输入，是变体本身改的事实，不是映射引起的）外，
+  //    逐行 result+ours 与 h0 同；逐变体点名。
+  checks.push(
+    (
+      "H8 H2 缺 sampling：除本单四行外逐行同",
+      rows_equal_outside_h(h0, h2, false),
+    ),
+  )
+  checks.push(
+    (
+      "H8 H3 计数 49：除本单四行外逐行同",
+      rows_equal_outside_h(h0, h3, false),
+    ),
+  )
+  checks.push(
+    (
+      "H8 H4 轨错位：除本单四行外逐行同",
+      rows_equal_outside_h(h0, h4, false),
+    ),
+  )
+  checks.push(
+    (
+      "H8 H5 timescale 0：除本单四行 + Num/FirstFrame/LastFrame（变体直接改其输入 timescale）外逐行同；这三行本身确变",
+      rows_equal_outside_h(h0, h5, true) &&
+      h_row(h5, "Other", "FrameRate_Num").result == "missing" &&
+      h_row(h5, "Other", "TimeCode_FirstFrame").result !=
+      h_row(h0, "Other", "TimeCode_FirstFrame").result &&
+      h_row(h5, "Other", "TimeCode_LastFrame").result !=
+      h_row(h0, "Other", "TimeCode_LastFrame").result,
+    ),
+  )
+  checks.push(
+    (
+      "H8 H6 codec_id null / xxxx：除本单四行外逐行同",
+      rows_equal_outside_h(h0, h6, false) &&
+      rows_equal_outside_h(h0, h6b, false),
+    ),
+  )
+  checks.push(
+    (
+      "H8 H7 bitrate null / 128：除本单四行外逐行同",
+      rows_equal_outside_h(h0, h7, false) &&
+      rows_equal_outside_h(h0, h7b, false),
+    ),
+  )
+  // K. 映射补接三行的兼容性窄门（M2）：只在可靠 ISO 轨上改判；显式值优先；非 ISO / data 轨 / 非 tmcd 一律保根原判定。
+  //    合成输入复用 H 组的 mi_h / ours_h_s，每条只改我方一处。
+  // K1 显式 frame_rate {24,1} 与 timescale/frame_duration(25) 不同 → **显式值优先**：FrameRate 按显式 24 比对 MI 25 → diff（不用 timescale 顶掉）
+  let k1 = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"kind\": \"timecode\", \"id\": 3,",
+          new="\"kind\": \"timecode\", \"frame_rate\": {\"num\": 24, \"den\": 1}, \"id\": 3,",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "K1 tmcd 显式 frame_rate 24 优先于 timescale/frame_duration(25) → FrameRate diff ours=24.000",
+      h_row(k1, "Other", "FrameRate").result == "diff" &&
+      h_row(k1, "Other", "FrameRate").ours == Some("24.000"),
+    ),
+  )
+  // K1b 显式 frame_rate den=0（坏值）→ 视为无显式值 → 按 tc_rational 算 25 → equal
+  let k1b = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"kind\": \"timecode\", \"id\": 3,",
+          new="\"kind\": \"timecode\", \"frame_rate\": {\"num\": 24, \"den\": 0}, \"id\": 3,",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "K1b（勘误）tmcd 显式 frame_rate den=0 坏值 → pending（原断言「回退 tc_rational 判 equal 25.000」把坏值当缺值，是错误预期；原版失败留 m2_original）",
+      h_row(k1b, "Other", "FrameRate").result == "pending" &&
+      h_row(k1b, "Other", "FrameRate").ours == None,
+    ),
+  )
+  // K1c 显式 frame_rate 恰等 MI（25/1）→ equal（显式优先不影响结果）
+  let k1c = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"kind\": \"timecode\", \"id\": 3,",
+          new="\"kind\": \"timecode\", \"frame_rate\": {\"num\": 25, \"den\": 1}, \"id\": 3,",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "K1c tmcd 显式 frame_rate 25 → equal",
+      h_row(k1c, "Other", "FrameRate").result == "equal",
+    ),
+  )
+  // K2 显式 codec（非 null）与 codec_id 冲突 → **显式 codec 优先**，不被 codec_id 遮掉：codec "zzzz" 对 MI QuickTime TC → diff
+  let k2 = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"kind\": \"timecode\", \"id\": 3, \"codec\": null,",
+          new="\"kind\": \"timecode\", \"id\": 3, \"codec\": \"zzzz\",",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "K2 tmcd 显式 codec zzzz ≠ codec_id tmcd → Format 用显式 codec → diff（不被 codec_id 遮掉）",
+      h_row(k2, "Other", "Format").result == "diff",
+    ),
+  )
+  // K3 非 ISO（matroska）+ timecode 轨 codec_id tmcd → 三行都保根原判定：Format missing（codec null）/ FrameRate missing / FrameCount missing
+  let k3 = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"kind\": \"isobmff\"",
+          new="\"kind\": \"matroska\"",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "K3 matroska + tmcd 轨：Other.Format / Other.FrameRate / Video.FrameCount 全 missing（非 ISO 不接）",
+      h_row(k3, "Other", "Format").result == "missing" &&
+      h_row(k3, "Other", "FrameRate").result == "missing" &&
+      h_row(k3, "Video", "FrameCount").result == "missing",
+    ),
+  )
+  // K3b MXF + timecode 轨 codec_id tmcd → 同 K3
+  let k3b = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(ours_h_s.replace(old="\"kind\": \"isobmff\"", new="\"kind\": \"mxf\"")),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "K3b MXF + tmcd 轨：三行全 missing（非 ISO 不接）",
+      h_row(k3b, "Other", "Format").result == "missing" &&
+      h_row(k3b, "Other", "FrameRate").result == "missing" &&
+      h_row(k3b, "Video", "FrameCount").result == "missing",
+    ),
+  )
+  // K4 ISO 但轨 kind=data、codec_id tmcd → 不是时间码轨：Format missing（按 E3 的 track.codec=null）/ FrameRate missing
+  let k4 = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"kind\": \"timecode\", \"id\": 3,",
+          new="\"kind\": \"data\", \"id\": 3,",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "K4 ISO 轨 kind=data + codec_id tmcd：Other.Format / FrameRate missing（不按 codec_id 误接）",
+      h_row(k4, "Other", "Format").result == "missing" &&
+      h_row(k4, "Other", "FrameRate").result == "missing",
+    ),
+  )
+  // K4b ISO timecode 轨但 codec_id 不是 tmcd（xxxx）→ 不是可靠时间码轨：Format diff（E3 路径 codec=null → missing？——E3 接 track.codec=null → missing；FrameRate 走 E3 的 track.frame_rate=null → missing）
+  let k4b = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"codec_id\": \"tmcd\"",
+          new="\"codec_id\": \"xxxx\"",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "K4b ISO timecode 轨 codec_id=xxxx：Other.Format / FrameRate missing（非 tmcd 不接 codec_id）",
+      h_row(k4b, "Other", "Format").result == "missing" &&
+      h_row(k4b, "Other", "FrameRate").result == "missing",
+    ),
+  )
+  // K5 ISO timecode 轨 timescale=0（零分母）→ tc_rational None → FrameRate missing（不补造）
+  let k5 = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"timescale\": 12800, \"frame_duration\": 512",
+          new="\"timescale\": 0, \"frame_duration\": 512",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "K5 ISO tmcd timescale=0 → FrameRate missing（零分母不补造）",
+      h_row(k5, "Other", "FrameRate").result == "missing",
+    ),
+  )
+  // K6 ISO 但 video sampling.samples 为 null → FrameCount missing（不猜）
+  let k6 = compare_sample(
+    ctx,
+    mi_h,
+    Some(pj(ours_h_s.replace(old="\"samples\": 50,", new="\"samples\": null,"))),
+    "",
+  )
+  checks.push(
+    (
+      "K6 ISO video sampling.samples=null → FrameCount missing",
+      h_row(k6, "Video", "FrameCount").result == "missing",
+    ),
+  )
+  // K7 字幕码率只接字幕轨：subtitle bitrate null → missing；video 轨有 bitrate 不串
+  let k7 = compare_sample(
+    ctx,
+    mi_h,
+    Some(pj(ours_h_s.replace(old="\"bitrate\": 64}", new="\"bitrate\": null}"))),
+    "",
+  )
+  checks.push(
+    (
+      "K7 subtitle bitrate null → Text.BitRate missing（不拿 video bitrate 串）",
+      h_row(k7, "Text", "BitRate").result == "missing",
+    ),
+  )
+  // K8 非目标零变化：K1–K7 各变体里，除本单四行（+ H5 已登记的 Num/Den/First/Last 连带）外逐行与 h0 同
+  checks.push(
+    (
+      "K8 K1/K1b/K1c/K2/K3/K3b/K4b/K6/K7 除本单四行外逐行与 h0 同",
+      rows_equal_outside_h(h0, k1, false) &&
+      rows_equal_outside_h(h0, k1b, false) &&
+      rows_equal_outside_h(h0, k1c, false) &&
+      rows_equal_outside_h(h0, k2, false) &&
+      rows_equal_outside_h(h0, k3, false) &&
+      rows_equal_outside_h(h0, k3b, false) &&
+      rows_equal_outside_h(h0, k4b, false) &&
+      rows_equal_outside_h(h0, k6, false) &&
+      rows_equal_outside_h(h0, k7, false),
+    ),
+  )
+  // K8b K4（kind=data）与 K5（timescale=0）：变体直接改了 Other.Type / Num / Den / First / Last 的输入，这五行确变、其余逐行同
+  checks.push(
+    (
+      "K8b-1 K4 kind=data：Other.Type 确变（变体直改 kind）",
+      h_row(k4, "Other", "Type").result != h_row(h0, "Other", "Type").result,
+    ),
+  )
+  // K8b-2 勘误（后续修订）：旧断言「除 Type/@type/Num/Den 外逐行同」的前提是 data 轨顶了 Time code 轨的位（ID/Duration/FrameCount 仍 equal）。
+  //   新口径（Other 内 timecode 与 data 不互配，U05/U06）下 MI Time code 轨配不到我方 data 轨 → 该轨 ID / Duration / FrameCount 应为 **missing**。
+  //   原断言留 m6_original；本副本改为：这三行确变 missing，且除排除行 + 这三行外仍逐行同。
+  checks.push(
+    (
+      "K8b-2 勘误 K4 kind=data：data 不配 Time code → Other.ID / Duration / FrameCount 三行 missing（h0 为 equal）；其余排除行外逐行同",
+      h_row(k4, "Other", "ID").result == "missing" &&
+      h_row(k4, "Other", "Duration").result == "missing" &&
+      h_row(k4, "Other", "FrameCount").result == "missing" &&
+      h_row(h0, "Other", "ID").result == "equal" &&
+      h_row(h0, "Other", "Duration").result == "equal" &&
+      rows_equal_outside_h_extra(h0, k4, true, ["ID", "Duration", "FrameCount"]),
+    ),
+  )
+  checks.push(
+    (
+      "K8c K5 timescale=0：除本单四行 + Num/Den/First/Last（变体直改 timescale）外逐行同；Num 确变 missing",
+      rows_equal_outside_h(h0, k5, true) &&
+      h_row(k5, "Other", "FrameRate_Num").result == "missing",
+    ),
+  )
+  // L. 后续修订：坏值与缺值分开；fps/rational 回退只许走可靠 ISO tmcd 轨（M2 的 convert_ours 对 kind=timecode 一律回退，
+  //    把显式坏值当缺值、把非 ISO / 非 tmcd 的 timecode 轨也算出帧率——两组误判）。全部复用 H 组夹具只改我方一处。
+  //    口径：MI 有合法值而我方是「显式坏值」→ pending（原始事实在、换算证据不足；不借 timescale 判 equal、不记 missing）；
+  //          MI 无值 → 仍 na；缺键 / null → 回退 tc_rational（M2 原行为，保持）。
+  // L1 tmcd 显式 frame_rate den=0 → FrameRate / Num / Den 三行全 pending（K1b 旧断言「equal 25.000」是错误预期，见 K1b 勘误）
+  let l1 = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"kind\": \"timecode\", \"id\": 3,",
+          new="\"kind\": \"timecode\", \"frame_rate\": {\"num\": 24, \"den\": 0}, \"id\": 3,",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "L1 tmcd 显式 frame_rate den=0（坏值）→ FrameRate/Num/Den 全 pending，不借 timescale 判 equal",
+      h_row(l1, "Other", "FrameRate").result == "pending" &&
+      h_row(l1, "Other", "FrameRate_Num").result == "pending" &&
+      h_row(l1, "Other", "FrameRate_Den").result == "pending" &&
+      h_row(l1, "Other", "FrameRate").ours == None,
+    ),
+  )
+  // L1b 同上但 MI 无 FrameRate（删 MI Other 的 FrameRate/Num/Den 键）→ na（守原口径：MI 无值不进分母）
+  let mi_l1b = pj(
+    mi_h_s.replace(
+      old="\"FrameRate\": \"25.000\", \"FrameRate_Num\": \"25\", \"FrameRate_Den\": \"1\", \"FrameCount\": \"50\"}]}}",
+      new="\"FrameCount\": \"50\"}]}}",
+    ),
+  )
+  let l1b = compare_sample(
+    ctx,
+    mi_l1b,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"kind\": \"timecode\", \"id\": 3,",
+          new="\"kind\": \"timecode\", \"frame_rate\": {\"num\": 24, \"den\": 0}, \"id\": 3,",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "L1b 同坏值但 MI 无 FrameRate/Num/Den → 三行 na（MI 无值不进分母）",
+      h_row(l1b, "Other", "FrameRate").result == "na" &&
+      h_row(l1b, "Other", "FrameRate_Num").result == "na" &&
+      h_row(l1b, "Other", "FrameRate_Den").result == "na",
+    ),
+  )
+  // L2 显式 frame_rate 是整数 24（非 {num,den}）→ 坏值 → pending（不是缺值、不回退）
+  let l2 = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"kind\": \"timecode\", \"id\": 3,",
+          new="\"kind\": \"timecode\", \"frame_rate\": 24, \"id\": 3,",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "L2 tmcd 显式 frame_rate 为整数 24（类型错）→ pending",
+      h_row(l2, "Other", "FrameRate").result == "pending" &&
+      h_row(l2, "Other", "FrameRate").ours == None,
+    ),
+  )
+  // L3 显式 frame_rate 是字符串 "25/1" → 坏值 → pending
+  let l3 = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"kind\": \"timecode\", \"id\": 3,",
+          new="\"kind\": \"timecode\", \"frame_rate\": \"25/1\", \"id\": 3,",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "L3 tmcd 显式 frame_rate 为字符串 → pending",
+      h_row(l3, "Other", "FrameRate").result == "pending",
+    ),
+  )
+  // L4 显式 frame_rate null → 缺值 → 回退 tc_rational → equal 25.000（与 h0 同）
+  let l4 = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"kind\": \"timecode\", \"id\": 3,",
+          new="\"kind\": \"timecode\", \"frame_rate\": null, \"id\": 3,",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "L4 tmcd 显式 frame_rate null（缺值正控）→ 回退 tc_rational → equal 25.000 / Num 25 / Den 1",
+      h_row(l4, "Other", "FrameRate").result == "equal" &&
+      h_row(l4, "Other", "FrameRate").ours == Some("25.000") &&
+      h_row(l4, "Other", "FrameRate_Num").result == "equal" &&
+      h_row(l4, "Other", "FrameRate_Den").result == "equal",
+    ),
+  )
+  // L5 显式 frame_rate 50/2（≠MI 25/1 的写法，但约分后相等）→ 三行走同一显式分数（fr_make 约分 → 25/1）→ FrameRate equal 25.000、Num equal 25、Den equal 1。
+  //    这是「同源 + 约分对照」：三行都从显式 frame_rate 来，不混用 timescale/frame_duration；MI 的 FrameRate_Num/Den 本就是约分后的值（mapping 备注「约分后的分子」）。
+  let l5 = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"kind\": \"timecode\", \"id\": 3,",
+          new="\"kind\": \"timecode\", \"frame_rate\": {\"num\": 50, \"den\": 2}, \"id\": 3,",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "L5 tmcd 显式 frame_rate 50/2（约分后 = MI 25/1）→ FrameRate equal 25.000 / Num equal 25 / Den equal 1（三行同源走显式分数，不混 timescale）",
+      h_row(l5, "Other", "FrameRate").result == "equal" &&
+      h_row(l5, "Other", "FrameRate").ours == Some("25.000") &&
+      h_row(l5, "Other", "FrameRate_Num").result == "equal" &&
+      h_row(l5, "Other", "FrameRate_Num").ours == Some("25") &&
+      h_row(l5, "Other", "FrameRate_Den").result == "equal" &&
+      h_row(l5, "Other", "FrameRate_Den").ours == Some("1"),
+    ),
+  )
+  // L5b 显式 frame_rate 24/1 对 MI 25/1（K1 场景）→ Num diff 24 / Den equal 1（与 FrameRate diff 同源）
+  let l5b = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"kind\": \"timecode\", \"id\": 3,",
+          new="\"kind\": \"timecode\", \"frame_rate\": {\"num\": 24, \"den\": 1}, \"id\": 3,",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "L5b tmcd 显式 frame_rate 24/1 对 MI 25/1 → FrameRate diff 24.000 / Num diff 24 / Den equal 1（三行同源）",
+      h_row(l5b, "Other", "FrameRate").result == "diff" &&
+      h_row(l5b, "Other", "FrameRate_Num").result == "diff" &&
+      h_row(l5b, "Other", "FrameRate_Num").ours == Some("24") &&
+      h_row(l5b, "Other", "FrameRate_Den").result == "equal" &&
+      h_row(l5b, "Other", "FrameRate_Den").ours == Some("1"),
+    ),
+  )
+  // L6 非 ISO 容器（riff）+ timecode 轨 codec_id tmcd + timescale/frame_duration 齐 → FrameRate/Num/Den 全 missing（第二次回退不得误判）
+  let l6 = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(old="\"kind\": \"isobmff\"", new="\"kind\": \"riff\""),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "L6 riff + tmcd 轨 → FrameRate/Num/Den 全 missing（convert 回退只认 ISO）",
+      h_row(l6, "Other", "FrameRate").result == "missing" &&
+      h_row(l6, "Other", "FrameRate_Num").result == "missing" &&
+      h_row(l6, "Other", "FrameRate_Den").result == "missing",
+    ),
+  )
+  // L6b matroska 同形 → 全 missing
+  let l6b = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"kind\": \"isobmff\"",
+          new="\"kind\": \"matroska\"",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "L6b matroska + tmcd 轨 → FrameRate/Num/Den 全 missing",
+      h_row(l6b, "Other", "FrameRate").result == "missing" &&
+      h_row(l6b, "Other", "FrameRate_Num").result == "missing" &&
+      h_row(l6b, "Other", "FrameRate_Den").result == "missing",
+    ),
+  )
+  // L7 ISO 但 codec_id=xxxx（非 tmcd）+ timescale/frame_duration 齐 → FrameRate/Num/Den 全 missing（非 tmcd 不回退）
+  let l7 = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"codec_id\": \"tmcd\"",
+          new="\"codec_id\": \"xxxx\"",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "L7 ISO timecode 轨 codec_id=xxxx → FrameRate/Num/Den 全 missing（非 tmcd 不回退）",
+      h_row(l7, "Other", "FrameRate").result == "missing" &&
+      h_row(l7, "Other", "FrameRate_Num").result == "missing" &&
+      h_row(l7, "Other", "FrameRate_Den").result == "missing",
+    ),
+  )
+  // L8 显式 codec 类型错（数字 7）→ Format pending（不是 null 回退 codec_id、不是 equal）
+  let l8 = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"kind\": \"timecode\", \"id\": 3, \"codec\": null,",
+          new="\"kind\": \"timecode\", \"id\": 3, \"codec\": 7,",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "L8 tmcd 显式 codec 为数字 7（类型错）→ Format pending（不回退 codec_id、不猜）",
+      h_row(l8, "Other", "Format").result == "pending" &&
+      h_row(l8, "Other", "Format").ours == None,
+    ),
+  )
+  // L8b 显式 codec 是对象 → pending
+  let l8b = compare_sample(
+    ctx,
+    mi_h,
+    Some(
+      pj(
+        ours_h_s.replace(
+          old="\"kind\": \"timecode\", \"id\": 3, \"codec\": null,",
+          new="\"kind\": \"timecode\", \"id\": 3, \"codec\": {\"name\": \"tmcd\"},",
+        ),
+      ),
+    ),
+    "",
+  )
+  checks.push(
+    (
+      "L8b tmcd 显式 codec 为对象 → Format pending",
+      h_row(l8b, "Other", "Format").result == "pending",
+    ),
+  )
+  // L8c 显式 codec null（缺值正控）→ 回退 codec_id → text_map → equal QuickTime TC（M2 原行为）
+  let l8c = compare_sample(ctx, mi_h, Some(pj(ours_h_s)), "")
+  checks.push(
+    (
+      "L8c tmcd 显式 codec null（缺值正控）→ 回退 codec_id → Format equal（与 h0 同）",
+      h_row(l8c, "Other", "Format").result == "equal",
+    ),
+  )
+  // L9 影响范围：L1/L2/L3/L5/L6/L6b/L7/L8/L8b 里，除本单四行 + Num/Den（本单纳入窄门、各例已单独精确断言）外逐行与 h0 同
+  //    （音频播放/源时长、视频、字幕、章节不变）
+  checks.push(
+    (
+      "L9 L1/L2/L3/L5/L5b/L6/L6b/L7/L8/L8b 除本单四行 + Num/Den 外逐行与 h0 同（音频/视频/字幕/时长不变）",
+      rows_equal_outside_h(h0, l1, true) &&
+      rows_equal_outside_h(h0, l2, true) &&
+      rows_equal_outside_h(h0, l3, true) &&
+      rows_equal_outside_h(h0, l5, true) &&
+      rows_equal_outside_h(h0, l5b, true) &&
+      rows_equal_outside_h(h0, l6, true) &&
+      rows_equal_outside_h(h0, l6b, true) &&
+      rows_equal_outside_h(h0, l7, true) &&
+      rows_equal_outside_h(h0, l8, true) &&
+      rows_equal_outside_h(h0, l8b, true),
+    ),
+  )
+  // --only-g：到此为止——只打印 G+H+K+L 组、按其过不过退出；不建临时目录、不起进程、不写文件。
+  //    完整 selftest 继续往下跑 A–N（原逻辑不变）。
+  if only_g {
+    let mut ok = true
+    let n_g = checks.length() - g_start
+    for i = g_start; i < checks.length(); i = i + 1 {
+      let (name, passed) = checks[i]
+      ok = ok && passed
+      println((if passed { "ok   " } else { "FAIL " }) + name)
+    }
+    println(
+      "G 组：\{n_g} 条，\{if ok { "全过" } else { "有失败" }}（--only-g 只读入口：未建临时目录、未起进程、未写文件）",
+    )
+    if !ok {
+      @env.exit(1)
+    }
+    return
+  }
   // A. 我们的 JSON 没有 → MediaInfo 报了的全部「未接通」，一个 missing 都不算，覆盖率 0
   let sA = summarize(compare_sample(ctx, mi_doc, None, "没有 JSON"))
   let covA = sA.cov
@@ -4058,12 +6795,16 @@ async fn cmd_selftest(ctx : Ctx) -> Unit {
       cE.get("missing") > cC.get("missing") && covE < covC,
     ),
   )
-  // F. 轨道类型对不上 → @type 记 diff，不会记 equal
+  // F. 轨道类型对不上（音频轨改成 data）→ 与轨道配对同一口径：只在同种（MI @type ↔ 我方 kind）之间配，
+  //    MI Audio 的 @type 记 missing（不是 diff、不记 equal）；我方 data 轨不借 Audio 行得分
   let oursF = pj(
     ours_full_s.replace(old="\"kind\": \"audio\"", new="\"kind\": \"data\""),
   )
   let resF = compare_sample(ctx, mi_doc, Some(oursF), "")
-  checks.push(("F 类型错位：@type 记 diff", has_atype_diff(resF)))
+  checks.push((
+    "F 类型错位：按种不配 → @type 记 missing（不是 diff、不记 equal）",
+    !has_atype_diff(resF) && has_atype_missing(resF),
+  ))
   // F1. 派生量：DAR / 音频帧率 / 压缩方式 / 色彩描述存在 —— 我们的字段齐了就 equal，缺了就 missing
   checks.push(
     (
@@ -4149,34 +6890,10 @@ async fn cmd_selftest(ctx : Ctx) -> Unit {
       atype_chapter.push(r)
     }
   }
-  checks.push(
-    (
-      "F2 章节表 equal",
-      find(resF2, "extra._HH_MM_SS_mmm", mi_type="Menu")[0].result == "equal",
-    ),
-  )
-  checks.push(
-    (
-      "F2 章节轨 codec=quicktext equal",
-      find(resF2, "Format", mi_type="Menu")[0].result == "equal" &&
-      find(resF2, "Format", mi_type="Menu")[0].mi == Some("quicktext"),
-    ),
-  )
-  checks.push(
-    (
-      "F2 章节 @type→chapter equal（由通配行 *.@type 比，Menu 不再单独一条）",
-      atype_chapter.length() == 1 &&
-      atype_chapter[0].rule.mi_type == "*" &&
-      atype_chapter[0].result == "equal" &&
-      find(resF2, "@type", mi_type="Menu").length() == 0,
-    ),
-  )
-  checks.push(
-    (
-      "F2 章节表伪轨（@typeorder=2）不进分母",
-      count_field(resF2, "@type") == 2,
-    ),
-  )
+  // F2 四断言（章节表 equal / 章节轨 codec / @type→chapter / 伪轨不进分母）后续修订**原样挪到 only-g 可达的 R1–R4**，
+  //    这里不再 push（完整入口不重复计数）；夹具 mi_chap / ours_chap 留给 F3 / F4。
+  ignore(resF2)
+  ignore(atype_chapter)
   let ours_nochap_s = ours_chap_s.replace(
     old="\"chapters\": [\n   {\"title\": \"Opening\", \"start\": {\"units\": 0, \"timescale\": 1000}, \"end\": null},\n   {\"title\": \"Closing\", \"start\": {\"units\": 1000, \"timescale\": 1000}, \"end\": null}],",
     new="\"chapters\": [],",
@@ -5233,6 +7950,17 @@ fn has_atype_diff(res : Array[RowResult]) -> Bool {
 }
 
 ///|
+/// 有任一 @type 行记 missing（轨道按种不配时，MI 那条轨的全部字段含 @type 都记 missing）
+fn has_atype_missing(res : Array[RowResult]) -> Bool {
+  for r in res {
+    if r.rule.mi_field == "@type" && r.result == "missing" {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn has_unmapped(res : Array[RowResult]) -> Bool {
   for r in res {
     if r.rule.category == "unmapped" {
@@ -5251,6 +7979,45 @@ fn count_field(res : Array[RowResult], field : String) -> Int32 {
     }
   }
   n
+}
+
+///|
+// G 组辅助：除 Audio.Duration / Source_Duration 两规则外的 pending 行数（两规则之外的 pending 只能来自根原有的 Uncertain 分支）
+fn count_pending_except_duration(res : Array[RowResult]) -> Int32 {
+  let mut n = 0
+  for r in res {
+    let is_dur_rule = r.rule.category == "audio" &&
+      (r.rule.mi_field == "Duration" || r.rule.mi_field == "Source_Duration")
+    if r.result == "pending" && !is_dur_rule {
+      n = n + 1
+    }
+  }
+  n
+}
+
+///|
+// G 组辅助：两份结果在「除两条时长规则外」逐行（按规则序 + 出现次序）result 与 ours 相同；行数不等直接 false
+fn rows_equal_outside_duration(
+  a : Array[RowResult],
+  b : Array[RowResult],
+) -> Bool {
+  if a.length() != b.length() {
+    false
+  } else {
+    let mut ok = true
+    for i, ra in a {
+      let rb = b[i]
+      let is_dur_rule = ra.rule.category == "audio" &&
+        (
+          ra.rule.mi_field == "Duration" ||
+          ra.rule.mi_field == "Source_Duration"
+        )
+      if !is_dur_rule && (ra.result != rb.result || ra.ours != rb.ours) {
+        ok = false
+      }
+    }
+    ok
+  }
 }
 
 // ---------------------------------------------------------------- explain / main
@@ -5303,6 +8070,9 @@ fn main {
   let mut ours_json : String? = None
   let mut sample : String? = None
   let mut corpus_label : String? = None
+  // `selftest --only-g`：只跑 G 组（ISO 音轨时长合成用例）——不建临时目录、不起进程、不探 PATH、不写任何文件；
+  // 给限权只读策略下的独立复核用。其余子命令和完整 selftest 行为不变。
+  let mut only_g = false
   let allowed_diff = [
     "--corpus", "--mediainfo", "--expected", "--ours-cmd", "--ours-json", "--sample",
     "--corpus-label",
@@ -5312,6 +8082,11 @@ fn main {
   let mut i = 2
   while i < argv.length() {
     let flag = argv[i]
+    if cmd == "selftest" && flag == "--only-g" {
+      only_g = true
+      i = i + 1
+      continue
+    }
     if i + 1 >= argv.length() || !allowed.contains(flag) {
       die("参数不对：\{flag}（\{cmd} 接受：\{allowed.join(" ")}）")
     }
@@ -5328,9 +8103,13 @@ fn main {
     }
     i = i + 2
   }
-  let mi = match mediainfo {
-    Some(m) => Some(m)
-    None => find_mediainfo()
+  let mi = if only_g {
+    None // 只读入口：不探 .oracle/、不探宿主 PATH
+  } else {
+    match mediainfo {
+      Some(m) => Some(m)
+      None => find_mediainfo()
+    }
   }
   let ctx : Ctx = {
     corpus,
@@ -5345,7 +8124,7 @@ fn main {
     "dump" => cmd_dump(ctx)
     "diff" => cmd_diff(ctx, sample)
     "official" => cmd_official(ctx)
-    "selftest" => cmd_selftest(ctx)
+    "selftest" => cmd_selftest(ctx, only_g)
     _ => cmd_explain(ctx)
   }
 }

@@ -2,7 +2,7 @@
 // mp4_moov_window_wbtest.mbt — 白盒：moov 读窗上限（probe_moov_cap = 16777216）三档体长的请求 / 实收 / 预算 / 邻盒 / EOF 与跨度退路。
 // 在合法 moov 末尾加合法 free 并同步盒长，其后 moof / mdat 同移（data_offset 相对各 moof 起点，相对偏移不变）；只自制内存夹具。
 // 体长 16777215 / 16777216 → 窗口读全、!moov_unread、跨度照报 2859/12800；16777217 → 只读上限 16777216、moov_unread、跨度退路留空；
-// 三档都保留独立可读字段（traks 2 / trex 2 / frag_times 4）、邻盒位置与确切 EOF 不变；mw4 用公开 probe 再核一遍。
+// 三档都保留独立可读字段（traks 2 / trex 2 / frags 4）、邻盒位置与确切 EOF 不变；mw4 用公开 probe 再核一遍。
 // 复用 probe_budget_wbtest（bw_file / bw_walk / bw_moov / bw_be32 / bw_str / bw_box / bw_zeros / BwReader）。
 
 ///|
@@ -67,14 +67,14 @@ async fn mw_walk(body_len : Int64, tag : String) -> (IsoLayout, BwReader) {
     layout.moov_unread.to_string() +
     " exact_eof=" +
     layout.top_exact_eof.to_string() +
-    " truncated=" +
-    layout.top_truncated.to_string() +
+    " struct_bad=" +
+    layout.moof_struct_bad.to_string() +
     " traks=" +
     layout.traks.length().to_string() +
     " trex=" +
     layout.trex.length().to_string() +
     " frags=" +
-    layout.frag_times.length().to_string() +
+    layout.frags.length().to_string() +
     " span=" +
     (match iso_frag_presentation_span(layout) {
       Some(d) => d.units.to_string() + "/" + d.timescale.to_string()
@@ -112,11 +112,11 @@ fn mw_skeleton(
   assert_eq(rd.calls[6].2, rd.calls[6].1, msg="moof2 体读全")
   let md_start = m2_start + 8L + rd.calls[6].2.to_int64()
   assert_eq(rd.calls[7], (md_start, 16, 16), msg="mdat 盒头")
-  assert_true(layout.top_exact_eof && !layout.top_truncated, msg="确切 EOF")
+  assert_true(layout.top_exact_eof && !layout.moof_struct_bad, msg="确切 EOF")
   assert_false(layout.moof_unread, msg="moof 都读全")
   assert_eq(layout.traks.length(), 2, msg="独立可读：traks 2")
   assert_eq(layout.trex.length(), 2, msg="独立可读：trex 2")
-  assert_eq(layout.frag_times.length(), 4, msg="独立可读：frag_times 4")
+  assert_eq(layout.frags.length(), 4, msg="独立可读：frags 4")
   // 全程读量 = 5×16 + 窗口 + 两个 moof 体；预算默认 64 MiB 远够
   let total = 80L + window + rd.calls[4].2.to_int64() + rd.calls[6].2.to_int64()
   let mut got = 0L

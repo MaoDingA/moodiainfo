@@ -1,6 +1,9 @@
 ///|
 /// 自家输出格式的 schema 版本。0.x 不稳，改了就升；1.0 冻结，之后改格式走大版本。
-pub let schema_version : String = "0.1"
+/// 0.5（audio_samples1 + mp4_timing1 同版合流）：音频轨新增 `samples`（每声道源采样数，Int64，缺省 null）；
+/// 视频轨新增可选嵌套对象 `sampling`（解码样本数 / 解码间隔是否固定 / 最后一个解码采样的 stts 间隔；三项各自缺证各自 null，都没有时整个是 null）。
+/// 0.4（mkv_hdr_joint1）：视频轨新增 `static_hdr`（MKV 的 MaxCLL / MaxFALL / MasteringMetadata 原值，缺省 null）；0.3 的时间码结构与其它键不变。
+pub let schema_version : String = "0.5"
 
 ///|
 /// 一个文件的读取结果：容器、文件级的事实、标签、轨道、章节。
@@ -76,6 +79,24 @@ pub fn Track::kind(self : Track) -> String {
 }
 
 ///|
+/// 视频轨的采样计时事实（0.5 起可选嵌套对象；全是**解码采样**口径——容器采样表能证的部分，不是显示帧节奏）。
+/// 三项各自缺证就各自 `None`；三项都没有时 `VideoTrack.sampling` 整个是 `None`（JSON 写 null）。
+#derive(Debug, Eq)
+pub(all) struct VideoSampling {
+  /// 解码样本数：MP4 非分片轨 = stts 整表可信且与每张合法 stsz 样本数核得上时的采样总数；
+  /// 分片轨 = 每条 trun 声明的条目数之和（只在每条 trun 的条目都解析齐了才给）。计数 Int64，不窄成 Int32。
+  samples : Int64?
+  /// 解码间隔是否固定：stts 里 count > 0 的条目只有一个不同的 delta → true；≥ 2 个 → false。
+  /// 这是解码时间戳的间隔，不是显示节奏：ctts 重排 / 编辑表都会让显示帧间隔与它不同，所以不宣称 CFR / VFR。
+  /// 分片轨只有显式逐样本时长的一部分（限读量）时无法证明整轨 → None。
+  constant_interval : Bool?
+  /// 最后一个解码采样在 stts 里的间隔（最后一个 count > 0 条目的 delta，媒体时间基）。
+  /// stts 不写最后样本自身的时长（它只有后继样本的差），这里报的是末条目 delta 的原值——不是最后显示帧的时长。
+  /// 分片轨的 trex / tfhd 默认时长不是末样本事实 → None。
+  last_interval : Duration?
+}
+
+///|
 /// 视频轨。`width`、`height` 是采样描述里的编码尺寸（清 aperture 之前），单位像素。
 #derive(Debug, Eq)
 pub(all) struct VideoTrack {
@@ -101,9 +122,14 @@ pub(all) struct VideoTrack {
   bit_depth : Int32?
   chroma_subsampling : ChromaFormat?
   color : ColorInfo?
+  /// 静态亮度与母版元数据（容器里写的原值，MKV 的 Video > Colour > MaxCLL / MaxFALL / MasteringMetadata），与 `color` 平级。
+  /// 没有任何可证子项时整个是 `None`；不由它推断 HDR 标志或制式（是否 HDR 看 `color.transfer`）。
+  static_hdr : StaticHdr?
   /// 显示时要顺时针转多少度：0、90、180、270。来自 tkhd 的矩阵。
   rotation : Int32?
   interlaced : Bool?
+  /// 采样计时事实（解码样本数 / 解码间隔是否固定 / 末解码采样间隔）；没有可证项时是 `None`。见 `VideoSampling`。
+  sampling : VideoSampling?
 }
 
 ///|
@@ -128,6 +154,13 @@ pub(all) struct AudioTrack {
   sample_rate : Int32?
   /// 位深，位。
   bit_depth : Int32?
+  /// 每声道源采样数：按现有源时长（`duration`）对应的那条轨、一个声道的采样计数，Int64。
+  /// 不是声道合计（立体声 44100 帧仍是 44100）、不是压缩包数 / 帧数（MP3 40 帧 → 46080 采样、ADTS 3 帧 → 3072）、
+  /// 不是播放采样（MP3 扣掉 LAME 延迟 / 填充后的 44100 写在 `playback_duration`，不写这里）。
+  /// 只在容器自己证出的原始计数上给（WAV 的 fact / data ÷ 块对齐、FLAC STREAMINFO、MP3 索引帧数 × 每帧采样、
+  /// ADTS / AC-3 帧链 Σ 块数 × 每块采样、AIFF COMM、CAF pakt 有效帧 / lpcm data ÷ 每包字节）；
+  /// 缺 / 坏 / 截断 / 冲突 / 短读一律 `None`，不填零、不由 `duration` 或时长 × 采样率推算。
+  samples : Int64?
 }
 
 ///|
@@ -168,7 +201,40 @@ pub(all) struct DataTrack {
 }
 
 ///|
-/// 时间码轨（MP4 的 `tmcd`）。字段都是 `tmcd` 盒里的原值。
+/// MXF 头内时间码轨的一段（Timecode Component，ST 377-1:2019 B.17），只在整轨完整可证时随 `MxfTimecode` 出现。
+#derive(Debug, Eq)
+pub(all) struct MxfTimecodeSegment {
+  /// 15.01 Start Timecode Position：Int64 有符号原值（可负）。
+  start_frame : Int64
+  /// 15.02 Rounded Timecode Base（= int_part(Edit Rate + 0.5)）。
+  base : Int32
+  /// 15.03 Drop Frame：00 = false，其它字节 = true（解码器口径，行 985–988）。
+  drop_frame : Bool
+  /// 02.02 Duration：单位是该轨的编辑单位（Edit Rate 的分子/分母）。
+  duration_units : Int64
+}
+
+///|
+/// MXF 文件头里已证完整的时间码轨（mxf_tc_api1；MP4 的 `tmcd` 轨此字段为 `None`）。
+/// 只在 V 的整轨校验通过、所属包可信、TrackID 合法且包内不重号时出现；旧 `tmcd` 五个字段对 MXF 全为 `None`，
+/// 不拿首段冒充整轨、不外推。
+#derive(Debug, Eq)
+pub(all) struct MxfTimecode {
+  /// \"material\"（材料包）/ \"source\"（文件源包）
+  package_role : String
+  /// 所属包的 Instance UID（3C.0A，16 字节，点分大写十六进制）；不是 UMID。
+  package_instance_uid : String
+  /// 轨的 Edit Rate（4B.01 原分数）。
+  edit_rate : Rational
+  /// 轨的 Origin（4B.02）；文件没写 → `None`。
+  origin : Int64?
+  /// 按序列 10.01 引用顺序的全部段。
+  segments : Array[MxfTimecodeSegment]
+}
+
+///|
+/// 时间码轨：MP4 的 `tmcd`（下面字段都是 `tmcd` 盒里的原值）；MXF 头内时间码轨（`codec = "mxf_tc"`）只填 `id` / `codec` /
+/// `codec_id`（已证时间码 Data Definition 原 UL）和 `mxf`，旧 `tmcd` 字段全 `None`。
 #derive(Debug, Eq)
 pub(all) struct TimecodeTrack {
   id : Int32
@@ -193,6 +259,8 @@ pub(all) struct TimecodeTrack {
   frame_count : Int32?
   /// `tmcd` 的标志位，原样。
   flags : Int32?
+  /// MXF 头内时间码轨的已证事实；MP4 为 `None`（JSON 里不出现这个键）。
+  mxf : MxfTimecode?
 }
 
 ///|
@@ -243,4 +311,34 @@ pub(all) struct ColorInfo {
   transfer : Int32?
   matrix : Int32?
   full_range : Bool?
+}
+
+///|
+/// 静态亮度与母版元数据（容器里写的原值，不是测量值）。
+/// `max_cll` / `max_fall` 是最大内容 / 帧平均亮度（cd/m²，无符号整数原值，0 也原样保留——
+/// 0 是否等于「未指定」属 CTA-861.3 口径，这里不判）；`mastering` 是母版显示元数据（SMPTE 2086 那组）。
+/// 文件里没写的项是 `None`，不填 0、不推断。只有三个都为 `None` 时上层把整个结构留 `None`。
+#derive(Debug, Eq)
+pub(all) struct StaticHdr {
+  max_cll : Int64?
+  max_fall : Int64?
+  mastering : MasteringDisplay?
+}
+
+///|
+/// 母版显示元数据：三原色与白点的 CIE-1931 xy 坐标（0.0–1.0）、最大 / 最小亮度（cd/m²，>= 0.0），都是有限原值。
+/// 4 字节浮点存进来是加宽后的 Double（例如 f32 的 0.1 是 0.10000000149011612），JSON 照原值写。
+/// 顺序固定：红、绿、蓝、白点，不互换。
+#derive(Debug, Eq)
+pub(all) struct MasteringDisplay {
+  red_x : Double?
+  red_y : Double?
+  green_x : Double?
+  green_y : Double?
+  blue_x : Double?
+  blue_y : Double?
+  white_x : Double?
+  white_y : Double?
+  max_luminance : Double?
+  min_luminance : Double?
 }

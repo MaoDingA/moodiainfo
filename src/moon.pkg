@@ -10,3 +10,9 @@ import {
 import {
   "moonbitlang/core/async",
 } for "wbtest"
+
+// 契约锁死测试只在 native 读盘上的 schema/report.schema.json（其它目标没有文件系统，只跑内存规则）
+#cfg(target="native")
+import {
+  "moonbitlang/core/async/fs",
+} for "test"

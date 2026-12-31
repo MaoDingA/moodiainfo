@@ -20,18 +20,28 @@ fn tc_tmcd_entry(ts : Int32, frame_dur : Int32) -> Bytes {
 
 ///|
 /// 时间码轨的 mdia：mdhd(ts 1000, 时长可配) + hdlr(tmcd) + minf(stbl(stsd + stsz + stco + stsc))。
-/// stsz 的 sample_count 可配（正常 0：时间码轨的样本都在分片里）
+/// stsz 的 sample_count 可配（正常 0：时间码轨的样本都在分片里）。
+/// 非空 stsz 必须是固定尺寸表（ISO 14496-12 §8.7.3.2：sample_size ≠ 0 时没有条目字节表；时间码每帧 4 字节大端帧号 → 4）；
+/// stsz_size 显式给 0 且 count > 0 = 变长表却没有条目字节 = 截断坏 stsz（反例专用）
 fn tc_mdia(
   duration : Int32,
   ts : Int32,
   frame_dur : Int32,
   stsz_count~ : Int32 = 0,
+  stsz_size~ : Int32 = -1,
 ) -> Bytes {
   let stsd = b"\x00\x00\x00\x31stsd" +
     zeros(4) +
     be32(1) +
     tc_tmcd_entry(ts, frame_dur)
-  let stsz = box("stsz", zeros(4) + be32(0) + be32(stsz_count))
+  let uniform = if stsz_size >= 0 {
+    stsz_size
+  } else if stsz_count != 0 {
+    4
+  } else {
+    0
+  }
+  let stsz = box("stsz", zeros(4) + be32(uniform) + be32(stsz_count))
   let stco = box("stco", zeros(4) + be32(0))
   let stsc = box("stsc", zeros(4) + be32(0))
   box(
@@ -49,13 +59,17 @@ fn tc_moov(
   tc_ts~ : Int32 = 12800,
   tc_fd~ : Int32 = 512,
   stsz_count~ : Int32 = 0,
+  stsz_size~ : Int32 = -1,
   neighbor~ : Bool = false,
 ) -> Bytes {
   let neighbor_trak = if neighbor { trak(1, "vide", 1000, 0, b"") } else { b"" }
   box(
     "moov",
     mvhd(1000, 0) +
-    box("trak", tkhd(3) + tc_mdia(duration, tc_ts, tc_fd, stsz_count~)) +
+    box(
+      "trak",
+      tkhd(3) + tc_mdia(duration, tc_ts, tc_fd, stsz_count~, stsz_size~),
+    ) +
     neighbor_trak +
     box("mvex", trex(3, 100) + trex(1, 100)),
   )
@@ -294,9 +308,17 @@ async test "tc6）零与无效字段：声明 0 → None；无分片 → None；
     None,
     msg="stsz 0x80000000 视图为负",
   )
-  // 对照：stsz 条数 10 + 分片 15 → 25
+  // 对照：stsz 条数 10（固定尺寸 4）+ 分片 15 → 25
   let s3 = tc_file_counts([15L], moov=tc_moov(stsz_count=10))
   assert_eq(tc_frame_count(probe_bytes(s3)), Some(25))
+  // 截断坏 stsz（sample_size 0 变长却声明 10 条、没有条目字节）：初段帧数未知（不是 0），退路不得只报 0 + 15
+  let sbad = tc_file_counts([15L], moov=tc_moov(stsz_count=10, stsz_size=0))
+  tc_check_trun_counts(sbad, [15L])
+  assert_eq(
+    tc_frame_count(probe_bytes(sbad)),
+    None,
+    msg="坏 stsz 不伪装成 0",
+  )
 }
 
 ///|

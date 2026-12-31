@@ -1,12 +1,12 @@
 tier	item	mediainfo	ours	status	note
-core	iTunes / QuickTime 元数据（ilst：©nam ©ART ©too ©day …）	General：Title / Artist / Encoded_Application 等	Report.tags[]{key,value}（原始键不翻译）	接口已定 · 解析未开始（Encoded_Application 12 漏报）	语料只有 ©too（ffmpeg encoder）
+core	iTunes / QuickTime 元数据（ilst：©nam ©ART ©too ©day …）	General：Title / Artist / Encoded_Application 等	Report.tags[]{key,value}（原始键不翻译）	接口已定 · 解析已实现（mp4_tags 单测：ilst 与 udta 文本 → tags[]；语料 ©too 入 tags 12 相等）	语料只有 ©too（ffmpeg encoder）
 core	MPEG-4 时间戳（mvhd / tkhd 创建与修改时间）	Encoded_Date / Tagged_Date	-	未开始	需要时间类型（1904 纪元），暂无
-core	Matroska 标签（Tags / SimpleTag，Segment 与轨道级）	Title / Artist 等	Report.tags[]；轨道级 tags 暂无	未开始	没样本，未验证
-core	ID3v1 / ID3v2（MP3）	Title / Artist / Album / Track 等	Report.tags[]	未开始	没样本，未验证；帧 ID 原样存
-core	Vorbis Comments（Ogg / FLAC）	Title / Artist 等	Report.tags[]	未开始	没样本，未验证
-core	BWF bext / iXML（WAV）	Description / Originator / …	Report.tags[]	未开始	没样本，未验证；影视交付常见
-core	RIFF INFO（AVI / WAV）	INAM / IART 等	Report.tags[]	未开始	没样本，未验证
-core	ASF 内容描述（WMV / WMA）	Title / Author / …	Report.tags[]	未开始	没样本，未验证
+core	Matroska 标签（Tags / SimpleTag，Segment 与轨道级）	Title / Artist 等	Report.tags[]；轨道级 tags 暂无	已实现（单测：mkv Tags / SimpleTag → tags[]）	没样本，未验证
+core	ID3v1 / ID3v2（MP3）	Title / Artist / Album / Track 等	Report.tags[]	已实现（单测：id3 → tags[]；帧 ID 原样存键）	没样本，未验证；帧 ID 原样存
+core	Vorbis Comments（Ogg / FLAC）	Title / Artist 等	Report.tags[]	已实现（单测：ogg / flac → tags[]）	没样本，未验证
+core	BWF bext / iXML（WAV）	Description / Originator / …	Report.tags[]	已实现（单测：wav → tags[]）	没样本，未验证；影视交付常见
+core	RIFF INFO（AVI / WAV）	INAM / IART 等	Report.tags[]	已实现（单测：avi / wav → tags[]）	没样本，未验证
+core	ASF 内容描述（WMV / WMA）	Title / Author / …	Report.tags[]	已实现（单测 cp11：Content_Description UTF-16LE → tags[]；孤立代理按 U+FFFD）	没样本，未验证
 core	MXF 元数据（DMS / 素材标识）	（MediaInfo 多个字段）	Report.tags[]	未开始	没样本，未验证
 core	IPTC / XMP	（嵌入图片或 udta）	Report.tags[]	未开始	没样本，未验证
 longtail	APE 标签	（Monkey's Audio）	Report.tags[]	未开始	没样本，未验证

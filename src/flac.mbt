@@ -118,6 +118,7 @@ fn flac_parse_entry(entry : BytesView, tags : Array[Tag]) -> Unit {
   }
   let key = wav_text(entry[:eq], max=flac_key_cap)
   let value = wav_text(entry[eq + 1:entry.length()], max=flac_tag_value_cap)
+  // 空键（`=` 前没有名字）与封面块不进标签：前者不是有效键，后者体是二进制
   if key == "" || key.to_lower() == "metadata_block_picture" {
     return
   }
@@ -236,6 +237,11 @@ fn flac_report(
           }
         None => ()
       }
+      // 每声道源采样数 = STREAMINFO 的 total_samples，与源时长同守卫（采样率有效且 total > 0；0 = 未知留空）；不乘声道
+      let samples = match sample_rate {
+        Some(_) if si.total_samples > 0L => Some(si.total_samples)
+        _ => None
+      }
       tracks.push(
         Track::Audio({
           id: 1,
@@ -249,6 +255,7 @@ fn flac_report(
           channels: Some(si.channels),
           sample_rate,
           bit_depth: Some(si.bits),
+          samples,
         }),
       )
     }

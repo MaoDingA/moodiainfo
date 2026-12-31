@@ -1,0 +1,12 @@
+{
+  "fs": {
+    "read": [
+      "./oracle.mbtx",
+      "./mapping.tsv"
+    ],
+    "write": []
+  },
+  "process": {
+    "allow": []
+  }
+}

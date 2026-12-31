@@ -228,9 +228,9 @@ async test "bw1）默认预算：只有「顶层盒头 16 字节」与「moov/mo
     8,
     msg="恰 8 次读：五个盒头 + 三个体窗口；mdat 不另读（盒头 16 字节窗口连带取到前 8 字节载荷，只定位不解析）",
   )
-  assert_true(layout.top_exact_eof && !layout.top_truncated)
+  assert_true(layout.top_exact_eof && !layout.moof_struct_bad)
   assert_false(layout.moov_unread || layout.moof_unread)
-  assert_eq(layout.frag_times.length(), 4)
+  assert_eq(layout.frags.length(), 4)
   assert_eq(
     iso_frag_presentation_span(layout),
     Duration::make(units=2859, timescale=12800),

@@ -17,6 +17,16 @@ fn single_line(value : String) -> String {
 }
 
 ///|
+/// MXF 时间码的包角色：两个已知值加中文，其它原样（仍转义控制字符）。
+fn mxf_role_text(role : String) -> String {
+  match role {
+    "material" => "材料包（material）"
+    "source" => "源包（source）"
+    _ => single_line(role)
+  }
+}
+
+///|
 /// 近似值只供速读，保留原始分数和单位。
 fn ratio_text(num : Int64, den : Int64, unit : String) -> String {
   if den <= 0 {
@@ -38,6 +48,54 @@ fn ratio_text(num : Int64, den : Int64, unit : String) -> String {
 ///|
 fn duration_text(d : @moodiainfo.Duration) -> String {
   ratio_text(d.units, d.timescale, "秒")
+}
+
+///|
+/// 母版色度 / 白点：x、y 各自独立——有哪个显哪个，单独缺 x 或 y 不凑对也不丢有效分量；非有限值不输出
+fn mastering_xy(label : String, x : Double?, y : Double?) -> String {
+  let mut s = ""
+  match x {
+    Some(v) =>
+      if v.is_finite() {
+        s = s + "  " + label + "：x " + hdr_double_text(v)
+      }
+    None => ()
+  }
+  match y {
+    Some(v) =>
+      if v.is_finite() {
+        s = s +
+          (if s.is_empty() { "  " + label + "：" } else { " " }) +
+          "y " +
+          hdr_double_text(v)
+      }
+    None => ()
+  }
+  s
+}
+
+///|
+/// 母版亮度（cd/m²）：零值照显；非有限值不输出
+fn mastering_luminance(label : String, v : Double?) -> String {
+  match v {
+    Some(n) =>
+      if n.is_finite() {
+        "  " + label + "：" + hdr_double_text(n) + " cd/m²"
+      } else {
+        ""
+      }
+    None => ""
+  }
+}
+
+///|
+/// 亮度 / 色度数值的十进制文本：整数值不带小数点，其余按原值；不出 NaN / Inf（调用方已过滤）
+fn hdr_double_text(v : Double) -> String {
+  if v == v.floor() && v.abs() < 1.0e15 {
+    v.to_int64().to_string()
+  } else {
+    v.to_string()
+  }
 }
 
 ///|
@@ -183,6 +241,49 @@ fn write_details(out : StringBuilder, track : @moodiainfo.Track) -> Unit {
           out <+ "  范围：\{if b { "全范围" } else { "有限范围" }}"
         }
       }
+      // 静态亮度与母版信息（与 color 平级独立：color 为空仍显示有效项）；只显示有据项，
+      // 不推断 HDR 标志或制式、不出判断或评级；零值照显、缺失不显、非有限值不输出
+      if t.static_hdr is Some(h) {
+        if h.max_cll is Some(n) {
+          out <+ "  MaxCLL：\{n} cd/m²"
+        }
+        if h.max_fall is Some(n) {
+          out <+ "  MaxFALL：\{n} cd/m²"
+        }
+        if h.mastering is Some(m) {
+          out.write_string(mastering_xy("母版红原色", m.red_x, m.red_y))
+          out.write_string(
+            mastering_xy("母版绿原色", m.green_x, m.green_y),
+          )
+          out.write_string(mastering_xy("母版蓝原色", m.blue_x, m.blue_y))
+          out.write_string(mastering_xy("母版白点", m.white_x, m.white_y))
+          out.write_string(
+            mastering_luminance("母版最大亮度", m.max_luminance),
+          )
+          out.write_string(
+            mastering_luminance("母版最小亮度", m.min_luminance),
+          )
+        }
+      }
+      // mp4_timing1（0.5）：采样计时事实——只有容器能证时才出一行；三项各自缺证写「未知」（解码采样口径，不是显示帧）。
+      // 放视频分支最后、独立一行：下一轨 / 公共时长行都以换行起头，整行去掉即恢复 0.4 原文
+      if t.sampling is Some(sp) {
+        let samples_text = match sp.samples {
+          Some(n) => "解码样本 \{n} 个"
+          None => "解码样本 未知"
+        }
+        let constant_text = match sp.constant_interval {
+          Some(true) => "解码间隔固定"
+          Some(false) => "解码间隔变化"
+          None => "解码间隔 未知"
+        }
+        let last_text = match sp.last_interval {
+          Some(d) => "末解码采样间隔 \{duration_text(d)}"
+          None => "末解码采样间隔 未知"
+        }
+        out <+
+          "\n  采样计时：\{samples_text}，\{constant_text}，\{last_text}"
+      }
     }
     Audio(t) => {
       if t.sample_rate is Some(n) {
@@ -193,6 +294,10 @@ fn write_details(out : StringBuilder, track : @moodiainfo.Track) -> Unit {
       }
       if t.bit_depth is Some(n) {
         out <+ "  位深：\{n} 位"
+      }
+      // 每声道源采样数（schema 0.5）：只在容器证出时出一行，缺省不出
+      if t.samples is Some(n) {
+        out <+ "\n  每声道采样数：\{n}"
       }
     }
     Timecode(t) => {
@@ -210,6 +315,31 @@ fn write_details(out : StringBuilder, track : @moodiainfo.Track) -> Unit {
       }
       if t.flags is Some(n) {
         out <+ "  标志位：\{n}"
+      }
+      if t.mxf is Some(m) {
+        // MXF 时间码（首次对外显示）：只报包角色 / 包 Instance UID / 轨编辑率精确分数 / Origin（有值才报）/ 按序逐段的原始事实；
+        // 不套 MP4 tmcd 的五个字段，也不把起始帧换算成时分秒。tmcd 五项一个都没印时另起一行，否则接在同一行。
+        let open = t.start_frame is Some(_) ||
+          t.timescale is Some(_) ||
+          t.frame_duration is Some(_) ||
+          t.frame_count is Some(_) ||
+          t.flags is Some(_)
+        // `<+` 右侧必须是模板串字面量（本工具链不接受括号表达式）：分隔符按分支各写一条
+        if open {
+          out <+ "  "
+        } else {
+          out <+ "\n  "
+        }
+        out <+
+          "包角色：\{mxf_role_text(m.package_role)}  包 Instance UID：\{single_line(m.package_instance_uid)}"
+        out <+ "\n  编辑率：\{m.edit_rate.num}/\{m.edit_rate.den}"
+        if m.origin is Some(o) {
+          out <+ "  Origin：\{o}"
+        }
+        for i, seg in m.segments {
+          out <+
+            "\n  段 \{i + 1}  起始帧：\{seg.start_frame}  基数：\{seg.base}  丢帧：\{if seg.drop_frame { "是" } else { "否" }}  持续编辑单位：\{seg.duration_units}"
+        }
       }
     }
     Data(t) =>

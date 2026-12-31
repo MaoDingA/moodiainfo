@@ -28,8 +28,11 @@ test "完整音视频报告：精确帧率、色彩、源和播放时长、原�
           matrix: Some(9),
           full_range: Some(false),
         }),
+        static_hdr: None,
         rotation: Some(90),
         interlaced: Some(false),
+        // mp4_timing1：0.5 起视频轨多一个可选键；本例没有采样表 → None（不出「采样计时」行）
+        sampling: None,
       }),
       Audio({
         id: 9,
@@ -43,6 +46,7 @@ test "完整音视频报告：精确帧率、色彩、源和播放时长、原�
         channels: Some(2),
         sample_rate: Some(48000),
         bit_depth: Some(24),
+        samples: None,
       }),
     ],
   }
@@ -117,6 +121,7 @@ test "其他轨种、重复标签和开放章节：保留零值，转义控制�
         frame_duration: Some(1001),
         frame_count: Some(60),
         flags: Some(0),
+        mxf: None,
       }),
       Chapter({
         id: 4,
@@ -169,6 +174,229 @@ test "空报告没有轨道信息，不推算时长和码率" {
       #|容器：未知（Unknown）
       #|文件大小：0 字节
       #|未读到轨道信息
+    ),
+  )
+}
+
+///|
+/// 一条 MXF 时间码轨：tmcd 五项全空、codec 固定 mxf_tc、id 用轨号；mxf 字段按给定值
+fn mxf_tc_track(
+  id~ : Int32 = 1,
+  role~ : String,
+  uid~ : String,
+  rate_num~ : Int64 = 25L,
+  rate_den~ : Int64 = 1L,
+  origin~ : Int64? = Some(0L),
+  segments~ : Array[@moodiainfo.MxfTimecodeSegment],
+) -> @moodiainfo.Track {
+  Timecode({
+    id,
+    codec: Some("mxf_tc"),
+    codec_id: Some("060E2B34.04010101.01040200.00000000"),
+    title: None,
+    language: None,
+    duration: None,
+    playback_duration: None,
+    bitrate: None,
+    start_frame: None,
+    timescale: None,
+    frame_duration: None,
+    frame_count: None,
+    flags: None,
+    mxf: Some({
+      package_role: role,
+      package_instance_uid: uid,
+      edit_rate: { num: rate_num, den: rate_den, },
+      origin,
+      segments,
+    }),
+  })
+}
+
+///|
+test "MXF 时间码：材料包 / 源包同号两轨（都是 #1）、编辑率 25/1、Origin 0、每包一段 0 / 25 / 不丢帧 / 50；tmcd 五项全空 → 只报包与段，不换算时分秒" {
+  let report : @moodiainfo.Report = {
+    container: Mxf,
+    file_size: 4096,
+    duration: None,
+    bitrate: None,
+    tags: [],
+    chapters: [],
+    tracks: [
+      mxf_tc_track(role="material", uid="0123456789ABCDEF0123456789ABCDEF", segments=[
+        { start_frame: 0L, base: 25, drop_frame: false, duration_units: 50L, },
+      ]),
+      mxf_tc_track(role="source", uid="FEDCBA9876543210FEDCBA9876543210", segments=[
+        { start_frame: 0L, base: 25, drop_frame: false, duration_units: 50L, },
+      ]),
+    ],
+  }
+  inspect(
+    text_report("tc.mxf", report),
+    content=(
+      #|文件：tc.mxf
+      #|容器：MXF
+      #|文件大小：4096 字节
+      #|时间码轨 #1  编码：mxf_tc  编码标识：「060E2B34.04010101.01040200.00000000」
+      #|  包角色：材料包（material）  包 Instance UID：0123456789ABCDEF0123456789ABCDEF
+      #|  编辑率：25/1  Origin：0
+      #|  段 1  起始帧：0  基数：25  丢帧：否  持续编辑单位：50
+      #|时间码轨 #1  编码：mxf_tc  编码标识：「060E2B34.04010101.01040200.00000000」
+      #|  包角色：源包（source）  包 Instance UID：FEDCBA9876543210FEDCBA9876543210
+      #|  编辑率：25/1  Origin：0
+      #|  段 1  起始帧：0  基数：25  丢帧：否  持续编辑单位：50
+    ),
+  )
+}
+
+///|
+test "MXF 时间码：非连续多段、负起始帧与超 2^53 起始帧原样、无 Origin 不报该字段、精确分数编辑率不取近似" {
+  let report : @moodiainfo.Report = {
+    container: Mxf,
+    file_size: 1,
+    duration: None,
+    bitrate: None,
+    tags: [],
+    chapters: [],
+    tracks: [
+      mxf_tc_track(
+        id=7,
+        role="source",
+        uid="00000000000000000000000000000001",
+        rate_num=30000L,
+        rate_den=1001L,
+        origin=None,
+        segments=[
+          {
+            start_frame: -5L,
+            base: 25,
+            drop_frame: false,
+            duration_units: 40L,
+          },
+          {
+            start_frame: 9007199254740993L,
+            base: 30,
+            drop_frame: true,
+            duration_units: 0L,
+          },
+        ],
+      ),
+    ],
+  }
+  inspect(
+    text_report("seg.mxf", report),
+    content=(
+      #|文件：seg.mxf
+      #|容器：MXF
+      #|文件大小：1 字节
+      #|时间码轨 #7  编码：mxf_tc  编码标识：「060E2B34.04010101.01040200.00000000」
+      #|  包角色：源包（source）  包 Instance UID：00000000000000000000000000000001
+      #|  编辑率：30000/1001
+      #|  段 1  起始帧：-5  基数：25  丢帧：否  持续编辑单位：40
+      #|  段 2  起始帧：9007199254740993  基数：30  丢帧：是  持续编辑单位：0
+    ),
+  )
+}
+
+///|
+test "MXF 时间码：换行 / 终端控制字符注入到包角色与 Instance UID 一律转义；未知角色原样；零段不印段行" {
+  let report : @moodiainfo.Report = {
+    container: Mxf,
+    file_size: 1,
+    duration: None,
+    bitrate: None,
+    tags: [],
+    chapters: [],
+    tracks: [
+      mxf_tc_track(
+        role="material\n源包\u001b[2J",
+        uid="AB\nCD\u001b[2J\u202e",
+        segments=[],
+      ),
+    ],
+  }
+  inspect(
+    text_report("inj.mxf", report),
+    content=(
+      #|文件：inj.mxf
+      #|容器：MXF
+      #|文件大小：1 字节
+      #|时间码轨 #1  编码：mxf_tc  编码标识：「060E2B34.04010101.01040200.00000000」
+      #|  包角色：material\u{a}源包\u{1b}[2J  包 Instance UID：AB\u{a}CD\u{1b}[2J\u{202e}
+      #|  编辑率：25/1  Origin：0
+    ),
+  )
+}
+
+///|
+test "MP4 时间码不变：mxf 留空 → 文本与以前逐字相同、不出现包 / 编辑率 / 段；tmcd 五项与 mxf 同时有值时 MXF 项接在同一行" {
+  let mp4 : @moodiainfo.Report = {
+    container: Isobmff(["isom"]),
+    file_size: 100,
+    duration: None,
+    bitrate: None,
+    tags: [],
+    chapters: [],
+    tracks: [
+      Timecode({
+        id: 3,
+        codec: None,
+        codec_id: Some("tmcd"),
+        title: None,
+        language: None,
+        duration: None,
+        playback_duration: None,
+        bitrate: None,
+        start_frame: Some(1),
+        timescale: Some(24),
+        frame_duration: Some(1),
+        frame_count: Some(48),
+        flags: Some(0),
+        mxf: None,
+      }),
+      Timecode({
+        id: 5,
+        codec: None,
+        codec_id: None,
+        title: None,
+        language: None,
+        duration: None,
+        playback_duration: None,
+        bitrate: None,
+        start_frame: Some(0),
+        timescale: None,
+        frame_duration: None,
+        frame_count: None,
+        flags: Some(1),
+        mxf: Some({
+          package_role: "source",
+          package_instance_uid: "FF0000000000000000000000000000FF",
+          edit_rate: { num: 25, den: 1, },
+          origin: None,
+          segments: [
+            {
+              start_frame: 12L,
+              base: 25,
+              drop_frame: false,
+              duration_units: 3L,
+            },
+          ],
+        }),
+      }),
+    ],
+  }
+  inspect(
+    text_report("mix.mov", mp4),
+    content=(
+      #|文件：mix.mov
+      #|容器：MP4  主品牌：「isom」
+      #|文件大小：100 字节
+      #|时间码轨 #3  编码：未知  编码标识：「tmcd」
+      #|  起始帧号：1  时间基：24 tick/秒  每帧时长：1 tick/帧  帧数：48 帧  标志位：0
+      #|时间码轨 #5  编码：未知
+      #|  起始帧号：0  标志位：1  包角色：源包（source）  包 Instance UID：FF0000000000000000000000000000FF
+      #|  编辑率：25/1
+      #|  段 1  起始帧：12  基数：25  丢帧：否  持续编辑单位：3
     ),
   )
 }

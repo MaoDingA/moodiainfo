@@ -1,0 +1,7 @@
+import {
+  "MaoDingA/moodiainfo",
+}
+
+supported_targets = "wasm"
+
+pkgtype(kind: "executable")

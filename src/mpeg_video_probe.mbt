@@ -1,0 +1,226 @@
+///|
+// mpeg_video_probe.mbt — 裸视频基本流两族（只从 512 字节头窗取字节）：
+//   MPEG-1/2（Mpeg12Video）：序列头 00 00 01 B3 → 12+12 位宽高、4 位帧率码、18 位码率；紧随的序列扩展 00 00 01 B5
+//     （identifier 1）→ mpeg2video：宽高各扩 2 位、chroma_format、progressive_sequence → interlaced、帧率扩展 n/d。
+//     帧率查 13818-2 表 6-4-1 有理数表（24000/1001 … 60/1）；码率 18 位非全 1 时 = (low18 | ext12<<18) × 400。
+//   MPEG-4 Visual（Mpeg4Visual）：VOL 头 00 00 01 2x（按 14496-2 video_object_layer() 位序，与 mpeg_es.mbt 的校验同一走法）→
+//     mpeg4：13 位宽高、interlaced、fixed_vop_rate=1 时的精确帧率 = time_res / fixed_vop_time_increment。
+// 位序用 sniff.mbt 的 bits_be（MSB first）；任何越界读取按缺证处理，不猜。
+
+///|
+/// 13818-2 表 6-4-1：frame_rate_code 1..8 → (分子, 分母)
+fn m12_frame_rate(code : Int32) -> (Int64, Int64)? {
+  match code {
+    1 => Some((24000L, 1001L))
+    2 => Some((24L, 1L))
+    3 => Some((25L, 1L))
+    4 => Some((30000L, 1001L))
+    5 => Some((30L, 1L))
+    6 => Some((50L, 1L))
+    7 => Some((60000L, 1001L))
+    8 => Some((60L, 1L))
+    _ => None
+  }
+}
+
+///|
+/// MPEG-1/2 裸流事实：序列头在 0；序列扩展（若有）用 next_start_code 定位
+fn m12_facts(head : Bytes) -> VideoTrack? {
+  let n = head.length()
+  if n < 64 || !mpeg12_video_header_ok(head) {
+    return None
+  }
+  let hs = bits_be(head, bit=32, n=12)
+  let vs = bits_be(head, bit=44, n=12)
+  let frc = bits_be(head, bit=60, n=4)
+  let br18 = bits_be(head, bit=64, n=18)
+  let after = mpeg12_after_matrices(head, s=0, n~)
+  if hs <= 0 || vs <= 0 || after < 0 {
+    return None
+  }
+  let mut width = hs
+  let mut height = vs
+  let mut codec = "mpeg1video"
+  let mut chroma_fmt = -1
+  let mut interlaced = None
+  let mut ext_n = 0
+  let mut ext_d = 0
+  let mut br_ext = -1
+  // 序列扩展：紧随矩阵之后的起始码是 B5
+  let sc = next_start_code(head, from=after, limit=n)
+  if sc + 4 <= n && start_code_at(head, at=sc, n~) == 0xB5 {
+    let b = (sc + 4) * 8
+    if b + 48 <= n * 8 {
+      let ident = bits_be(head, bit=b, n=4)
+      if ident == 1 {
+        codec = "mpeg2video"
+        let progressive = bits_be(head, bit=b + 12, n=1)
+        chroma_fmt = bits_be(head, bit=b + 13, n=2)
+        width = hs | (bits_be(head, bit=b + 15, n=2) << 12)
+        height = vs | (bits_be(head, bit=b + 17, n=2) << 12)
+        br_ext = bits_be(head, bit=b + 19, n=12)
+        // marker 1 @b+31、vbv_buffer_size_extension 8、low_delay 1 → 帧率扩展 n 2 位 @b+41、d 5 位 @b+43
+        ext_n = bits_be(head, bit=b + 41, n=2)
+        ext_d = bits_be(head, bit=b + 43, n=5)
+        interlaced = Some(progressive == 0)
+      }
+    }
+  }
+  // 帧率：表值 × (n+1)/(d+1)，精确有理数
+  let frame_rate = match m12_frame_rate(frc) {
+    Some((num, den)) =>
+      cf_rate(num * (ext_n.to_int64() + 1L), den=den * (ext_d.to_int64() + 1L))
+    None => None
+  }
+  // 码率：18 位非全 1 → (low18 | ext<<18) × 400（扩展只在序列扩展里）；全 1 = 未指定
+  let bitrate = if br18 != 0x3FFFF {
+    let low = br18.to_int64()
+    let rate = (if br_ext >= 0 { low | (br_ext.to_int64() << 18) } else { low }) *
+      400L
+    if rate <= 9223372036854775807L {
+      Some(rate)
+    } else {
+      None
+    }
+  } else {
+    None
+  }
+  Some(
+    cf_video(
+      id=1,
+      codec~,
+      width~,
+      height~,
+      frame_rate~,
+      bitrate~,
+      interlaced~,
+      chroma_subsampling=if chroma_fmt < 0 {
+        None
+      } else {
+        cf_chroma(chroma_fmt)
+      },
+    ),
+  )
+}
+
+///|
+/// MPEG-4 Visual VOL 事实（与 mpeg_es.mbt `mpeg4_vol_parse` 同一位序，这里把字段取出来）
+fn m4_vol_facts(head : Bytes, at : Int32) -> VideoTrack? {
+  let n = head.length()
+  if at < 0 || mpeg4_vol_parse(head, at~, n~) <= 0 {
+    return None
+  }
+  let r = M4Bits::make(head, at~, n~)
+  let is_ol = r.b1(9)
+  let mut p = 10
+  if is_ol == 1 {
+    p = 17
+  }
+  let aspect = r.bn(p, 4)
+  p = p + 4
+  if aspect == 15 {
+    p = p + 16
+  }
+  let vc = r.b1(p)
+  p = p + 1
+  if vc == 1 {
+    p = p + 4
+  }
+  p = p + 2 + 1
+  let time_res = r.bn(p, 16)
+  p = p + 16 + 1
+  let fixed_vop = r.b1(p)
+  p = p + 1
+  let mut fixed_inc = 0
+  let mut bits = 1
+  let mut vv = time_res - 1
+  while vv > 1 {
+    bits += 1
+    vv = vv >> 1
+  }
+  if fixed_vop == 1 {
+    fixed_inc = r.bn(p, bits)
+    p = p + bits
+  }
+  p = p + 1
+  let width = r.bn(p, 13)
+  p = p + 13 + 1
+  let height = r.bn(p, 13)
+  p = p + 13 + 1
+  // height 后：interlaced 1
+  let interlaced = r.b1(p)
+  if width <= 0 || height <= 0 || interlaced < 0 {
+    return None
+  }
+  let frame_rate = if fixed_vop == 1 && fixed_inc > 0 && time_res > 0 {
+    cf_rate(time_res.to_int64(), den=fixed_inc.to_int64())
+  } else {
+    None
+  }
+  Some(
+    cf_video(
+      id=1,
+      codec="mpeg4",
+      width~,
+      height~,
+      frame_rate~,
+      interlaced=Some(interlaced == 1),
+      chroma_subsampling=Some(ChromaFormat::Yuv420),
+    ),
+  )
+}
+
+///|
+/// MPEG-4 Visual 裸流：找首个 VOL（20..2F），没有就按识别事实出空轨表
+fn m4_make_report(head : Bytes, size : Int64) -> Report {
+  let n = head.length()
+  let mut at = 0
+  let mut found = -1
+  while at + 4 <= n {
+    let sc = start_code_at(head, at~, n~)
+    if sc >= 0x20 && sc <= 0x2F {
+      found = at
+      break
+    }
+    at = next_start_code(head, from=at + 1, limit=n)
+  }
+  let tracks : Array[Track] = if found >= 0 {
+    match m4_vol_facts(head, found) {
+      Some(v) => [Video(v)]
+      None => []
+    }
+  } else {
+    []
+  }
+  Report::{
+    container: Mpeg4Visual,
+    file_size: size,
+    duration: None,
+    bitrate: None,
+    tags: [],
+    tracks,
+    chapters: [],
+  }
+}
+
+///|
+fn m12_make_report(head : Bytes, size : Int64) -> Report {
+  let facts = m12_facts(head)
+  let bitrate = match facts {
+    Some(v) => v.bitrate
+    None => None
+  }
+  let tracks : Array[Track] = match facts {
+    Some(v) => [Video(v)]
+    None => []
+  }
+  Report::{
+    container: Mpeg12Video,
+    file_size: size,
+    duration: None,
+    bitrate,
+    tags: [],
+    tracks,
+    chapters: [],
+  }
+}

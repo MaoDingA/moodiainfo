@@ -1,0 +1,367 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MaoDingA/moodiainfo/blob/main/schema/report.schema.json",
+  "title": "MoodiaInfo Report",
+  "description": "moodiainfo 自家输出格式：一个文件的读取结果。顶层严格校验 Report::to_json 的输出；读不到的项是 null（Timecode.mxf 在缺省时省略键），列表没有就是空数组。Int64 字段按原值写成数字，不设 2^53 上限。字段名是自家 schema 命名，不含任何第三方工具的参数名。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "container", "file_size", "duration", "bitrate", "tags", "tracks", "chapters"],
+  "properties": {
+    "schema_version": { "const": "0.5", "description": "自家输出格式的 schema 版本；0.x 不稳，改了就升。" },
+    "container": { "$ref": "#/$defs/Container" },
+    "file_size": { "type": "integer", "description": "文件大小，字节；来自读取器的 length。" },
+    "duration": { "$ref": "#/$defs/DurationNullable", "description": "容器层的时长。" },
+    "bitrate": { "$ref": "#/$defs/Int64Nullable", "description": "容器层声明的总码率，bit/s；文件里没写就是 null。" },
+    "tags": { "type": "array", "items": { "$ref": "#/$defs/Tag" }, "description": "容器层的标签，按文件里的顺序。" },
+    "tracks": { "type": "array", "items": { "$ref": "#/$defs/Track" }, "description": "轨道，按文件里的顺序。" },
+    "chapters": { "type": "array", "items": { "$ref": "#/$defs/Chapter" }, "description": "章节，按开始时间排。" }
+  },
+  "$defs": {
+    "Int64Nullable": {
+      "description": "Int64 原值的 JSON 数字（不经 Double 舍入）或 null。",
+      "type": ["integer", "null"]
+    },
+    "Duration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["units", "timescale"],
+      "properties": {
+        "units": { "type": "integer", "description": "tick 数。" },
+        "timescale": { "type": "integer", "description": "每秒多少个 tick，恒为正。" }
+      }
+    },
+    "DurationNullable": { "oneOf": [ { "$ref": "#/$defs/Duration" }, { "type": "null" } ] },
+    "Rational": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["num", "den"],
+      "properties": {
+        "num": { "type": "integer", "description": "分子，符号放这里。" },
+        "den": { "type": "integer", "description": "分母，恒为正。" }
+      }
+    },
+    "RationalNullable": { "oneOf": [ { "$ref": "#/$defs/Rational" }, { "type": "null" } ] },
+    "StringNullable": { "type": ["string", "null"] },
+    "Tag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "value"],
+      "properties": {
+        "key": { "type": "string", "description": "文件里存的原始键（例如 ©ART、TIT2、TITLE），不翻译；同一个键可以出现多次。" },
+        "value": { "type": "string" }
+      }
+    },
+    "Chapter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "start", "end"],
+      "properties": {
+        "title": { "$ref": "#/$defs/StringNullable" },
+        "start": { "$ref": "#/$defs/Duration" },
+        "end": { "$ref": "#/$defs/DurationNullable", "description": "最后一章的 end 文件里不一定有。" }
+      }
+    },
+    "Container": {
+      "description": "容器：kind 是变体名（小写下划线），label 是给人看的名字，参数各自一个字段。31 种变体按 kind 精确区分。",
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["kind", "label", "brands"],
+          "properties": { "kind": { "const": "isobmff" }, "label": { "type": "string" }, "brands": { "type": "array", "items": { "type": "string" } } }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["kind", "label", "doctype"],
+          "properties": { "kind": { "const": "matroska" }, "label": { "type": "string" }, "doctype": { "type": "string" } }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["kind", "label", "form_type"],
+          "properties": { "kind": { "const": "riff" }, "label": { "type": "string" }, "form_type": { "type": "string" } }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["kind", "label", "m2ts"],
+          "properties": { "kind": { "const": "mpeg_ts" }, "label": { "type": "string" }, "m2ts": { "type": "boolean" } }
+        },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "ogg" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "flac" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "mpeg_audio" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "adts" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "ac3" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "e_ac3" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "mpeg_ps" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "mxf" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "gxf" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "asf" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "real_media" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "flv" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "aiff" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "caf" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "dpx" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "ivf" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "y4m" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "lxf" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "wtv" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "dts" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "truehd" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "mpeg_video" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "mpeg4_visual" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "bdmv" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "dvd_video" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "au" }, "label": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "label"], "properties": { "kind": { "const": "unknown" }, "label": { "type": "string" } } }
+      ]
+    },
+    "ChromaFormat": { "description": "色度采样的常见写法。", "enum": ["4:2:0", "4:2:2", "4:4:4", "4:0:0"] },
+    "ChromaFormatNullable": { "oneOf": [ { "$ref": "#/$defs/ChromaFormat" }, { "type": "null" } ] },
+    "ColorRange": { "description": "保留的取值集合：full_range 为 true 是全范围（full），否则 limited。当前报告以 color.full_range 布尔输出，本枚举供下游换算参考。", "enum": ["limited", "full"] },
+    "ColorInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["primaries", "transfer", "matrix", "full_range"],
+      "properties": {
+        "primaries": { "$ref": "#/$defs/Int64Nullable", "description": "ISO/IEC 23091-11（H.273）的整数代码，原样存。" },
+        "transfer": { "$ref": "#/$defs/Int64Nullable" },
+        "matrix": { "$ref": "#/$defs/Int64Nullable" },
+        "full_range": { "type": ["boolean", "null"] }
+      }
+    },
+    "ColorInfoNullable": { "oneOf": [ { "$ref": "#/$defs/ColorInfo" }, { "type": "null" } ] },
+    "MasteringDisplay": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["red_x", "red_y", "green_x", "green_y", "blue_x", "blue_y", "white_x", "white_y", "max_luminance", "min_luminance"],
+      "description": "母版显示元数据：三原色与白点的 CIE-1931 xy 坐标（0.0–1.0）、最大 / 最小亮度（cd/m²），都是有限原值；非有限值不写（null）。顺序固定：红、绿、蓝、白点。",
+      "properties": {
+        "red_x": { "type": ["number", "null"] }, "red_y": { "type": ["number", "null"] },
+        "green_x": { "type": ["number", "null"] }, "green_y": { "type": ["number", "null"] },
+        "blue_x": { "type": ["number", "null"] }, "blue_y": { "type": ["number", "null"] },
+        "white_x": { "type": ["number", "null"] }, "white_y": { "type": ["number", "null"] },
+        "max_luminance": { "type": ["number", "null"] }, "min_luminance": { "type": ["number", "null"] }
+      }
+    },
+    "StaticHdr": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_cll", "max_fall", "mastering"],
+      "properties": {
+        "max_cll": { "$ref": "#/$defs/Int64Nullable", "description": "最大内容亮度（cd/m²，无符号整数原值，0 也原样保留）。" },
+        "max_fall": { "$ref": "#/$defs/Int64Nullable", "description": "最大帧平均亮度（cd/m²）。" },
+        "mastering": { "oneOf": [ { "$ref": "#/$defs/MasteringDisplay" }, { "type": "null" } ] }
+      }
+    },
+    "StaticHdrNullable": { "oneOf": [ { "$ref": "#/$defs/StaticHdr" }, { "type": "null" } ] },
+    "VideoSampling": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["samples", "constant_interval", "last_interval"],
+      "description": "视频轨的采样计时事实（解码采样口径，不是显示帧节奏）。",
+      "properties": {
+        "samples": { "$ref": "#/$defs/Int64Nullable", "description": "解码样本数，Int64。" },
+        "constant_interval": { "type": ["boolean", "null"], "description": "解码间隔是否固定（stts 里 count > 0 的条目只有一个不同的 delta）；不宣称 CFR / VFR。" },
+        "last_interval": { "$ref": "#/$defs/DurationNullable", "description": "最后一个解码采样在 stts 里的间隔（媒体时间基）。" }
+      }
+    },
+    "VideoSamplingNullable": { "oneOf": [ { "$ref": "#/$defs/VideoSampling" }, { "type": "null" } ] },
+    "MxfTimecodeSegment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_frame", "base", "drop_frame", "duration_units"],
+      "properties": {
+        "start_frame": { "type": "integer", "description": "15.01 Start Timecode Position，Int64 有符号原值（可负）。" },
+        "base": { "type": "integer", "description": "15.02 Rounded Timecode Base。" },
+        "drop_frame": { "type": "boolean", "description": "15.03 Drop Frame。" },
+        "duration_units": { "type": "integer", "description": "02.02 Duration，单位是该轨的编辑单位。" }
+      }
+    },
+    "MxfTimecode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["package_role", "package_instance_uid", "edit_rate", "origin", "segments"],
+      "description": "MXF 文件头里已证完整的时间码轨；MP4 的 tmcd 轨没有这个子对象（键省略）。",
+      "properties": {
+        "package_role": { "type": "string", "description": "material（材料包）/ source（文件源包）。" },
+        "package_instance_uid": { "type": "string", "description": "所属包的 Instance UID（3C.0A，16 字节，点分大写十六进制）。" },
+        "edit_rate": { "$ref": "#/$defs/Rational" },
+        "origin": { "$ref": "#/$defs/Int64Nullable" },
+        "segments": { "type": "array", "items": { "$ref": "#/$defs/MxfTimecodeSegment" } }
+      }
+    },
+    "TrackCommon": {
+      "description": "所有轨道都有的字段（文档用；各类轨道定义已把这 8 个字段原样内联，键集合与顺序固定，kind 由各类轨道各自给）。",
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer" },
+        "codec": { "$ref": "#/$defs/StringNullable", "description": "自家的编码名（h264、hevc、prores、aac、pcm_s16le …），认不出就是 null。" },
+        "codec_id": { "$ref": "#/$defs/StringNullable", "description": "容器里的原始标识（MP4 的 avc1、MKV 的 V_MPEG4/ISO/AVC），容器没有标识就是 null。" },
+        "title": { "$ref": "#/$defs/StringNullable" },
+        "language": { "$ref": "#/$defs/StringNullable", "description": "文件里存的语言代码（ISO 639-2 三字母），不翻译。" },
+        "duration": { "$ref": "#/$defs/DurationNullable", "description": "源时长：容器时间基上这条轨的媒体时长。" },
+        "playback_duration": { "$ref": "#/$defs/DurationNullable", "description": "播放时长：按有效编辑表在影片时间基上的总长；不拿 duration 顶替。" },
+        "bitrate": { "$ref": "#/$defs/Int64Nullable" }
+      }
+    },
+    "VideoTrack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "codec", "codec_id", "title", "language", "duration", "playback_duration", "bitrate", "width", "height", "frame_rate", "bit_depth", "chroma_subsampling", "color", "static_hdr", "rotation", "interlaced", "sampling"],
+      "properties": {
+        "kind": { "const": "video" },
+        "id": { "type": "integer" },
+        "codec": { "$ref": "#/$defs/StringNullable" },
+        "codec_id": { "$ref": "#/$defs/StringNullable" },
+        "title": { "$ref": "#/$defs/StringNullable" },
+        "language": { "$ref": "#/$defs/StringNullable" },
+        "duration": { "$ref": "#/$defs/DurationNullable" },
+        "playback_duration": { "$ref": "#/$defs/DurationNullable" },
+        "bitrate": { "$ref": "#/$defs/Int64Nullable" },
+        "width": { "type": "integer", "description": "编码宽度，像素（清 aperture 之前）。" },
+        "height": { "type": "integer" },
+        "frame_rate": { "$ref": "#/$defs/RationalNullable", "description": "从采样表算的帧率（时间基 / 常见增量）；变帧率文件这里是常见值。" },
+        "bit_depth": { "type": ["integer", "null"] },
+        "chroma_subsampling": { "$ref": "#/$defs/ChromaFormatNullable" },
+        "color": { "$ref": "#/$defs/ColorInfoNullable" },
+        "static_hdr": { "$ref": "#/$defs/StaticHdrNullable" },
+        "rotation": { "type": ["integer", "null"], "description": "显示时要顺时针转多少度：0、90、180、270。" },
+        "interlaced": { "type": ["boolean", "null"] },
+        "sampling": { "$ref": "#/$defs/VideoSamplingNullable" }
+      }
+    },
+    "AudioTrack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "codec", "codec_id", "title", "language", "duration", "playback_duration", "bitrate", "channels", "sample_rate", "bit_depth", "samples"],
+      "properties": {
+        "kind": { "const": "audio" },
+        "id": { "type": "integer" },
+        "codec": { "$ref": "#/$defs/StringNullable" },
+        "codec_id": { "$ref": "#/$defs/StringNullable" },
+        "title": { "$ref": "#/$defs/StringNullable" },
+        "language": { "$ref": "#/$defs/StringNullable" },
+        "duration": { "$ref": "#/$defs/DurationNullable" },
+        "playback_duration": { "$ref": "#/$defs/DurationNullable" },
+        "bitrate": { "$ref": "#/$defs/Int64Nullable" },
+        "channels": { "type": ["integer", "null"], "description": "声道数。" },
+        "sample_rate": { "type": ["integer", "null"], "description": "采样率，Hz。" },
+        "bit_depth": { "type": ["integer", "null"] },
+        "samples": { "$ref": "#/$defs/Int64Nullable", "description": "每声道源采样数（容器自己证出的原始计数）；不是声道合计、不是压缩包数、不由时长推算。" }
+      }
+    },
+    "SubtitleTrack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "codec", "codec_id", "title", "language", "duration", "playback_duration", "bitrate"],
+      "properties": {
+        "kind": { "const": "subtitle" },
+        "id": { "type": "integer" },
+        "codec": { "$ref": "#/$defs/StringNullable" },
+        "codec_id": { "$ref": "#/$defs/StringNullable" },
+        "title": { "$ref": "#/$defs/StringNullable" },
+        "language": { "$ref": "#/$defs/StringNullable" },
+        "duration": { "$ref": "#/$defs/DurationNullable" },
+        "playback_duration": { "$ref": "#/$defs/DurationNullable" },
+        "bitrate": { "$ref": "#/$defs/Int64Nullable" }
+      }
+    },
+    "DataTrack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "codec", "codec_id", "title", "language", "duration", "playback_duration", "bitrate", "handler"],
+      "properties": {
+        "kind": { "const": "data" },
+        "id": { "type": "integer" },
+        "codec": { "$ref": "#/$defs/StringNullable" },
+        "codec_id": { "$ref": "#/$defs/StringNullable" },
+        "title": { "$ref": "#/$defs/StringNullable" },
+        "language": { "$ref": "#/$defs/StringNullable" },
+        "duration": { "$ref": "#/$defs/DurationNullable" },
+        "playback_duration": { "$ref": "#/$defs/DurationNullable" },
+        "bitrate": { "$ref": "#/$defs/Int64Nullable" },
+        "handler": { "$ref": "#/$defs/StringNullable", "description": "容器的处理器名（MP4 的 hdlr，例如 meta、url ）。" }
+      }
+    },
+    "TimecodeTrack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "codec", "codec_id", "title", "language", "duration", "playback_duration", "bitrate", "start_frame", "timescale", "frame_duration", "frame_count", "flags"],
+      "properties": {
+        "kind": { "const": "timecode" },
+        "id": { "type": "integer" },
+        "codec": { "$ref": "#/$defs/StringNullable" },
+        "codec_id": { "$ref": "#/$defs/StringNullable" },
+        "title": { "$ref": "#/$defs/StringNullable" },
+        "language": { "$ref": "#/$defs/StringNullable" },
+        "duration": { "$ref": "#/$defs/DurationNullable" },
+        "playback_duration": { "$ref": "#/$defs/DurationNullable" },
+        "bitrate": { "$ref": "#/$defs/Int64Nullable" },
+        "start_frame": { "type": ["integer", "null"], "description": "起始帧号（MP4 的 tmcd）。" },
+        "timescale": { "$ref": "#/$defs/Int64Nullable", "description": "每秒多少 tick。" },
+        "frame_duration": { "type": ["integer", "null"], "description": "一帧多少 tick；帧率是 timescale / frame_duration。" },
+        "frame_count": { "type": ["integer", "null"], "description": "轨道里的帧数。" },
+        "flags": { "type": ["integer", "null"], "description": "tmcd 的标志位，原样。" },
+        "mxf": { "$ref": "#/$defs/MxfTimecode", "description": "MXF 头内时间码轨的已证事实；缺省时整个键省略（这是唯一可省略的键）。" }
+      }
+    },
+    "ChapterTrack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "codec", "codec_id", "title", "language", "duration", "playback_duration", "bitrate"],
+      "properties": {
+        "kind": { "const": "chapter" },
+        "id": { "type": "integer" },
+        "codec": { "$ref": "#/$defs/StringNullable" },
+        "codec_id": { "$ref": "#/$defs/StringNullable" },
+        "title": { "$ref": "#/$defs/StringNullable" },
+        "language": { "$ref": "#/$defs/StringNullable" },
+        "duration": { "$ref": "#/$defs/DurationNullable" },
+        "playback_duration": { "$ref": "#/$defs/DurationNullable" },
+        "bitrate": { "$ref": "#/$defs/Int64Nullable" }
+      }
+    },
+    "Track": {
+      "description": "轨道：kind 在对象里，字段平铺。六类之一。",
+      "oneOf": [
+        { "$ref": "#/$defs/VideoTrack" },
+        { "$ref": "#/$defs/AudioTrack" },
+        { "$ref": "#/$defs/SubtitleTrack" },
+        { "$ref": "#/$defs/DataTrack" },
+        { "$ref": "#/$defs/TimecodeTrack" },
+        { "$ref": "#/$defs/ChapterTrack" }
+      ]
+    },
+    "DiscEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "size", "head_read"],
+      "properties": {
+        "path": { "type": "string", "description": "入口文件路径（相对盘根）。" },
+        "size": { "type": "integer" },
+        "head_read": { "type": "integer", "description": "实际读到的头字节数。" }
+      }
+    },
+    "Disc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "label", "root", "dirs_scanned", "entries"],
+      "description": "盘目录识别事实：只列入口文件事实（路径、长度、实读头），无 file_size / duration / tracks。",
+      "properties": {
+        "kind": { "enum": ["unknown", "bdmv", "dvd_video"] },
+        "label": { "type": "string" },
+        "root": { "type": "string" },
+        "dirs_scanned": { "type": "integer" },
+        "entries": { "type": "array", "items": { "$ref": "#/$defs/DiscEntry" } }
+      }
+    },
+    "DiscReport": {
+      "description": "供下游工具参考：`--disc --json` 的盘目录 JSON 对象契约（与 Report 并列的另一种顶层文档，主 schema 不校验它）。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "disc"],
+      "properties": {
+        "schema_version": { "const": "0.5" },
+        "disc": { "$ref": "#/$defs/Disc" }
+      }
+    }
+  }
+}

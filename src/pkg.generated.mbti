@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn disc_sniff(Array[DiscCandidate]) -> DiscKind
+
 pub fn memory_reader(Bytes) -> MemoryReader
 
 pub async fn probe(&Reader) -> Report
@@ -40,6 +42,7 @@ pub(all) struct AudioTrack {
   channels : Int32?
   sample_rate : Int32?
   bit_depth : Int32?
+  samples : Int64?
 }
 pub fn AudioTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for AudioTrack
@@ -97,6 +100,8 @@ pub(all) enum Container {
   Flac
   MpegAudio
   Adts
+  Ac3
+  Eac3
   MpegPs
   MpegTs(Bool)
   Mxf
@@ -105,9 +110,19 @@ pub(all) enum Container {
   Flv
   Aiff
   Caff
-  Au
   Dpx
   Ivf
+  Y4m
+  Gxf
+  Lxf
+  Wtv
+  Dts
+  Truehd
+  Mpeg12Video
+  Mpeg4Visual
+  Bdmv
+  DvdVideo
+  Au
   Unknown
 }
 pub fn Container::label(Self) -> String
@@ -129,6 +144,21 @@ pub(all) struct DataTrack {
 pub fn DataTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for DataTrack
 
+pub(all) struct DiscCandidate {
+  path : String
+  head : Bytes
+  size : Int64
+  is_link : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiscKind {
+  Unknown
+  Bdmv
+  DvdVideo
+}
+pub fn DiscKind::label(Self) -> String
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Duration {
   units : Int64
@@ -142,6 +172,22 @@ pub impl Show for Duration
 pub impl @json.ToJson for Duration
 
 #derive(Eq, @debug.Debug)
+pub(all) struct MasteringDisplay {
+  red_x : Double?
+  red_y : Double?
+  green_x : Double?
+  green_y : Double?
+  blue_x : Double?
+  blue_y : Double?
+  white_x : Double?
+  white_y : Double?
+  max_luminance : Double?
+  min_luminance : Double?
+}
+pub fn MasteringDisplay::to_json(Self) -> @json.Json
+pub impl @json.ToJson for MasteringDisplay
+
+#derive(Eq, @debug.Debug)
 pub struct MemoryReader {
   data : Bytes
 }
@@ -150,6 +196,23 @@ pub async fn MemoryReader::length(Self) -> Int64 raise ReaderError
 pub async fn MemoryReader::read(Self, at~ : Int64, len~ : Int32) -> Bytes raise ReaderError
 pub async fn MemoryReader::read_exactly(Self, at~ : Int64, len~ : Int32) -> Bytes raise ReaderError
 pub impl Reader for MemoryReader
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MxfTimecode {
+  package_role : String
+  package_instance_uid : String
+  edit_rate : Rational
+  origin : Int64?
+  segments : Array[MxfTimecodeSegment]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MxfTimecodeSegment {
+  start_frame : Int64
+  base : Int32
+  drop_frame : Bool
+  duration_units : Int64
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Rational {
@@ -177,6 +240,15 @@ pub(all) struct Report {
 pub fn Report::to_json(Self) -> @json.Json
 pub fn Report::to_json_string(Self, indent? : Int32) -> String
 pub impl @json.ToJson for Report
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StaticHdr {
+  max_cll : Int64?
+  max_fall : Int64?
+  mastering : MasteringDisplay?
+}
+pub fn StaticHdr::to_json(Self) -> @json.Json
+pub impl @json.ToJson for StaticHdr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SubtitleTrack {
@@ -215,6 +287,7 @@ pub(all) struct TimecodeTrack {
   frame_duration : Int32?
   frame_count : Int32?
   flags : Int32?
+  mxf : MxfTimecode?
 }
 pub fn TimecodeTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for TimecodeTrack
@@ -233,6 +306,15 @@ pub fn Track::to_json(Self) -> @json.Json
 pub impl @json.ToJson for Track
 
 #derive(Eq, @debug.Debug)
+pub(all) struct VideoSampling {
+  samples : Int64?
+  constant_interval : Bool?
+  last_interval : Duration?
+}
+pub fn VideoSampling::to_json(Self) -> @json.Json
+pub impl @json.ToJson for VideoSampling
+
+#derive(Eq, @debug.Debug)
 pub(all) struct VideoTrack {
   id : Int32
   codec : String?
@@ -248,8 +330,10 @@ pub(all) struct VideoTrack {
   bit_depth : Int32?
   chroma_subsampling : ChromaFormat?
   color : ColorInfo?
+  static_hdr : StaticHdr?
   rotation : Int32?
   interlaced : Bool?
+  sampling : VideoSampling?
 }
 pub fn VideoTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for VideoTrack

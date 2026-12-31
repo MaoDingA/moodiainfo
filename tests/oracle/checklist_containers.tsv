@@ -1,33 +1,33 @@
 tier	item	mediainfo	ours	status	note
 core	QuickTime / MOV	Format=QuickTime，CodecID=qt  ，CodecID_Version	container.label=QuickTime，container.brands	sniff 已实现（单测）· probe 已实现（MP4/QT 族 14/14 出报告、12/14 有轨——empty 与 trunc_ftyp 没轨；容器识别见 report.md 的 Format / CodecID 行）	语料 3 个样本（ProRes/DNxHD/时间码）
 core	MP4（isom 系品牌）	Format=MP4，Format_Profile=Base Media，CodecID=isom/iso5	container.label=MP4，container.brands	sniff 已实现（单测）· probe 已实现（MP4/QT 族 14/14 出报告、12/14 有轨——empty 与 trunc_ftyp 没轨；容器识别见 report.md 的 Format / CodecID 行）	语料 5 个样本（faststart/尾 moov/fMP4×2/HEVC）
-core	Matroska	Format=Matroska	container.label=Matroska	sniff 已实现（单测）· probe 未开始	没样本，未验证
-core	WebM	Format=WebM	container.label=WebM	sniff 已实现（单测）· probe 未开始	没样本，未验证
-core	MXF（OP1a / XDCAM）	Format=MXF	container.label=MXF	sniff 已实现（单测）· probe 未开始	没样本，未验证
-core	MPEG-TS / M2TS	Format=MPEG-TS / M2TS	container.label	sniff 已实现（单测）· probe 未开始	没样本，未验证；码率要扫包
-core	MPEG-PS / VOB	Format=MPEG-PS	container.label=MPEG-PS	sniff 已实现（单测）· probe 未开始	没样本，未验证
-core	AVI	Format=AVI	container.label=AVI	sniff 已实现（单测）· probe 未开始	没样本，未验证
-core	WAV / BWF（bext / iXML）	Format=Wave / BWF	container.label=WAV	sniff 已实现（单测）· probe 未开始	没样本，未验证
-core	FLAC	Format=FLAC	container.label=FLAC	sniff 已实现（单测）· probe 未开始	没样本，未验证
-core	MP3（ID3v1/v2、Xing）	Format=MPEG Audio	container.label=MP3	sniff 已实现（单测）· probe 未开始	没样本，未验证
-core	AAC / ADTS 裸流	Format=AAC	container.label=ADTS	sniff 已实现（单测）· probe 未开始	没样本，未验证
-core	AC-3 / E-AC-3 裸流	Format=AC-3 / E-AC-3	container.label	未实现	sniff 没有同步字 0x0B77 的识别；没样本，未验证
-core	AIFF / AIFC	Format=AIFF	container.label=AIFF	sniff 已实现（单测）· probe 未开始	没样本，未验证
-core	CAF	Format=CAF	container.label=CAF	sniff 已实现（单测）· probe 未开始	没样本，未验证
+core	Matroska	Format=Matroska	container.label=Matroska	sniff 已实现（单测）· probe 已实现（mkv 单测 31 件：轨 / 时长 / 章节 / 标签 / 裁切）	没样本，未验证
+core	WebM	Format=WebM	container.label=WebM	sniff 已实现（单测：EBML doctype webm）· probe 已实现（MKV 同一解析器；vp9 / opus 单测）	没样本，未验证
+core	MXF（OP1a / XDCAM）	Format=MXF	container.label=MXF	sniff 已实现（单测）· probe 已实现（mxf 单测 4 件：OP1a 文件 / CDCI / 时码轨）	没样本，未验证
+core	MPEG-TS / M2TS	Format=MPEG-TS / M2TS	container.label	sniff 已实现（单测）· probe 已实现（ts 单测：PAT / PMT / 轨 / 时钟 / AVC·HEVC·MPA·AC-3·ADTS 注册）	没样本，未验证；码率要扫包
+core	MPEG-PS / VOB	Format=MPEG-PS	container.label=MPEG-PS	sniff 已实现（单测）· probe 已实现（ps 单测 22 件：PES / 音视频轨 / 混合流 / 限界）	没样本，未验证
+core	AVI	Format=AVI	container.label=AVI	sniff 已实现（单测）· probe 已实现（avi 单测 9 件：轨 / ODML 时长 / PCM 采样 / 短读）	没样本，未验证
+core	WAV / BWF（bext / iXML）	Format=Wave / BWF	container.label=WAV	sniff 已实现（单测）· probe 已实现（wav 单测；bext / iXML 入标签）	没样本，未验证
+core	FLAC	Format=FLAC	container.label=FLAC	sniff 已实现（单测）· probe 已实现（flac 单测：STREAMINFO / Vorbis 注释）	没样本，未验证
+core	MP3（ID3v1/v2、Xing）	Format=MPEG Audio	container.label=MP3	sniff 已实现（单测）· probe 已实现（mp3 单测；id3 单测：ID3v1/v2）	没样本，未验证
+core	AAC / ADTS 裸流	Format=AAC	container.label=ADTS	sniff 已实现（单测）· probe 已实现（adts 单测 5 件）	没样本，未验证
+core	AC-3 / E-AC-3 裸流	Format=AC-3 / E-AC-3	container.label=AC-3 / E-AC-3	sniff 已实现（单测：同步字 0x0B77 + 帧头结构）· probe 已实现（ac3 单测）	没样本，未验证
+core	AIFF / AIFC	Format=AIFF	container.label=AIFF	sniff 已实现（单测）· probe 已实现（aiff 单测）	没样本，未验证
+core	CAF	Format=CAF	container.label=CAF	sniff 已实现（单测）· probe 已实现（caf 单测）	没样本，未验证
 core	M4A / M4V / M4B / M4P	Format=M4A / M4V	container.label	M4A 已实现（单测）· probe 已实现（同一 MP4/QT 族分支，14/14 出报告、12/14 有轨）	语料 1 个 m4a
-longtail	3GP	Format=3GP	container.label=3GP	sniff 已实现（单测）· probe 未开始	没样本，未验证
-longtail	HEIC / HEIF / AVIF	Format=HEIF / AVIF	container.label=HEIF/AVIF	sniff 已实现（单测）· probe 未开始	没样本，未验证；MediaInfo 对图像容器的输出待看
-longtail	Ogg（Vorbis/Opus/FLAC/Theora）	Format=Ogg	container.label=Ogg	sniff 已实现（单测）· probe 未开始	没样本，未验证
-longtail	ASF / WMV / WMA	Format=Windows Media	container.label=ASF	sniff 已实现（单测）· probe 未开始	没样本，未验证
-longtail	FLV	Format=FLV	container.label=FLV	sniff 已实现（单测）· probe 未开始	没样本，未验证
-longtail	RealMedia / RMVB / RA	Format=RealMedia	container.label=RealMedia	sniff 已实现（单测）· probe 未开始	没样本，未验证
-longtail	WebP	Format=WebP	container.label=WEBP（走 RIFF 分支）	sniff 已实现（单测）· probe 未开始	没样本，未验证
-longtail	DPX	Format=DPX	container.label=DPX	sniff 已实现（单测）· probe 未开始	没样本，未验证
-longtail	IVF	Format=IVF	container.label=IVF	sniff 已实现（单测）· probe 未开始	没样本，未验证
-longtail	Y4M	Format=YUV4MPEG2	-	未实现	没样本，未验证
-longtail	GXF / LXF	Format=GXF / LXF	-	未实现	广播长尾；没样本，未验证
-longtail	DTS / TrueHD 裸流	Format=DTS / MLP FBA	-	未实现	没样本，未验证
-longtail	MPEG-1/2 视频裸流、MPEG-4 Visual 裸流	Format=MPEG Video / MPEG-4 Visual	-	未实现	没样本，未验证
-longtail	BDMV / VIDEO_TS / DVD-VR / WTV（目录与播放列表）	Format=Blu-ray / DVD-Video / DVD-VR / WTV	-	未实现	目录类，要读多文件；没样本，未验证
-longtail	Sun/NeXT au、Amiga IFF、PAF、SD2、IRCAM、W64、MAT、PVF、XI、SDS、AVR 等小众音频容器	Format=Au / IFF / …	-	未实现	MediaInfo 格式页列出；没样本，未验证
-longtail	容器层派生量：总时长、总码率、包数、帧率模式、末帧时长	Duration / OverallBitRate / FrameCount / FrameRate_Mode	Report.duration / bitrate（按文件字节数算）	部分：duration / bitrate / file_size 已出（FileSize 14 相等；Duration 10 相等 2 漏报；OverallBitRate 10 相等 2 不同）；FrameCount 未出	TS/PS 头部没码率，要扫包
+longtail	3GP	Format=3GP	container.label=3GP	sniff 已实现（单测：isobmff 品牌）· probe 已实现（同一 MP4/QT 族解析器；iso_brand 单测）	没样本，未验证
+longtail	HEIC / HEIF / AVIF	Format=HEIF / AVIF	container.label=HEIF/AVIF	sniff 已实现（单测：avif / avis / he* / mif1 品牌）· probe 走 MP4/QT 族解析器（图像轨不出媒体轨）	没样本，未验证；MediaInfo 对图像容器的输出待看
+longtail	Ogg（Vorbis/Opus/FLAC/Theora）	Format=Ogg	container.label=Ogg	sniff 已实现（单测）· probe 已实现（ogg 单测：页 / 轨 / Vorbis 注释）	没样本，未验证
+longtail	ASF / WMV / WMA	Format=Windows Media	container.label=ASF	sniff 已实现（单测）· probe 已实现（container_facts 单测 cp11：File Properties / 流属性 / 内容描述）	没样本，未验证
+longtail	FLV	Format=FLV	container.label=FLV	sniff 已实现（单测）· probe 已实现（container_facts 单测：标签 / AMF / 时长）	没样本，未验证
+longtail	RealMedia / RMVB / RA	Format=RealMedia	container.label=RealMedia	sniff 已实现（单测）· probe 已实现（container_facts 单测：RMFF 块 / 轨属性）	没样本，未验证
+longtail	WebP	Format=WebP	container.label=WEBP（走 RIFF 分支）	sniff 已实现（单测：RIFF WEBP）· probe 已实现（webp_probe：尺寸入轨）	没样本，未验证
+longtail	DPX	Format=DPX	container.label=DPX	sniff 已实现（单测）· probe 已实现（container_facts 单测：头 / 尺寸 / 帧率）	没样本，未验证
+longtail	IVF	Format=IVF	container.label=IVF	sniff 已实现（单测）· probe 已实现（container_facts 单测：头 / 尺寸 / 帧率）	没样本，未验证
+longtail	Y4M	Format=YUV4MPEG2	container.label=Y4M	sniff 已实现（单测）· probe 已实现（y4m 单测 3 件：头 / 线缆 / 尺寸帧率）	没样本，未验证
+longtail	GXF / LXF	Format=GXF / LXF	container.label=GXF / LXF	GXF：sniff 已实现（单测）· probe 已实现（gxf 单测 5 件：头 / 轨 / 边界）；LXF：sniff 已实现（单测）· probe 未开始	广播长尾；没样本，未验证
+longtail	DTS / TrueHD 裸流	Format=DTS / MLP FBA	container.label=DTS / TrueHD	sniff 已实现（单测）· probe 已实现（dts_truehd_probe；container_facts / broadcast_joint 单测）	没样本，未验证
+longtail	MPEG-1/2 视频裸流、MPEG-4 Visual 裸流	Format=MPEG Video / MPEG-4 Visual	container.label=MPEG Video / MPEG-4 Visual	sniff 已实现（单测）· probe 已实现（mpeg_video_probe / mpeg_es 单测：序列头 / 图像起始码 / 时钟）	没样本，未验证
+longtail	BDMV / VIDEO_TS / DVD-VR / WTV（目录与播放列表）	Format=Blu-ray / DVD-Video / DVD-VR / WTV	container.label=BDMV / DVD-Video / WTV	sniff 已实现（单测）· probe 已实现（disc 单测 3 件：BDMV MPLS 时长与章节、DVD-Video / DVD-VR 基线）；WTV：sniff 已实现（单测）· probe 未开始	目录类，要读多文件；没样本，未验证
+longtail	Sun/NeXT au、Amiga IFF、PAF、SD2、IRCAM、W64、MAT、PVF、XI、SDS、AVR 等小众音频容器	Format=Au / IFF / …	container.label=AU	AU：sniff 已实现（单测）· probe 已实现（au 单测）；IFF / PAF / SD2 / IRCAM / W64 / MAT / PVF / XI / SDS / AVR：未实现	MediaInfo 格式页列出；没样本，未验证
+longtail	容器层派生量：总时长、总码率、包数、帧率模式、末帧时长	Duration / OverallBitRate / FrameCount / FrameRate_Mode	Report.duration / bitrate（按文件字节数算）	部分：duration / bitrate / file_size 已出（FileSize 14 相等；Duration 12 相等、2 条 MI 无；OverallBitRate 10 相等 2 不同）；FrameCount 轨级已出（视频 11 相等）、容器级无字段	TS/PS 头部没码率，要扫包

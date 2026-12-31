@@ -131,13 +131,13 @@ async test "FLAC 基本：STREAMINFO + VORBIS_COMMENT（多值、UTF-8、NUL 截
   let br = size * 8L * 48000L / 144000L
   assert_eq(
     report.to_json_string(indent=0),
-    "{\"schema_version\":\"0.1\",\"container\":{\"kind\":\"flac\",\"label\":\"FLAC\"}," +
+    "{\"schema_version\":\"0.5\",\"container\":{\"kind\":\"flac\",\"label\":\"FLAC\"}," +
     "\"file_size\":\{size},\"duration\":{\"units\":144000,\"timescale\":48000},\"bitrate\":\{br}," +
     "\"tags\":[{\"key\":\"vendor\",\"value\":\"libFLAC 1.4.3\"},{\"key\":\"TITLE\",\"value\":\"标题一\"}," +
     "{\"key\":\"ARTIST\",\"value\":\"甲\"},{\"key\":\"ARTIST\",\"value\":\"乙\"},{\"key\":\"COMMENT\",\"value\":\"red?[31m\"}]," +
     "\"tracks\":[{\"kind\":\"audio\",\"id\":1,\"codec\":\"flac\",\"codec_id\":null,\"title\":null,\"language\":null," +
     "\"duration\":{\"units\":144000,\"timescale\":48000},\"playback_duration\":{\"units\":144000,\"timescale\":48000}," +
-    "\"bitrate\":null,\"channels\":2,\"sample_rate\":48000,\"bit_depth\":16}],\"chapters\":[]}",
+    "\"bitrate\":null,\"channels\":2,\"sample_rate\":48000,\"bit_depth\":16,\"samples\":144000}],\"chapters\":[]}",
   )
   // 只有 STREAMINFO、直接末块：没有标签，轨道照报
   let bare = fl_probe(fl_file(fl_block(typ=0, last=true, body=fl_streaminfo())))

@@ -737,7 +737,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameCount",
-  "our_path": "-",
+  "our_path": "track.sampling.samples",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -1433,7 +1433,7 @@
   "tier": "longtail",
   "mi_type": "Text",
   "mi_field": "BitRate",
-  "our_path": "-",
+  "our_path": "track.bitrate",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -2477,11 +2477,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameCount",
-  "our_path": "-",
+  "our_path": "track.sampling.samples",
   "mi": "50",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（stts），暂无字段"
+  "ours": "50",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "hevc_mp4.mp4",
@@ -2503,8 +2503,8 @@
   "mi_field": "ChromaSubsampling",
   "our_path": "track.chroma_subsampling",
   "mi": "4:2:0",
-  "ours": null,
-  "result": "missing",
+  "ours": "4:2:0",
+  "result": "equal",
   "note": ""
  },
  {
@@ -2515,8 +2515,8 @@
   "mi_field": "BitDepth",
   "our_path": "track.bit_depth",
   "mi": "8",
-  "ours": null,
-  "result": "missing",
+  "ours": "8",
+  "result": "equal",
   "note": ""
  },
  {
@@ -2779,9 +2779,9 @@
   "mi_field": "Duration",
   "our_path": "track.duration",
   "mi": "2.000",
-  "ours": "2.023",
-  "result": "diff",
-  "note": "毫秒"
+  "ours": "2.000",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "hevc_mp4.mp4",
@@ -2791,9 +2791,9 @@
   "mi_field": "Source_Duration",
   "our_path": "-",
   "mi": "2.023",
-  "ours": null,
-  "result": "missing",
-  "note": "编辑表裁掉之前的时长，暂无字段"
+  "ours": "2.023",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "hevc_mp4.mp4",
@@ -3173,7 +3173,7 @@
   "tier": "longtail",
   "mi_type": "Text",
   "mi_field": "BitRate",
-  "our_path": "-",
+  "our_path": "track.bitrate",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -3319,8 +3319,8 @@
   "mi_field": "Encoded_Application",
   "our_path": "tags[tag:©too].value",
   "mi": "Lavf63.1.102",
-  "ours": null,
-  "result": "missing",
+  "ours": "Lavf63.1.102",
+  "result": "equal",
   "note": ""
  },
  {
@@ -4205,7 +4205,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameCount",
-  "our_path": "-",
+  "our_path": "track.sampling.samples",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -4507,9 +4507,9 @@
   "mi_field": "Duration",
   "our_path": "track.duration",
   "mi": "2.000",
-  "ours": "2.023",
-  "result": "diff",
-  "note": "毫秒"
+  "ours": "2.000",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "audio_m4a.m4a",
@@ -4519,9 +4519,9 @@
   "mi_field": "Source_Duration",
   "our_path": "-",
   "mi": "2.023",
-  "ours": null,
-  "result": "missing",
-  "note": "编辑表裁掉之前的时长，暂无字段"
+  "ours": "2.023",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "audio_m4a.m4a",
@@ -4901,7 +4901,7 @@
   "tier": "longtail",
   "mi_type": "Text",
   "mi_field": "BitRate",
-  "our_path": "-",
+  "our_path": "track.bitrate",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -5047,8 +5047,8 @@
   "mi_field": "Encoded_Application",
   "our_path": "tags[tag:©too].value",
   "mi": "Lavf63.1.102",
-  "ours": null,
-  "result": "missing",
+  "ours": "Lavf63.1.102",
+  "result": "equal",
   "note": ""
  },
  {
@@ -5263,8 +5263,8 @@
   "mi_field": "Duration",
   "our_path": "duration",
   "mi": "2.023",
-  "ours": null,
-  "result": "missing",
+  "ours": "2.023",
+  "result": "equal",
   "note": ""
  },
  {
@@ -5945,11 +5945,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameCount",
-  "our_path": "-",
+  "our_path": "track.sampling.samples",
   "mi": "50",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（stts），暂无字段"
+  "ours": "50",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_frag.mp4",
@@ -5971,8 +5971,8 @@
   "mi_field": "ChromaSubsampling",
   "our_path": "track.chroma_subsampling",
   "mi": "4:2:0",
-  "ours": null,
-  "result": "missing",
+  "ours": "4:2:0",
+  "result": "equal",
   "note": ""
  },
  {
@@ -5983,8 +5983,8 @@
   "mi_field": "BitDepth",
   "our_path": "track.bit_depth",
   "mi": "8",
-  "ours": null,
-  "result": "missing",
+  "ours": "8",
+  "result": "equal",
   "note": ""
  },
  {
@@ -5995,8 +5995,8 @@
   "mi_field": "ScanType",
   "our_path": "track.interlaced",
   "mi": "Progressive",
-  "ours": null,
-  "result": "missing",
+  "ours": "Progressive",
+  "result": "equal",
   "note": ""
  },
  {
@@ -6259,8 +6259,8 @@
   "mi_field": "Source_Duration",
   "our_path": "-",
   "mi": null,
-  "ours": null,
-  "result": "na",
+  "ours": "2.023",
+  "result": "extra",
   "note": ""
  },
  {
@@ -6641,7 +6641,7 @@
   "tier": "longtail",
   "mi_type": "Text",
   "mi_field": "BitRate",
-  "our_path": "-",
+  "our_path": "track.bitrate",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -6787,8 +6787,8 @@
   "mi_field": "Encoded_Application",
   "our_path": "tags[tag:©too].value",
   "mi": "Lavf63.1.102",
-  "ours": null,
-  "result": "missing",
+  "ours": "Lavf63.1.102",
+  "result": "equal",
   "note": ""
  },
  {
@@ -7661,7 +7661,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameCount",
-  "our_path": "-",
+  "our_path": "track.sampling.samples",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -8357,7 +8357,7 @@
   "tier": "longtail",
   "mi_type": "Text",
   "mi_field": "BitRate",
-  "our_path": "-",
+  "our_path": "track.bitrate",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -9401,11 +9401,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameCount",
-  "our_path": "-",
+  "our_path": "track.sampling.samples",
   "mi": "50",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（stts），暂无字段"
+  "ours": "50",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "dnxhd_mov_qt.mov",
@@ -9715,8 +9715,8 @@
   "mi_field": "Source_Duration",
   "our_path": "-",
   "mi": null,
-  "ours": null,
-  "result": "na",
+  "ours": "2.000",
+  "result": "extra",
   "note": ""
  },
  {
@@ -10097,7 +10097,7 @@
   "tier": "longtail",
   "mi_type": "Text",
   "mi_field": "BitRate",
-  "our_path": "-",
+  "our_path": "track.bitrate",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -10459,8 +10459,8 @@
   "mi_field": "Duration",
   "our_path": "duration",
   "mi": "2.023",
-  "ours": null,
-  "result": "missing",
+  "ours": "2.023",
+  "result": "equal",
   "note": ""
  },
  {
@@ -11141,11 +11141,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameCount",
-  "our_path": "-",
+  "our_path": "track.sampling.samples",
   "mi": "50",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（stts），暂无字段"
+  "ours": "50",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_sep_moof.mp4",
@@ -11167,8 +11167,8 @@
   "mi_field": "ChromaSubsampling",
   "our_path": "track.chroma_subsampling",
   "mi": "4:2:0",
-  "ours": null,
-  "result": "missing",
+  "ours": "4:2:0",
+  "result": "equal",
   "note": ""
  },
  {
@@ -11179,8 +11179,8 @@
   "mi_field": "BitDepth",
   "our_path": "track.bit_depth",
   "mi": "8",
-  "ours": null,
-  "result": "missing",
+  "ours": "8",
+  "result": "equal",
   "note": ""
  },
  {
@@ -11191,8 +11191,8 @@
   "mi_field": "ScanType",
   "our_path": "track.interlaced",
   "mi": "Progressive",
-  "ours": null,
-  "result": "missing",
+  "ours": "Progressive",
+  "result": "equal",
   "note": ""
  },
  {
@@ -11455,8 +11455,8 @@
   "mi_field": "Source_Duration",
   "our_path": "-",
   "mi": null,
-  "ours": null,
-  "result": "na",
+  "ours": "2.023",
+  "result": "extra",
   "note": ""
  },
  {
@@ -11837,7 +11837,7 @@
   "tier": "longtail",
   "mi_type": "Text",
   "mi_field": "BitRate",
-  "our_path": "-",
+  "our_path": "track.bitrate",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -11983,8 +11983,8 @@
   "mi_field": "Encoded_Application",
   "our_path": "tags[tag:©too].value",
   "mi": "Lavf63.1.102",
-  "ours": null,
-  "result": "missing",
+  "ours": "Lavf63.1.102",
+  "result": "equal",
   "note": ""
  },
  {
@@ -12881,11 +12881,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameCount",
-  "our_path": "-",
+  "our_path": "track.sampling.samples",
   "mi": "50",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（stts），暂无字段"
+  "ours": "50",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "prores_mov_qt.mov",
@@ -13195,8 +13195,8 @@
   "mi_field": "Source_Duration",
   "our_path": "-",
   "mi": null,
-  "ours": null,
-  "result": "na",
+  "ours": "2.000",
+  "result": "extra",
   "note": ""
  },
  {
@@ -13577,7 +13577,7 @@
   "tier": "longtail",
   "mi_type": "Text",
   "mi_field": "BitRate",
-  "our_path": "-",
+  "our_path": "track.bitrate",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -14155,8 +14155,8 @@
   "mi_field": "Format",
   "our_path": "track.codec",
   "mi": "tmcd",
-  "ours": null,
-  "result": "missing",
+  "ours": "tmcd",
+  "result": "equal",
   "note": ""
  },
  {
@@ -14191,8 +14191,8 @@
   "mi_field": "FrameRate",
   "our_path": "track.frame_rate",
   "mi": "25.000",
-  "ours": null,
-  "result": "missing",
+  "ours": "25.000",
+  "result": "equal",
   "note": ""
  },
  {
@@ -14633,11 +14633,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameCount",
-  "our_path": "-",
+  "our_path": "track.sampling.samples",
   "mi": "50",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（stts），暂无字段"
+  "ours": "50",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -14659,8 +14659,8 @@
   "mi_field": "ChromaSubsampling",
   "our_path": "track.chroma_subsampling",
   "mi": "4:2:0",
-  "ours": null,
-  "result": "missing",
+  "ours": "4:2:0",
+  "result": "equal",
   "note": ""
  },
  {
@@ -14671,8 +14671,8 @@
   "mi_field": "BitDepth",
   "our_path": "track.bit_depth",
   "mi": "8",
-  "ours": null,
-  "result": "missing",
+  "ours": "8",
+  "result": "equal",
   "note": ""
  },
  {
@@ -14683,8 +14683,8 @@
   "mi_field": "ScanType",
   "our_path": "track.interlaced",
   "mi": "Progressive",
-  "ours": null,
-  "result": "missing",
+  "ours": "Progressive",
+  "result": "equal",
   "note": ""
  },
  {
@@ -14935,9 +14935,9 @@
   "mi_field": "Duration",
   "our_path": "track.duration",
   "mi": "2.000",
-  "ours": "2.023",
-  "result": "diff",
-  "note": "毫秒"
+  "ours": "2.000",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -14947,9 +14947,9 @@
   "mi_field": "Source_Duration",
   "our_path": "-",
   "mi": "2.023",
-  "ours": null,
-  "result": "missing",
-  "note": "编辑表裁掉之前的时长，暂无字段"
+  "ours": "2.023",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -15329,7 +15329,7 @@
   "tier": "longtail",
   "mi_type": "Text",
   "mi_field": "BitRate",
-  "our_path": "-",
+  "our_path": "track.bitrate",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -16385,11 +16385,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameCount",
-  "our_path": "-",
+  "our_path": "track.sampling.samples",
   "mi": "50",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（stts），暂无字段"
+  "ours": "50",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -16411,8 +16411,8 @@
   "mi_field": "ChromaSubsampling",
   "our_path": "track.chroma_subsampling",
   "mi": "4:2:0",
-  "ours": null,
-  "result": "missing",
+  "ours": "4:2:0",
+  "result": "equal",
   "note": ""
  },
  {
@@ -16423,8 +16423,8 @@
   "mi_field": "BitDepth",
   "our_path": "track.bit_depth",
   "mi": "8",
-  "ours": null,
-  "result": "missing",
+  "ours": "8",
+  "result": "equal",
   "note": ""
  },
  {
@@ -16435,8 +16435,8 @@
   "mi_field": "ScanType",
   "our_path": "track.interlaced",
   "mi": "Progressive",
-  "ours": null,
-  "result": "missing",
+  "ours": "Progressive",
+  "result": "equal",
   "note": ""
  },
  {
@@ -16687,9 +16687,9 @@
   "mi_field": "Duration",
   "our_path": "track.duration",
   "mi": "2.000",
-  "ours": "2.023",
-  "result": "diff",
-  "note": "毫秒"
+  "ours": "2.000",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -16699,9 +16699,9 @@
   "mi_field": "Source_Duration",
   "our_path": "-",
   "mi": "2.023",
-  "ours": null,
-  "result": "missing",
-  "note": "编辑表裁掉之前的时长，暂无字段"
+  "ours": "2.023",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -17011,8 +17011,8 @@
   "mi_field": "Format",
   "our_path": "track.codec",
   "mi": "tx3g",
-  "ours": null,
-  "result": "missing",
+  "ours": "tx3g",
+  "result": "equal",
   "note": ""
  },
  {
@@ -17081,11 +17081,11 @@
   "tier": "longtail",
   "mi_type": "Text",
   "mi_field": "BitRate",
-  "our_path": "-",
+  "our_path": "track.bitrate",
   "mi": "64",
-  "ours": null,
-  "result": "missing",
-  "note": "字幕轨码率双方都是 64（直接比相等），但本行未接映射（我方路径为 -），正式记漏报、不加分"
+  "ours": "64",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -17227,8 +17227,8 @@
   "mi_field": "Encoded_Application",
   "our_path": "tags[tag:©too].value",
   "mi": "Lavf63.1.102",
-  "ours": null,
-  "result": "missing",
+  "ours": "Lavf63.1.102",
+  "result": "equal",
   "note": ""
  },
  {
@@ -18125,11 +18125,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameCount",
-  "our_path": "-",
+  "our_path": "track.sampling.samples",
   "mi": "50",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（stts），暂无字段"
+  "ours": "50",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_mdat_last_byte.mp4",
@@ -18151,8 +18151,8 @@
   "mi_field": "ChromaSubsampling",
   "our_path": "track.chroma_subsampling",
   "mi": "4:2:0",
-  "ours": null,
-  "result": "missing",
+  "ours": "4:2:0",
+  "result": "equal",
   "note": ""
  },
  {
@@ -18163,8 +18163,8 @@
   "mi_field": "BitDepth",
   "our_path": "track.bit_depth",
   "mi": "8",
-  "ours": null,
-  "result": "missing",
+  "ours": "8",
+  "result": "equal",
   "note": ""
  },
  {
@@ -18175,8 +18175,8 @@
   "mi_field": "ScanType",
   "our_path": "track.interlaced",
   "mi": "Progressive",
-  "ours": null,
-  "result": "missing",
+  "ours": "Progressive",
+  "result": "equal",
   "note": ""
  },
  {
@@ -18427,9 +18427,9 @@
   "mi_field": "Duration",
   "our_path": "track.duration",
   "mi": "2.000",
-  "ours": "2.023",
-  "result": "diff",
-  "note": "毫秒"
+  "ours": "2.000",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_mdat_last_byte.mp4",
@@ -18439,9 +18439,9 @@
   "mi_field": "Source_Duration",
   "our_path": "-",
   "mi": "2.023",
-  "ours": null,
-  "result": "missing",
-  "note": "编辑表裁掉之前的时长，暂无字段"
+  "ours": "2.023",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_mdat_last_byte.mp4",
@@ -18821,7 +18821,7 @@
   "tier": "longtail",
   "mi_type": "Text",
   "mi_field": "BitRate",
-  "our_path": "-",
+  "our_path": "track.bitrate",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -18967,8 +18967,8 @@
   "mi_field": "Encoded_Application",
   "our_path": "tags[tag:©too].value",
   "mi": "Lavf63.1.102",
-  "ours": null,
-  "result": "missing",
+  "ours": "Lavf63.1.102",
+  "result": "equal",
   "note": ""
  },
  {
@@ -19865,11 +19865,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameCount",
-  "our_path": "-",
+  "our_path": "track.sampling.samples",
   "mi": "50",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（stts），暂无字段"
+  "ours": "50",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_moov_last_byte.mp4",
@@ -19891,8 +19891,8 @@
   "mi_field": "ChromaSubsampling",
   "our_path": "track.chroma_subsampling",
   "mi": "4:2:0",
-  "ours": null,
-  "result": "missing",
+  "ours": "4:2:0",
+  "result": "equal",
   "note": ""
  },
  {
@@ -19903,8 +19903,8 @@
   "mi_field": "BitDepth",
   "our_path": "track.bit_depth",
   "mi": "8",
-  "ours": null,
-  "result": "missing",
+  "ours": "8",
+  "result": "equal",
   "note": ""
  },
  {
@@ -19915,8 +19915,8 @@
   "mi_field": "ScanType",
   "our_path": "track.interlaced",
   "mi": "Progressive",
-  "ours": null,
-  "result": "missing",
+  "ours": "Progressive",
+  "result": "equal",
   "note": ""
  },
  {
@@ -20167,9 +20167,9 @@
   "mi_field": "Duration",
   "our_path": "track.duration",
   "mi": "2.000",
-  "ours": "2.023",
-  "result": "diff",
-  "note": "毫秒"
+  "ours": "2.000",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_moov_last_byte.mp4",
@@ -20179,9 +20179,9 @@
   "mi_field": "Source_Duration",
   "our_path": "-",
   "mi": "2.023",
-  "ours": null,
-  "result": "missing",
-  "note": "编辑表裁掉之前的时长，暂无字段"
+  "ours": "2.023",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_moov_last_byte.mp4",
@@ -20561,7 +20561,7 @@
   "tier": "longtail",
   "mi_type": "Text",
   "mi_field": "BitRate",
-  "our_path": "-",
+  "our_path": "track.bitrate",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -21605,11 +21605,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameCount",
-  "our_path": "-",
+  "our_path": "track.sampling.samples",
   "mi": "50",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（stts），暂无字段"
+  "ours": "50",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_faststart.mp4",
@@ -21631,8 +21631,8 @@
   "mi_field": "ChromaSubsampling",
   "our_path": "track.chroma_subsampling",
   "mi": "4:2:0",
-  "ours": null,
-  "result": "missing",
+  "ours": "4:2:0",
+  "result": "equal",
   "note": ""
  },
  {
@@ -21643,8 +21643,8 @@
   "mi_field": "BitDepth",
   "our_path": "track.bit_depth",
   "mi": "8",
-  "ours": null,
-  "result": "missing",
+  "ours": "8",
+  "result": "equal",
   "note": ""
  },
  {
@@ -21655,8 +21655,8 @@
   "mi_field": "ScanType",
   "our_path": "track.interlaced",
   "mi": "Progressive",
-  "ours": null,
-  "result": "missing",
+  "ours": "Progressive",
+  "result": "equal",
   "note": ""
  },
  {
@@ -21907,9 +21907,9 @@
   "mi_field": "Duration",
   "our_path": "track.duration",
   "mi": "2.000",
-  "ours": "2.023",
-  "result": "diff",
-  "note": "毫秒"
+  "ours": "2.000",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_faststart.mp4",
@@ -21919,9 +21919,9 @@
   "mi_field": "Source_Duration",
   "our_path": "-",
   "mi": "2.023",
-  "ours": null,
-  "result": "missing",
-  "note": "编辑表裁掉之前的时长，暂无字段"
+  "ours": "2.023",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_faststart.mp4",
@@ -22301,7 +22301,7 @@
   "tier": "longtail",
   "mi_type": "Text",
   "mi_field": "BitRate",
-  "our_path": "-",
+  "our_path": "track.bitrate",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -22447,8 +22447,8 @@
   "mi_field": "Encoded_Application",
   "our_path": "tags[tag:©too].value",
   "mi": "Lavf63.1.102",
-  "ours": null,
-  "result": "missing",
+  "ours": "Lavf63.1.102",
+  "result": "equal",
   "note": ""
  },
  {
@@ -23345,11 +23345,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameCount",
-  "our_path": "-",
+  "our_path": "track.sampling.samples",
   "mi": "50",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（stts），暂无字段"
+  "ours": "50",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_tail_moov.mp4",
@@ -23371,8 +23371,8 @@
   "mi_field": "ChromaSubsampling",
   "our_path": "track.chroma_subsampling",
   "mi": "4:2:0",
-  "ours": null,
-  "result": "missing",
+  "ours": "4:2:0",
+  "result": "equal",
   "note": ""
  },
  {
@@ -23383,8 +23383,8 @@
   "mi_field": "BitDepth",
   "our_path": "track.bit_depth",
   "mi": "8",
-  "ours": null,
-  "result": "missing",
+  "ours": "8",
+  "result": "equal",
   "note": ""
  },
  {
@@ -23395,8 +23395,8 @@
   "mi_field": "ScanType",
   "our_path": "track.interlaced",
   "mi": "Progressive",
-  "ours": null,
-  "result": "missing",
+  "ours": "Progressive",
+  "result": "equal",
   "note": ""
  },
  {
@@ -23647,9 +23647,9 @@
   "mi_field": "Duration",
   "our_path": "track.duration",
   "mi": "2.000",
-  "ours": "2.023",
-  "result": "diff",
-  "note": "毫秒"
+  "ours": "2.000",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_tail_moov.mp4",
@@ -23659,9 +23659,9 @@
   "mi_field": "Source_Duration",
   "our_path": "-",
   "mi": "2.023",
-  "ours": null,
-  "result": "missing",
-  "note": "编辑表裁掉之前的时长，暂无字段"
+  "ours": "2.023",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_tail_moov.mp4",
@@ -24041,7 +24041,7 @@
   "tier": "longtail",
   "mi_type": "Text",
   "mi_field": "BitRate",
-  "our_path": "-",
+  "our_path": "track.bitrate",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -24187,8 +24187,8 @@
   "mi_field": "Encoded_Application",
   "our_path": "tags[tag:©too].value",
   "mi": "Lavf63.1.102",
-  "ours": null,
-  "result": "missing",
+  "ours": "Lavf63.1.102",
+  "result": "equal",
   "note": ""
  },
  {

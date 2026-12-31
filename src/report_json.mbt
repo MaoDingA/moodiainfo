@@ -19,7 +19,7 @@
 ///     report.to_json_string(),
 ///     content=(
 ///       #|{
-///       #|  "schema_version": "0.1",
+///       #|  "schema_version": "0.5",
 ///       #|  "container": {
 ///       #|    "kind": "isobmff",
 ///       #|    "label": "QuickTime",
@@ -59,6 +59,37 @@ pub extend Report with ToJson::{to_json}
 
 ///|
 /// 容器：`kind` 是变体名（小写下划线），`label` 是给人看的名字，参数各自一个字段。
+/// container_recognition1 起新增四种只识别不出轨的容器：`lxf` / `wtv` / `dts` / `truehd`，报告里 `tracks` 为空数组。
+///
+/// ```mbt check
+/// test {
+///   // LXF 包头：ident + version 0 + header_size 60（LE）+ 其余包头补齐到 60 字节（container_recognition2 起要求整个包头在读窗内）
+///   let lxf : @moodiainfo.Container = @moodiainfo.sniff(
+///     b"LEITCH\x00\x00\x00\x00\x00\x00\x3C\x00\x00\x00" + Bytes::make(44, b'\x00'),
+///   )
+///   inspect(
+///     ToJson::to_json(lxf).stringify(),
+///     content="{\"kind\":\"lxf\",\"label\":\"LXF\"}",
+///   )
+///   inspect(@moodiainfo.Container::Wtv.label(), content="WTV")
+///   inspect(@moodiainfo.Container::Dts.label(), content="DTS")
+///   inspect(@moodiainfo.Container::Truehd.label(), content="TrueHD")
+///   // mpeg_es_recognition1：MPEG-4 Visual 裸流（VOS + video_object + VOL 320×240 时基 30 + VOP）
+///   let m4 : @moodiainfo.Container = @moodiainfo.sniff(
+///     b"\x00\x00\x01\xB0\x01\x00\x00\x01\x00\x00\x00\x01\x20\x00\x84\x40\x07\xA8\x50\x20\xF0\x80\x00\x00\x01\xB6\x10\xC0",
+///   )
+///   inspect(
+///     ToJson::to_json(m4).stringify(),
+///     content="{\"kind\":\"mpeg4_visual\",\"label\":\"MPEG-4 Visual\"}",
+///   )
+///   inspect(@moodiainfo.Container::Mpeg12Video.label(), content="MPEG Video")
+///   inspect(@moodiainfo.Container::Bdmv.label(), content="BDMV")
+///   inspect(@moodiainfo.Container::DvdVideo.label(), content="DVD-Video")
+///   inspect(@moodiainfo.DiscKind::Bdmv.label(), content="Blu-ray")
+///   inspect(@moodiainfo.DiscKind::DvdVideo.label(), content="DVD-Video")
+///   // BDMV / IFO 单文件 sniff 与目录 disc_sniff 的可运行示例见 src/disc_baseline_test.mbt（文档块不放 40 字节字面串）
+/// }
+/// ```
 pub impl ToJson for Container with fn to_json(self) {
   let kind_and_label : Array[(String, @json.Json)] = [
     ("kind", @json.Json::string(container_kind(self))),
@@ -93,17 +124,33 @@ fn container_kind(container : Container) -> String {
     Flac => "flac"
     MpegAudio => "mpeg_audio"
     Adts => "adts"
+    Ac3 => "ac3"
+    Eac3 => "e_ac3"
     MpegPs => "mpeg_ps"
     MpegTs(_) => "mpeg_ts"
     Mxf => "mxf"
+    Gxf => "gxf"
     Asf => "asf"
     RealMedia => "real_media"
     Flv => "flv"
     Aiff => "aiff"
     Caff => "caf"
-    Au => "au"
     Dpx => "dpx"
     Ivf => "ivf"
+    Y4m => "y4m"
+    // container_recognition1：四种新识别容器（只识别不出轨），kind 用小写下划线
+    Lxf => "lxf"
+    Wtv => "wtv"
+    Dts => "dts"
+    Truehd => "truehd"
+    // mpeg_es_recognition1：两种裸视频识别容器（只识别不出轨）
+    Mpeg12Video => "mpeg_video"
+    Mpeg4Visual => "mpeg4_visual"
+    // disc_recognition1：BDMV 入口文件 / DVD-Video IFO 单文件（只识别不出轨）
+    Bdmv => "bdmv"
+    DvdVideo => "dvd_video"
+    // au_recognition1：Sun/NeXT AU（只识别不出轨）
+    Au => "au"
     Unknown => "unknown"
   }
 }
@@ -188,6 +235,90 @@ pub impl ToJson for Track with fn to_json(self) {
 pub extend Track with ToJson::{to_json}
 
 ///|
+/// 母版显示元数据：十个键按固定顺序（红、绿、蓝、白点、最大亮度、最小亮度），缺项 null；
+/// 有限原值照写（4 字节浮点的加宽值不凑整），非有限值不写成非法 JSON（防御：解析层已不收 NaN / Inf，这里兜底写 null）。
+pub impl ToJson for MasteringDisplay with fn to_json(self) {
+  json_object([
+    ("red_x", json_opt_f64(self.red_x)),
+    ("red_y", json_opt_f64(self.red_y)),
+    ("green_x", json_opt_f64(self.green_x)),
+    ("green_y", json_opt_f64(self.green_y)),
+    ("blue_x", json_opt_f64(self.blue_x)),
+    ("blue_y", json_opt_f64(self.blue_y)),
+    ("white_x", json_opt_f64(self.white_x)),
+    ("white_y", json_opt_f64(self.white_y)),
+    ("max_luminance", json_opt_f64(self.max_luminance)),
+    ("min_luminance", json_opt_f64(self.min_luminance)),
+  ])
+}
+
+///|
+pub extend MasteringDisplay with ToJson::{to_json}
+
+///|
+/// 静态亮度与母版元数据：max_cll / max_fall 是 Int64 原样数字（2^53 以上不丢位），mastering 缺省 null。
+pub impl ToJson for StaticHdr with fn to_json(self) {
+  json_object([
+    ("max_cll", json_opt_i64(self.max_cll)),
+    ("max_fall", json_opt_i64(self.max_fall)),
+    ("mastering", json_opt(self.mastering)),
+  ])
+}
+
+///|
+pub extend StaticHdr with ToJson::{to_json}
+
+///|
+/// 有限 Double 原值：文本用 `to_string`（42.0 → "42"、0.1 → "0.1"）；None → null；非有限 → null（不写 NaN / Infinity）。
+fn json_opt_f64(value : Double?) -> @json.Json {
+  match value {
+    None => @json.Json::null()
+    Some(v) =>
+      if v.is_finite() {
+        @json.Json::number(v, repr=v.to_string())
+      } else {
+        @json.Json::null()
+      }
+  }
+}
+
+///|
+/// 视频轨的采样计时事实（0.5 起可选嵌套对象）：三个键都写（缺证写 null），不加别名。
+///
+/// ```mbt check
+/// test {
+///   let s : @moodiainfo.VideoSampling = {
+///     samples: Some(241L),
+///     constant_interval: Some(false),
+///     last_interval: @moodiainfo.Duration::make(units=1001L, timescale=30000L),
+///   }
+///   inspect(
+///     ToJson::to_json(s).stringify(),
+///     content="{\"samples\":241,\"constant_interval\":false,\"last_interval\":{\"units\":1001,\"timescale\":30000}}",
+///   )
+///   let none : @moodiainfo.VideoSampling = {
+///     samples: None,
+///     constant_interval: None,
+///     last_interval: None,
+///   }
+///   inspect(
+///     ToJson::to_json(none).stringify(),
+///     content="{\"samples\":null,\"constant_interval\":null,\"last_interval\":null}",
+///   )
+/// }
+/// ```
+pub impl ToJson for VideoSampling with fn to_json(self) {
+  json_object([
+    ("samples", json_opt_i64(self.samples)),
+    ("constant_interval", json_opt(self.constant_interval)),
+    ("last_interval", json_opt(self.last_interval)),
+  ])
+}
+
+///|
+pub extend VideoSampling with ToJson::{to_json}
+
+///|
 pub impl ToJson for VideoTrack with fn to_json(self) {
   json_object(
     json_track_common(
@@ -208,8 +339,11 @@ pub impl ToJson for VideoTrack with fn to_json(self) {
       ("bit_depth", json_opt(self.bit_depth)),
       ("chroma_subsampling", json_opt(self.chroma_subsampling)),
       ("color", json_opt(self.color)),
+      ("static_hdr", json_opt(self.static_hdr)),
       ("rotation", json_opt(self.rotation)),
       ("interlaced", json_opt(self.interlaced)),
+      // mp4_timing1（0.5）：只增这一个可选键，放在视频对象末尾；缺证写 null
+      ("sampling", json_opt(self.sampling)),
     ],
   )
 }
@@ -218,6 +352,36 @@ pub impl ToJson for VideoTrack with fn to_json(self) {
 pub extend VideoTrack with ToJson::{to_json}
 
 ///|
+/// 音频轨的 JSON（0.5 起）：末键 `samples` 是每声道源采样数（Int64 原样数字，2^53 以上不丢位；缺证 null，不填零）。
+/// 与视频轨的 `sampling` 同版共存、各归各轨：视频对象没有 `samples`，音频对象没有 `sampling`。
+///
+/// ```mbt check
+/// test {
+///   let a : @moodiainfo.AudioTrack = {
+///     id: 2,
+///     codec: None,
+///     codec_id: None,
+///     title: None,
+///     language: None,
+///     duration: None,
+///     playback_duration: None,
+///     bitrate: None,
+///     channels: Some(2),
+///     sample_rate: Some(48000),
+///     bit_depth: None,
+///     samples: Some(9007199254740993L),
+///   }
+///   inspect(
+///     ToJson::to_json(a).stringify(),
+///     content="{\"kind\":\"audio\",\"id\":2,\"codec\":null,\"codec_id\":null,\"title\":null,\"language\":null,\"duration\":null,\"playback_duration\":null,\"bitrate\":null,\"channels\":2,\"sample_rate\":48000,\"bit_depth\":null,\"samples\":9007199254740993}",
+///   )
+///   let none : @moodiainfo.AudioTrack = { ..a, samples: None, }
+///   inspect(
+///     ToJson::to_json(none).stringify(),
+///     content="{\"kind\":\"audio\",\"id\":2,\"codec\":null,\"codec_id\":null,\"title\":null,\"language\":null,\"duration\":null,\"playback_duration\":null,\"bitrate\":null,\"channels\":2,\"sample_rate\":48000,\"bit_depth\":null,\"samples\":null}",
+///   )
+/// }
+/// ```
 pub impl ToJson for AudioTrack with fn to_json(self) {
   json_object(
     json_track_common(
@@ -235,6 +399,8 @@ pub impl ToJson for AudioTrack with fn to_json(self) {
       ("channels", json_opt(self.channels)),
       ("sample_rate", json_opt(self.sample_rate)),
       ("bit_depth", json_opt(self.bit_depth)),
+      // 每声道源采样数（schema 0.5 新增）：Int64 原样数字，2^53 以上不丢位；缺省 null
+      ("samples", json_opt_i64(self.samples)),
     ],
   )
 }
@@ -303,8 +469,37 @@ pub impl ToJson for TimecodeTrack with fn to_json(self) {
       ("frame_duration", json_opt(self.frame_duration)),
       ("frame_count", json_opt(self.frame_count)),
       ("flags", json_opt(self.flags)),
-    ],
+    ] +
+    (match self.mxf {
+      // MP4 的 tmcd 轨没有 mxf 子对象 → 不加这个键（既有 JSON 原样）
+      None => []
+      Some(m) => [("mxf", mxf_timecode_json(m))]
+    }),
   )
+}
+
+///|
+/// MXF 时间码子对象：package_role / package_instance_uid / edit_rate（分数）/ origin / segments（段数组）。
+/// 整数走 json_int64（repr 原数字字面，超 2^53 不丢位）。
+fn mxf_timecode_json(m : MxfTimecode) -> @json.Json {
+  let segs : Array[@json.Json] = []
+  for s in m.segments {
+    segs.push(
+      json_object([
+        ("start_frame", json_int64(s.start_frame)),
+        ("base", json_int32(s.base)),
+        ("drop_frame", @json.Json::boolean(s.drop_frame)),
+        ("duration_units", json_int64(s.duration_units)),
+      ]),
+    )
+  }
+  json_object([
+    ("package_role", @json.Json::string(m.package_role)),
+    ("package_instance_uid", @json.Json::string(m.package_instance_uid)),
+    ("edit_rate", ToJson::to_json(m.edit_rate)),
+    ("origin", json_opt_i64(m.origin)),
+    ("segments", json_array(segs)),
+  ])
 }
 
 ///|

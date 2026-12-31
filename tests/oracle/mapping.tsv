@@ -32,10 +32,10 @@ container	General	extra.IsTruncated	-	text	longtail	out_of_scope	完整性检查
 container	*	@type	track.kind	text_map:track_kind	core	map	轨道类型：Video→video、Audio→audio、Text→subtitle、Other(Time code)→timecode、Menu→chapter；一条规则管所有轨，不按流类型再写一条
 container	*	StreamOrder	-	int	longtail	out_of_scope	数组顺序就是顺序，不是文件里的事实；七个流类型里都有 StreamOrder，这一条全覆盖，不按流类型再写
 container	Other	Type	track.kind	text_map:tc_type	core	map	MI 的 "Time code" → 我们的 timecode
-container	Other	Format	track.codec	text_map:timecode_codec	core	map	QuickTime TC → tmcd
+container	Other	Format	track.codec	text_map:timecode_codec	core	map	QuickTime TC ↔ tmcd；显式 codec 优先；可靠 ISO tmcd 轨（isobmff ∧ kind=timecode ∧ codec_id=tmcd）且 codec 为 null 时由 compare_row 窄门临时接 codec_id，非 ISO / data 轨 / 非 tmcd 不接
 container	Other	ID	track.id	int	core	map	轨道号
 container	Other	Duration	track.duration	duration_ms	core	map	毫秒
-container	Other	FrameRate	track.frame_rate	fps	core	map	帧率 = timescale / frame_duration，按 MI 的三位小数比
+container	Other	FrameRate	track.frame_rate	fps	core	map	帧率 = timescale / frame_duration，按 MI 的三位小数比；显式 frame_rate 优先；可靠 ISO tmcd 轨（isobmff ∧ kind=timecode ∧ codec_id=tmcd）缺显式值时由 compare_row 窄门临时接 timescale 走 tc_rational（与 FrameRate_Num 同源），非 ISO / 非 tmcd 不接
 container	Other	FrameRate_Num	track.timescale	rational_num	core	map	约分后的分子
 container	Other	FrameRate_Den	track.frame_duration	rational_den	core	map	约分后的分母
 container	Other	FrameCount	track.frame_count	int	core	map	帧数
@@ -72,7 +72,7 @@ video	Video	FrameRate_Num	track.frame_rate	rational_num	core	map	约分后的分
 video	Video	FrameRate_Den	track.frame_rate	rational_den	core	map	约分后的分母
 video	Video	FrameRate_Minimum	-	fps	longtail	map	变帧率（fMP4）的最小帧率，暂无字段
 video	Video	FrameRate_Maximum	-	fps	longtail	map	变帧率（fMP4）的最大帧率，暂无字段
-video	Video	FrameCount	-	int	core	map	采样数（stts），暂无字段
+video	Video	FrameCount	track.sampling.samples	int	core	map	采样数（stts 条目累计）；ISO BMFF 视频轨一个 sample 就是一帧（规范定义，非巧合），非 ISO / sampling 为 null 记漏报不补造
 video	Video	ColorSpace	-	text	longtail	map	YUV / RGB，暂无字段
 video	Video	ChromaSubsampling	track.chroma_subsampling	text	core	map	4:2:0 这种写法
 video	Video	BitDepth	track.bit_depth	int	core	map	位
@@ -106,8 +106,8 @@ audio	Audio	Format_Settings_Sign	-	text	longtail	out_of_scope	同上
 audio	Audio	Format_AdditionalFeatures	-	text	longtail	map	AAC LC 这类，暂无字段
 audio	Audio	Format_Settings_SBR	-	text	longtail	map	暂无字段
 audio	Audio	CodecID	track.codec_id	text	core	map	MI 在 mp4a 后面拼 esds 的 objectType（mp4a-40-2），我们 codec_id 只放采样描述类型，差异登记
-audio	Audio	Duration	track.duration	duration_ms	core	map	毫秒
-audio	Audio	Source_Duration	-	duration	longtail	map	编辑表裁掉之前的时长，暂无字段
+audio	Audio	Duration	track.duration	duration_ms_iso	core	map	毫秒；MI 的 Audio.Duration 是播放时长（编辑表后），仅可靠 ISO 音轨（容器 isobmff + 轨 audio + playback_duration 可分辨）换 playback_duration 比对，播放不可辨记待核、其余走源时长旧路径
+audio	Audio	Source_Duration	-	duration_ms_iso_src	longtail	map	编辑表裁掉之前的时长（源时长）；仅可靠 ISO 音轨且有可靠源时长时临时接 track.duration 比对，非 ISO 维持未映射
 audio	Audio	Source_Duration_LastFrame	-	duration	longtail	map	暂无字段
 audio	Audio	Source_StreamSize	-	int	longtail	map	暂无字段
 audio	Audio	extra.Source_Delay	-	int	longtail	map	暂无字段
@@ -141,7 +141,7 @@ subtitle	Text	CodecID	track.codec_id	text	core	map	tx3g
 subtitle	Text	Duration	track.duration	duration_ms	core	map	毫秒
 subtitle	Text	Duration_FirstFrame	-	duration	longtail	map	暂无字段
 subtitle	Text	BitRate_Mode	-	text	longtail	map	暂无字段
-subtitle	Text	BitRate	-	int	longtail	map	字幕轨码率双方都是 64（直接比相等），但本行未接映射（我方路径为 -），正式记漏报、不加分
+subtitle	Text	BitRate	track.bitrate	int	longtail	map	字幕轨码率：我方 subtitle 轨 bitrate（P14 实测 64 = MI 64）；为 null 记漏报
 subtitle	Text	StreamSize	-	int	longtail	map	暂无字段
 subtitle	Text	FrameRate	-	fps	longtail	map	字幕事件率，暂无字段
 subtitle	Text	FrameRate_Num	-	rational_num	longtail	map	暂无字段

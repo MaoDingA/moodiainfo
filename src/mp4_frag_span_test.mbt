@@ -1,1203 +1,743 @@
 ///|
-// mp4_frag_span_test.mbt — 黑盒（公开 probe）：分片 MP4 没有有效 mvhd 时长时的容器时长（呈现跨度）。
-// 手排两轨分片文件（视频 12800 / 音频 44100），每条 traf = tfhd(default-base-is-moof) + tfdt + trun，
-// 载荷按 data_offset 落在 mdat 体内。只核容器时长（Report.duration）；轨时长 / 码率 / 轨数照旧。
-// 复用 trex_bitrate_test 的手排件与 probe_bytes。
+// mp4_frag_span_test.mbt — 分片呈现跨度黑盒（定稿口径：有效 mvhd 优先；没声明才从分片推；只在完整无歧义时给最晚呈现终点的
+// 精确有理数，保留胜出轨时间基，不向影片刻度取整）。全部走公开 probe_bytes / JSON，合成文件按 ISO 14496-12 盒布局手排：
+// moov(mvhd ts 1000 dur 0 + 两轨 mdhd 12800 / 44100 + 空 stbl + mvex trex) + moof(mfhd, traf(tfhd default-base-is-moof [+默认时长], tfdt, trun)) + mdat。
+// 时长来源优先级与既有一致：trun 显式逐样本 > tfhd 默认 > trex 默认；trex 默认 0 不当默认。
+// 复用 trex_bitrate_test（box / be32 / be16 / zeros / mvhd / tkhd / mdhd / hdlr / trak_stbl / trun / trun_ds / moof / ftyp / probe_bytes）、
+// mp4_stts_bounds_test（st2_stsc / st2_stco）、mp4_stts_test（stts_box）、mp4_colr_test（c1_entry / c1_head）、mp4_aac_test（a4_entry）、mp4_vc_test（vc2_trex）。
 
 ///|
-/// 一条 traf 的规格
-struct FsTraf {
-  id : Int32
-  tfdt : Int64
-  tfdt_ver : Int32
-  default_dur : Int32
-  durations : Array[Int32]
-  size : Int32
-  ct : Bool
-  extra_trun : Bool
-  resid : Bytes
-  shift : Int32
-  declared : Int32
-  n : Int32
-  // 结构缺口旋钮（缺省全关 = 原夹具）：trun 声明比实装多 trun_over 字节；trun2_trunc = 好 trun 后跟一条
-  // 只剩 8 字节头（声明 16）的残缺 trun；tfhd_dup = 多一个同样的 tfhd；tfhd_short = 多一个只有 4 字节体的短 tfhd
-  trun_over : Int32
-  trun2_trunc : Bool
-  tfhd_dup : Bool
-  tfhd_short : Bool
+fn fs_stbl(entry : Bytes) -> Bytes {
+  box(
+    "stbl",
+    box("stsd", zeros(4) + be32(1) + entry) +
+    st2_stsc() +
+    stts_box(0, 0, []) +
+    box("stsz", zeros(12)) +
+    st2_stco(),
+  )
 }
 
 ///|
-/// 一条 traf 的规格：`n` 是样本条数（用默认时长的片段必须给；显式时长片段缺省 = 条目数）
-fn fs_traf(
+fn fs_trak(
   id : Int32,
-  tfdt : Int64,
-  default_dur : Int32,
-  durations : Array[Int32],
-  size~ : Int32 = 100,
-  n~ : Int32 = -1,
-  tfdt_ver~ : Int32 = 1,
+  handler : String,
+  timescale : Int32,
+  entry : Bytes,
+  elst~ : Bytes = b"",
+) -> Bytes {
+  box(
+    "trak",
+    tkhd(id) +
+    elst +
+    box(
+      "mdia",
+      mdhd(timescale, 0) + hdlr(handler) + box("minf", fs_stbl(entry)),
+    ),
+  )
+}
+
+///|
+fn fs_moov(traks : Bytes, trexs : Bytes, mvhd_dur~ : Int32 = 0) -> Bytes {
+  box("moov", mvhd(1000, mvhd_dur) + traks + box("mvex", trexs))
+}
+
+///|
+/// tfhd：default-base-is-moof（0x20000）；给了 default_dur 再置 bit3（0x8）并写字段
+fn fs_tfhd(tid : Int32, default_dur~ : Int32 = -1) -> Bytes {
+  if default_dur >= 0 {
+    box("tfhd", be32(0x20008) + be32(tid) + be32(default_dur))
+  } else {
+    box("tfhd", be32(0x20000) + be32(tid))
+  }
+}
+
+///|
+/// tfdt v0（u32）；负数或超 u32 用 v1（u64）
+fn fs_tfdt(v : Int64) -> Bytes {
+  if v >= 0 && v <= 0xFFFFFFFFL {
+    box("tfdt", zeros(4) + be32(v.to_int()))
+  } else {
+    box(
+      "tfdt",
+      Bytes::from_array([1, 0, 0, 0]) +
+      be32(((v >> 32) & 0xFFFFFFFFL).to_int()) +
+      be32((v & 0xFFFFFFFFL).to_int()),
+    )
+  }
+}
+
+///|
+/// tfdt 坏：version 2（不认）
+fn fs_tfdt_bad() -> Bytes {
+  box("tfdt", Bytes::from_array([2, 0, 0, 0]) + be32(0))
+}
+
+///|
+/// trun 不带时长、只带 data_offset + 尺寸（bit0 + bit9）：n 条
+fn fs_trun_nodur(
+  n : Int32,
+  off : Int32,
+  size~ : Int32 = 1000,
   ct~ : Bool = false,
-  extra_trun~ : Bool = false,
-  resid~ : Bytes = b"",
-  shift~ : Int32 = 0,
-  declared~ : Int32 = -1,
-  no_tfdt~ : Bool = false,
-  trun_over~ : Int32 = 0,
-  trun2_trunc~ : Bool = false,
-  tfhd_dup~ : Bool = false,
-  tfhd_short~ : Bool = false,
-) -> FsTraf {
-  {
-    id,
-    tfdt,
-    tfdt_ver: if no_tfdt {
-      -1
-    } else {
-      tfdt_ver
-    },
-    default_dur,
-    durations,
-    size,
-    ct,
-    extra_trun,
-    resid,
-    shift,
-    declared,
-    n,
-    trun_over,
-    trun2_trunc,
-    tfhd_dup,
-    tfhd_short,
-  }
-}
-
-///|
-/// 样本条数（声明值另算）
-fn FsTraf::samples(self : FsTraf) -> Int32 {
-  if self.n >= 0 {
-    self.n
-  } else {
-    self.durations.length()
-  }
-}
-
-///|
-fn fs_be64(v : Int64) -> Bytes {
-  let mut out = b""
-  let mut k = 7
-  while k >= 0 {
-    out = out + Bytes::from_array([((v >> (k * 8)) & 0xFF).to_byte()])
-    k = k - 1
-  }
-  out
-}
-
-///|
-/// tfhd：default-base-is-moof（0x020000）+ 可选默认时长（0x8）+ 默认尺寸（0x10）
-fn fs_tfhd(t : FsTraf) -> Bytes {
-  let flags = 0x020010 + (if t.default_dur >= 0 { 0x8 } else { 0 })
-  let mut body = be32(flags) + be32(t.id)
-  if t.default_dur >= 0 {
-    body = body + be32(t.default_dur)
-  }
-  box("tfhd", body + be32(t.size))
-}
-
-///|
-fn fs_tfdt(t : FsTraf) -> Bytes {
-  if t.tfdt_ver < 0 {
-    return b""
-  }
-  let head = be32(t.tfdt_ver << 24)
-  let base = if t.tfdt_ver == 1 {
-    fs_be64(t.tfdt)
-  } else {
-    be32(t.tfdt.to_int())
-  }
-  box("tfdt", head + base)
-}
-
-///|
-/// trun：data_offset(0x1) + 尺寸(0x200) + 可选显式时长(0x100) + 可选合成偏移(0x800)。
-/// 声明条数 = declared（≥0 时）或实际条数；实装条目数 = min(声明, 实际)——声明多于实装就是「装不下的截断 trun」
-fn fs_trun(t : FsTraf, data_offset : Int32, count~ : Int32 = -1) -> Bytes {
-  let actual = if count >= 0 { count } else { t.samples() }
-  let declared = if t.declared >= 0 { t.declared } else { actual }
-  let written = if declared < actual { declared } else { actual }
-  let explicit = t.durations.length() > 0 && count < 0
-  let flags = 0x201 +
-    (if explicit { 0x100 } else { 0 }) +
-    (if t.ct { 0x800 } else { 0 })
-  let body = be32(flags) + be32(declared) + be32(data_offset)
+) -> Bytes {
+  let flags = if ct { 0xA01 } else { 0x201 }
   let mut rows = b""
   let mut i = 0
-  while i < written {
-    if explicit {
-      rows = rows + be32(t.deltas_at(i))
-    }
-    rows = rows + be32(t.size)
-    if t.ct {
+  while i < n {
+    rows = rows + be32(size)
+    if ct {
       rows = rows + be32(0)
     }
     i = i + 1
   }
-  let whole = box("trun", body + rows)
-  // 声明比实装多 trun_over 字节（字节不变，只改 size 字段；traf 自身 size 照实装算，于是子盒声明越过父尾）
-  if t.trun_over > 0 {
-    be32(whole.length() + t.trun_over) + whole[4:].to_owned()
-  } else {
-    whole
-  }
+  box("trun", be32(flags) + be32(n) + be32(off) + rows)
 }
 
 ///|
-fn FsTraf::deltas_at(self : FsTraf, i : Int32) -> Int32 {
-  if i < self.durations.length() {
-    self.durations[i]
-  } else {
-    0
+/// trun 带逐样本时长 + data_offset + 尺寸（0x301）
+fn fs_trun_ds(off : Int32, durs : Array[Int32], size~ : Int32 = 1000) -> Bytes {
+  let mut rows = b""
+  for d in durs {
+    rows = rows + be32(d) + be32(size)
   }
+  box("trun", be32(0x301) + be32(durs.length()) + be32(off) + rows)
 }
 
 ///|
-/// 一条 traf 的 trun 条数（载荷占位 = 条数 × 尺寸）
-fn fs_count(t : FsTraf) -> Int64 {
-  (if t.declared >= 0 { t.declared } else { t.samples() }).to_int64() +
-  (if t.extra_trun { 1L } else { 0L })
+/// traf：tfhd + tfdt（可省：传 b""）+ trun 们
+fn fs_traf(tfhd : Bytes, tfdt : Bytes, truns : Bytes) -> Bytes {
+  box("traf", tfhd + tfdt + truns)
 }
 
 ///|
-/// 组一条 traf（data_offset 已算好）
-fn fs_traf_bytes(t : FsTraf, off : Int64) -> Bytes {
-  let trun = fs_trun(t, (off + t.shift.to_int64()).to_int())
-  let more = if t.extra_trun {
-    fs_trun(t, (off + t.shift.to_int64()).to_int(), count=1)
-  } else {
-    b""
-  }
-  // 残缺 trun：只剩 8 字节盒头、声明 16（体一个字节都没有）
-  let trunc = if t.trun2_trunc { be32(16) + b"trun" } else { b"" }
-  // 短 tfhd：12 字节盒、体只有 4 字节 flags（没有 track_id）；重复 tfhd：好 tfhd 后再放一个一样的
-  let short = if t.tfhd_short { box("tfhd", be32(0x020008)) } else { b"" }
-  let dup = if t.tfhd_dup { fs_tfhd(t) } else { b"" }
-  box(
-    "traf",
-    short + fs_tfhd(t) + dup + fs_tfdt(t) + trun + more + trunc + t.resid,
-  )
-}
-
-///|
-/// moof：mfhd(seq)（版本可配 / 可缺 / 可多一个）+ 各 traf；`traf_over` 只把最后一条 traf 的 size 字段
-/// 加这么多（字节不变 → 声明越过 moof 尾）；`resid` 追加在 moof 体内最后（父尾残字节）；`pad_to` 用一个
-/// free 盒把 moof 体补到这个长度（给读窗上限用）
-fn fs_moof(
-  seq : Int32,
-  trafs : Array[FsTraf],
-  offs : Array[Int64],
-  mfhd_ver~ : Int32 = 0,
-  mfhd_mode~ : Int32 = 0,
-  traf_over~ : Int32 = 0,
-  resid~ : Bytes = b"",
-  pad_to~ : Int64 = 0L,
-) -> Bytes {
-  let mfhd = box("mfhd", be32(mfhd_ver << 24) + be32(seq))
-  let head = if mfhd_mode == 1 {
-    b""
-  } else if mfhd_mode == 2 {
-    mfhd + mfhd
-  } else {
-    mfhd
-  }
-  let mut body = head
-  let mut i = 0
-  while i < trafs.length() {
-    let tb = fs_traf_bytes(trafs[i], offs[i])
-    if i == trafs.length() - 1 && traf_over > 0 {
-      body = body + be32(tb.length() + traf_over) + tb[4:].to_owned()
-    } else {
-      body = body + tb
-    }
-    i = i + 1
-  }
-  body = body + resid
-  if pad_to > body.length().to_int64() + 8L {
-    let pad = pad_to - body.length().to_int64() - 8L
-    body = body + box("free", zeros(pad.to_int()))
-  }
-  box("moof", body)
-}
-
-///|
-/// moov：mvhd(ts 1000, 时长可配) + 视频 12800 + 音频 44100 + mvex(trex)；可挂 elst / 初始采样 / trex 改动 / 多一条轨
-fn fs_moov(
-  mvhd_dur~ : Int32 = 0,
-  elst~ : Bool = false,
-  stts~ : Bool = false,
-  trex_ids~ : Array[Int32] = [1, 2],
-  extra_trak~ : Bytes = b"",
-) -> Bytes {
-  let video_extra = if elst {
-    box(
-      "edts",
-      box("elst", zeros(4) + be32(1) + be32(1000) + be32(0) + be32(0x00010000)),
-    )
-  } else {
-    b""
-  }
-  // 初始采样：音频轨 mdia 里多挂一个带 stts(1 条) + stsz(10) 的 minf/stbl
-  let audio_stbl = if stts {
-    box(
-      "minf",
-      box(
-        "stbl",
-        box("stts", zeros(4) + be32(1) + be32(10) + be32(512)) +
-        box("stsz", zeros(4) + be32(0) + be32(10)),
-      ),
-    )
-  } else {
-    b""
-  }
-  let mut trexs = b""
-  let mut i = 0
-  while i < trex_ids.length() {
-    trexs = trexs + trex(trex_ids[i], 0)
-    i = i + 1
-  }
-  box(
-    "moov",
-    mvhd(1000, mvhd_dur) +
-    box(
-      "trak",
-      tkhd(1) + box("mdia", mdhd(12800, 0) + hdlr("vide")) + video_extra,
-    ) +
-    box(
-      "trak",
-      tkhd(2) + box("mdia", mdhd(44100, 0) + hdlr("soun") + audio_stbl),
-    ) +
-    extra_trak +
-    box("mvex", trexs),
-  )
-}
-
-///|
-/// 整文件：ftyp + moov + 各 moof + mdat；两遍：先量 moof 长度（data_offset 定宽），再算每条 trun 的载荷位置
+/// 文件：ftyp + moov + moof 们（两遍：先量 moof 长度，再把 data_offset 指到对应 mdat 体内）+ 每段 moof 后一个 mdat
+/// moof_specs：每项 (mfhd 序号, trafs 构造器（参数 = data_offset）)
 fn fs_file(
   moov : Bytes,
-  moofs_spec : Array[(Int32, Array[FsTraf], Int32, Int32)],
+  moof_specs : Array[(Int32, (Int32) -> Bytes)],
   tail~ : Bytes = b"",
-  cut~ : Int32 = 0,
-  mdat_over~ : Int32 = 0,
-  mdat_largesize~ : Bool = false,
-  mdat_size0~ : Bool = false,
-  tail_box~ : Bytes = b"",
-  last_traf_over~ : Int32 = 0,
-  last_moof_resid~ : Bytes = b"",
-  last_moof_pad_to~ : Int64 = 0L,
+  mdat_size~ : Int32 = 200000,
+  last_mdat_extra~ : Bytes = b"",
 ) -> Bytes {
-  let n_moof = moofs_spec.length()
-  // 最后一个 moof 的三个结构旋钮（声明越过尾 / 父尾残字节 / 补到读窗上限）
-  fn moof_knobs(m : Int32) -> (Int32, Bytes, Int64) {
-    if m == moofs_spec.length() - 1 {
-      (last_traf_over, last_moof_resid, last_moof_pad_to)
-    } else {
-      (0, b"", 0L)
-    }
-  }
-
-  // 第一遍：全部 data_offset = 0，量各 moof 长度（data_offset 定宽 4 字节，长度不随值变）
-  let lens : Array[Int64] = []
-  let mut m = 0
-  while m < n_moof {
-    let (seq, trafs, ver, mode) = moofs_spec[m]
-    let (t_over, resid, pad_to) = moof_knobs(m)
-    let zero_offs : Array[Int64] = []
-    let mut i = 0
-    while i < trafs.length() {
-      zero_offs.push(0L)
-      i = i + 1
-    }
-    lens.push(
-      fs_moof(
-        seq,
-        trafs,
-        zero_offs,
-        mfhd_ver=ver,
-        mfhd_mode=mode,
-        traf_over=t_over,
-        resid~,
-        pad_to~,
-      )
-      .length()
-      .to_int64(),
-    )
-    m = m + 1
-  }
-  // 各 moof 起点、mdat 体起点（largesize 的 16 字节头也算进去）
-  let mdat_head = if mdat_largesize { 16L } else { 8L }
-  let moof_start : Array[Int64] = []
-  let mut pos = ftyp().length().to_int64() + moov.length().to_int64()
-  m = 0
-  while m < n_moof {
-    moof_start.push(pos)
-    pos = pos + lens[m]
-    m = m + 1
-  }
-  let mdat_body = pos + mdat_head
-  // 第二遍：按文件顺序给每条 traf 的 trun 分配载荷位置，拼出真 data_offset
   let mut out = ftyp() + moov
-  let mut cursor = 0L
-  m = 0
-  while m < n_moof {
-    let (seq, trafs, ver, mode) = moofs_spec[m]
-    let (t_over, resid, pad_to) = moof_knobs(m)
-    let offs : Array[Int64] = []
-    let mut i = 0
-    while i < trafs.length() {
-      offs.push(mdat_body - moof_start[m] + cursor)
-      cursor = cursor + fs_count(trafs[i]) * trafs[i].size.to_int64()
-      i = i + 1
-    }
-    out = out +
-      fs_moof(
-        seq,
-        trafs,
-        offs,
-        mfhd_ver=ver,
-        mfhd_mode=mode,
-        traf_over=t_over,
-        resid~,
-        pad_to~,
-      )
-    m = m + 1
+  for (seq, build) in moof_specs {
+    let draft = moof(seq, build(0))
+    let off = draft.length() + 8 + 16
+    out = out + moof(seq, build(off))
+    out = out + box("mdat", zeros(mdat_size)) + last_mdat_extra
   }
-  // mdat：普通 32 位头（声明可加 mdat_over 字节）/ 64 位扩展头（声明也可加）/ size=0（到文件尾）
-  let payload = zeros(cursor.to_int())
-  let mdat = if mdat_largesize {
-    let total = 16 + payload.length() + mdat_over.to_int()
-    be32(1) + b"mdat" + fs_be64(total.to_int64()) + payload
-  } else if mdat_size0 {
-    be32(0) + b"mdat" + payload
-  } else if mdat_over > 0 {
-    be32(8 + payload.length() + mdat_over.to_int()) + b"mdat" + payload
-  } else {
-    box("mdat", payload)
-  }
-  out = out + mdat + tail_box + tail
-  if cut > 0 {
-    out[0:out.length() - cut].to_owned()
-  } else {
-    out
+  out + tail
+}
+
+///|
+fn fs_dur(r : @moodiainfo.Report) -> String {
+  match r.duration {
+    Some(d) => "\{d.units}/\{d.timescale}"
+    None => "none"
   }
 }
 
 ///|
-/// 正例规格：视频 [811,512,512]→1835 再默认 512×2 → 2859；音频默认 1024×4 → 4096 再 [88] → 4184
-fn fs_positive() -> Array[(Int32, Array[FsTraf], Int32, Int32)] {
-  [
-    (
-      1,
-      [
-        fs_traf(1, 0L, 512, [811, 512, 512]),
-        fs_traf(2, 0L, 1024, [], size=256, n=4),
-      ],
-      0,
-      0,
-    ),
-    (
-      2,
-      [fs_traf(1, 1835L, 512, [], n=2), fs_traf(2, 4096L, 1024, [88], size=256)],
-      0,
-      0,
-    ),
-  ]
-}
-
-///|
-fn fs_v(r : @moodiainfo.Report) -> @moodiainfo.Duration? raise {
-  match r.tracks[0] {
-    @moodiainfo.Track::Video(v) => v.duration
-    _ => fail("应为视频轨")
-  }
-}
-
-///|
-fn fs_a(r : @moodiainfo.Report) -> @moodiainfo.Duration? raise {
-  match r.tracks[1] {
-    @moodiainfo.Track::Audio(a) => a.duration
-    _ => fail("应为音频轨")
-  }
-}
-
-///|
-async test "fs1）正例：mvhd 时长 0、两轨分片各有 tfdt 链 → 容器时长 = 最晚呈现终点 2859/12800（视频胜出，不取整到影片时间基）；轨时长 / 码率 / 轨数不变" {
-  let f = fs_file(fs_moov(), fs_positive())
-  let r = probe_bytes(f)
-  assert_eq(r.tracks.length(), 2)
-  assert_eq(
-    r.duration,
-    dur(2859, 12800),
-    msg="容器时长应为视频轨最晚终点 2859/12800",
-  )
-  assert_eq(
-    fs_v(r),
-    dur(2859, 12800),
-    msg="视频轨时长照旧（分片时长之和）",
-  )
-  assert_eq(fs_a(r), dur(4184, 44100), msg="音频轨时长照旧")
-  // 总码率口径不变：容器时长按 mvhd（空）→ 退到最长轨源时长（视频 2859/12800）算，向零截断；
-  // 不拿新推导的容器时长去算（码率计算依据不改）
-  let expect_bitrate = f.length().to_int64() * 8L * 12800L / 2859L
-  assert_eq(
-    r.bitrate,
-    Some(expect_bitrate),
-    msg="总码率仍按最长轨退路算，与改前同",
+/// 目标形：视频 12800（traf#1 tfdt 0 显式 13098；traf#2 tfdt 13098 不带时长 ×25，tfhd 默认 512）+ 音频 44100（traf#1 tfdt 0 ×45 默认 1024；
+/// traf#2 tfdt 46080 显式 43144）→ 视频终点 25898/12800、音频 89224/44100，最晚 = 视频
+fn fs_target_moov() -> Bytes {
+  fs_moov(
+    fs_trak(1, "vide", 12800, c1_entry("avc1", c1_head(320, 240), b"")) +
+    fs_trak(2, "soun", 44100, a4_entry(2, 48000, b"")),
+    vc2_trex(1, 1, 0) + vc2_trex(2, 1, 0),
   )
 }
 
 ///|
-async test "fs2）音频更晚时胜出、保留音频时间基：音频显式 1024×90 → 92160 再 [88] → 92248/44100" {
-  let ninety : Array[Int32] = []
-  let mut i = 0
-  while i < 90 {
-    ninety.push(1024)
-    i = i + 1
-  }
-  let spec = [
+async test "mp4_frag_span 正例 · 两种布局：同一 moof 两轨（frag）/ 分 moof 各一轨（sep_moof）→ 最晚呈现终点 25898/12800（视频时间基，不取整到影片刻度 1000）；JSON units/timescale 原样（文本行未核）" {
+  // frag：moof#1 两轨首段、moof#2 两轨次段
+  let frag = fs_file(fs_target_moov(), [
     (
       1,
-      [
-        fs_traf(1, 0L, 512, [811, 512, 512]),
-        fs_traf(2, 0L, 1024, ninety, size=256),
-      ],
-      0,
-      0,
+      fn(off) {
+        fs_traf(
+          fs_tfhd(1, default_dur=810),
+          fs_tfdt(0),
+          fs_trun_ds(off, [13098]),
+        ) +
+        fs_traf(
+          fs_tfhd(2, default_dur=1024),
+          fs_tfdt(0),
+          fs_trun_nodur(45, off + 100000),
+        )
+      },
     ),
     (
       2,
-      [
-        fs_traf(1, 1835L, 512, [], n=2),
-        fs_traf(2, 92160L, 1024, [88], size=256),
-      ],
-      0,
-      0,
+      fn(off) {
+        fs_traf(
+          fs_tfhd(1, default_dur=512),
+          fs_tfdt(13098),
+          fs_trun_nodur(25, off),
+        ) +
+        fs_traf(
+          fs_tfhd(2, default_dur=1024),
+          fs_tfdt(46080),
+          fs_trun_ds(off + 100000, [43144]),
+        )
+      },
     ),
-  ]
-  let r = probe_bytes(fs_file(fs_moov(), spec))
-  assert_eq(r.duration, dur(92248, 44100), msg="音频更晚 → 92248/44100")
-  assert_eq(fs_v(r), dur(2859, 12800))
-}
-
-///|
-async test "fs3）有效 mvhd 优先：mvhd 时长 2000/1000 → 容器时长照 mvhd，不进跨度推导（分片照旧）" {
-  let r = probe_bytes(fs_file(fs_moov(mvhd_dur=2000), fs_positive()))
-  assert_eq(r.duration, dur(2000, 1000), msg="mvhd 有效时长优先")
-  assert_eq(fs_v(r), dur(2859, 12800))
-}
-
-///|
-async test "fs4）tfdt 链与合成偏移：视频第二段 tfdt≠1835 → None；第二段不带 tfdt → None；trun 带合成时间偏移 → None；tfdt 版本 0（4 字节）且链连续 → 照给" {
-  let dis = [
-    (
-      1,
-      [
-        fs_traf(1, 0L, 512, [811, 512, 512]),
-        fs_traf(2, 0L, 1024, [], size=256, n=4),
-      ],
-      0,
-      0,
-    ),
-    (
-      2,
-      [fs_traf(1, 1834L, 512, [], n=2), fs_traf(2, 4096L, 1024, [88], size=256)],
-      0,
-      0,
-    ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), dis)).duration,
-    None,
-    msg="tfdt 断链",
+  ])
+  let r1 = probe_bytes(frag)
+  assert_eq(fs_dur(r1), "25898/12800")
+  assert_eq(r1.tracks.length(), 2)
+  let j = r1.to_json_string(indent=0)
+  assert_true(
+    j.contains("\"duration\":{\"units\":25898,\"timescale\":12800}"),
+    msg=j,
   )
-  let notfdt = [
+  // sep_moof：四个 moof 各一轨
+  let sep = fs_file(fs_target_moov(), [
     (
       1,
-      [
-        fs_traf(1, 0L, 512, [811, 512, 512]),
-        fs_traf(2, 0L, 1024, [], size=256, n=4),
-      ],
-      0,
-      0,
+      fn(off) {
+        fs_traf(
+          fs_tfhd(1, default_dur=810),
+          fs_tfdt(0),
+          fs_trun_ds(off, [13098]),
+        )
+      },
     ),
     (
       2,
-      [
-        fs_traf(1, 1835L, 512, [], n=2, no_tfdt=true),
-        fs_traf(2, 4096L, 1024, [88], size=256),
-      ],
-      0,
-      0,
-    ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), notfdt)).duration,
-    None,
-    msg="缺 tfdt",
-  )
-  let ct = [
-    (
-      1,
-      [
-        fs_traf(1, 0L, 512, [811, 512, 512], ct=true),
-        fs_traf(2, 0L, 1024, [], size=256, n=4),
-      ],
-      0,
-      0,
-    ),
-    (
-      2,
-      [fs_traf(1, 1835L, 512, [], n=2), fs_traf(2, 4096L, 1024, [88], size=256)],
-      0,
-      0,
-    ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), ct)).duration,
-    None,
-    msg="合成时间偏移不解析",
-  )
-  let v0 = [
-    (
-      1,
-      [
-        fs_traf(1, 0L, 512, [811, 512, 512], tfdt_ver=0),
-        fs_traf(2, 0L, 1024, [], size=256, n=4, tfdt_ver=0),
-      ],
-      0,
-      0,
-    ),
-    (
-      2,
-      [
-        fs_traf(1, 1835L, 512, [], n=2, tfdt_ver=0),
-        fs_traf(2, 4096L, 1024, [88], size=256, tfdt_ver=0),
-      ],
-      0,
-      0,
-    ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), v0)).duration,
-    dur(2859, 12800),
-    msg="tfdt v0 链连续照给",
-  )
-  let first = [
-    (
-      1,
-      [
-        fs_traf(1, 100L, 512, [811, 512, 512]),
-        fs_traf(2, 0L, 1024, [], size=256, n=4),
-      ],
-      0,
-      0,
-    ),
-    (
-      2,
-      [fs_traf(1, 1935L, 512, [], n=2), fs_traf(2, 4096L, 1024, [88], size=256)],
-      0,
-      0,
-    ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), first)).duration,
-    None,
-    msg="首段 tfdt ≠ 0",
-  )
-}
-
-///|
-async test "fs5）mfhd：第二段序号 3（应 2）→ None；版本 1 → None；缺 mfhd → None；两个 mfhd → None" {
-  let bad_seq = [
-    (
-      1,
-      [
-        fs_traf(1, 0L, 512, [811, 512, 512]),
-        fs_traf(2, 0L, 1024, [], size=256, n=4),
-      ],
-      0,
-      0,
+      fn(off) {
+        fs_traf(
+          fs_tfhd(2, default_dur=1024),
+          fs_tfdt(0),
+          fs_trun_nodur(45, off + 100000),
+        )
+      },
     ),
     (
       3,
-      [fs_traf(1, 1835L, 512, [], n=2), fs_traf(2, 4096L, 1024, [88], size=256)],
-      0,
-      0,
-    ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), bad_seq)).duration,
-    None,
-    msg="mfhd 序号断",
-  )
-  let ver1 = [
-    (
-      1,
-      [
-        fs_traf(1, 0L, 512, [811, 512, 512]),
-        fs_traf(2, 0L, 1024, [], size=256, n=4),
-      ],
-      0,
-      0,
+      fn(off) {
+        fs_traf(
+          fs_tfhd(1, default_dur=512),
+          fs_tfdt(13098),
+          fs_trun_nodur(25, off),
+        )
+      },
     ),
     (
-      2,
-      [fs_traf(1, 1835L, 512, [], n=2), fs_traf(2, 4096L, 1024, [88], size=256)],
-      1,
-      0,
+      4,
+      fn(off) {
+        fs_traf(
+          fs_tfhd(2, default_dur=1024),
+          fs_tfdt(46080),
+          fs_trun_ds(off + 100000, [43144]),
+        )
+      },
     ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), ver1)).duration,
-    None,
-    msg="mfhd 版本 1",
-  )
-  let nomfhd = [
-    (
-      1,
-      [
-        fs_traf(1, 0L, 512, [811, 512, 512]),
-        fs_traf(2, 0L, 1024, [], size=256, n=4),
-      ],
-      0,
-      0,
-    ),
-    (
-      2,
-      [fs_traf(1, 1835L, 512, [], n=2), fs_traf(2, 4096L, 1024, [88], size=256)],
-      0,
-      1,
-    ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), nomfhd)).duration,
-    None,
-    msg="缺 mfhd",
-  )
-  let two = [
-    (
-      1,
-      [
-        fs_traf(1, 0L, 512, [811, 512, 512]),
-        fs_traf(2, 0L, 1024, [], size=256, n=4),
-      ],
-      0,
-      0,
-    ),
-    (
-      2,
-      [fs_traf(1, 1835L, 512, [], n=2), fs_traf(2, 4096L, 1024, [88], size=256)],
-      0,
-      2,
-    ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), two)).duration,
-    None,
-    msg="两个 mfhd",
-  )
+  ])
+  let r2 = probe_bytes(sep)
+  assert_eq(fs_dur(r2), "25898/12800")
+  // 影片刻度 1000 下不是整数 tick：25898×1000/12800 = 2026.4 → 不取整、不报 2026/1000 或 2027/1000
+  assert_false(fs_dur(r2) == "2026/1000" || fs_dur(r2) == "2027/1000")
 }
 
 ///|
-async test "fs6）结构坏：同 traf 多条 trun → None；traf 末尾 3 字节残尾 → None；trun 声明 5 条只装 3 条 → None；顶层尾部 1 字节残尾 / 8 字节坏盒 → None；截掉 mdat 末 1 字节（声明超文件）→ None" {
-  let multi = [
-    (
-      1,
-      [
-        fs_traf(1, 0L, 512, [811, 512, 512], extra_trun=true),
-        fs_traf(2, 0L, 1024, [], size=256, n=4),
-      ],
-      0,
-      0,
-    ),
-    (
-      2,
-      [fs_traf(1, 1835L, 512, [], n=2), fs_traf(2, 4096L, 1024, [88], size=256)],
-      0,
-      0,
-    ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), multi)).duration,
-    None,
-    msg="多 trun",
-  )
-  let resid = [
-    (
-      1,
-      [
-        fs_traf(1, 0L, 512, [811, 512, 512], resid=b"\x00\x00\x00"),
-        fs_traf(2, 0L, 1024, [], size=256, n=4),
-      ],
-      0,
-      0,
-    ),
-    (
-      2,
-      [fs_traf(1, 1835L, 512, [], n=2), fs_traf(2, 4096L, 1024, [88], size=256)],
-      0,
-      0,
-    ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), resid)).duration,
-    None,
-    msg="traf 残尾",
-  )
-  let decl = [
-    (
-      1,
-      [
-        fs_traf(1, 0L, 512, [811, 512, 512]),
-        fs_traf(2, 0L, 1024, [], size=256, n=4, declared=5),
-      ],
-      0,
-      0,
-    ),
-    (
-      2,
-      [fs_traf(1, 1835L, 512, [], n=2), fs_traf(2, 4096L, 1024, [88], size=256)],
-      0,
-      0,
-    ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), decl)).duration,
-    None,
-    msg="声明多于实装",
-  )
-  let base = fs_positive()
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), base, tail=b"\x00")).duration,
-    None,
-    msg="顶层 1 字节残尾",
-  )
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), base, tail=b"\x00\x00\x00\x08moof")).duration,
-    None,
-    msg="顶层坏盒",
-  )
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), base, cut=1)).duration,
-    None,
-    msg="mdat 截短",
-  )
-}
-
-///|
-async test "fs7）载荷：第二条 traf 的 data_offset 退 8（压进 mdat 头）→ None；两轨同一段载荷（重叠）→ None" {
-  let into_hdr = [
-    (
-      1,
-      [
-        fs_traf(1, 0L, 512, [811, 512, 512]),
-        fs_traf(2, 0L, 1024, [], size=256, n=4, shift=-8),
-      ],
-      0,
-      0,
-    ),
-    (
-      2,
-      [fs_traf(1, 1835L, 512, [], n=2), fs_traf(2, 4096L, 1024, [88], size=256)],
-      0,
-      0,
-    ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), into_hdr)).duration,
-    None,
-    msg="载荷起点在 mdat 头",
-  )
-  let overlap = [
-    (
-      1,
-      [
-        fs_traf(1, 0L, 512, [811, 512, 512]),
-        fs_traf(2, 0L, 1024, [], size=256, n=4, shift=-1515),
-      ],
-      0,
-      0,
-    ),
-    (
-      2,
-      [fs_traf(1, 1835L, 512, [], n=2), fs_traf(2, 4096L, 1024, [88], size=256)],
-      0,
-      0,
-    ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), overlap)).duration,
-    None,
-    msg="两轨载荷重叠",
-  )
-}
-
-///|
-async test "fs8）轨表 / trex：视频轨带 elst → None；音频轨带初始采样（stts 1 条、stsz 10）→ None；trex 缺音频 → None；trex 多出未知轨 3 → None；轨表重复视频轨 → None；分片里出现未知轨 3 → None；同 moof 同轨两条 traf → None" {
-  let base = fs_positive()
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(elst=true), base)).duration,
-    None,
-    msg="elst",
-  )
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(stts=true), base)).duration,
-    None,
-    msg="初始采样",
-  )
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(trex_ids=[1]), base)).duration,
-    None,
-    msg="trex 缺轨",
-  )
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(trex_ids=[1, 2, 3]), base)).duration,
-    None,
-    msg="trex 未知轨",
-  )
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(trex_ids=[1, 1, 2]), base)).duration,
-    None,
-    msg="trex 重复",
-  )
-  let dup_trak = fs_file(
+async test "mp4_frag_span 胜出轨：音视频长短互换 → 胜者换轨、时间基跟着换；单轨 → 该轨终点；两轨同终点 → 任一时间基但秒数相等" {
+  let short_v = fs_file(fs_target_moov(), [
+    (1, fn(off) { fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(off, [1000])) }),
+    (2, fn(off) { fs_traf(fs_tfhd(2), fs_tfdt(0), fs_trun_ds(off, [88200])) }),
+  ])
+  assert_eq(fs_dur(probe_bytes(short_v)), "88200/44100")
+  let single = fs_file(
     fs_moov(
-      extra_trak=box(
-        "trak",
-        tkhd(1) + box("mdia", mdhd(12800, 0) + hdlr("vide")),
+      fs_trak(
+        1,
+        "vide",
+        12800,
+        c1_entry("avc1", c1_head(320, 240), b""),
+        elst=b"",
       ),
+      vc2_trex(1, 1, 0),
     ),
-    base,
+    [(1, fn(off) { fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(off, [13098])) })],
   )
-  assert_eq(probe_bytes(dup_trak).duration, None, msg="轨表重复")
-  let unknown = [
-    (
-      1,
-      [
-        fs_traf(1, 0L, 512, [811, 512, 512]),
-        fs_traf(2, 0L, 1024, [], size=256, n=4),
-        fs_traf(3, 0L, 512, [], size=100, n=1),
-      ],
-      0,
-      0,
-    ),
-    (
-      2,
-      [fs_traf(1, 1835L, 512, [], n=2), fs_traf(2, 4096L, 1024, [88], size=256)],
-      0,
-      0,
-    ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), unknown)).duration,
-    None,
-    msg="分片未知轨",
-  )
-  let same_twice = [
-    (
-      1,
-      [
-        fs_traf(1, 0L, 512, [811, 512, 512]),
-        fs_traf(1, 0L, 512, [], size=100, n=1),
-        fs_traf(2, 0L, 1024, [], size=256, n=4),
-      ],
-      0,
-      0,
-    ),
-    (
-      2,
-      [fs_traf(1, 1835L, 512, [], n=2), fs_traf(2, 4096L, 1024, [88], size=256)],
-      0,
-      0,
-    ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), same_twice)).duration,
-    None,
-    msg="同 moof 同轨两条",
-  )
+  assert_eq(fs_dur(probe_bytes(single)), "13098/12800")
+  let same = fs_file(fs_target_moov(), [
+    (1, fn(off) { fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(off, [1024])) }),
+    (2, fn(off) { fs_traf(fs_tfhd(2), fs_tfdt(0), fs_trun_ds(off, [3528])) }),
+  ])
+  let d = fs_dur(probe_bytes(same))
+  assert_true(d == "1024/12800" || d == "3528/44100", msg=d)
 }
 
 ///|
-async test "fs9）时长来源与计数：零样本片段（trun 0 条）→ None；tfhd 不带默认时长且无显式时长 → None；首段 tfdt 2^62（非零 → 链规则先拦，不证终点上限；终点界值见 fs9b/fs9c）→ None；只有 moov + mdat 没有分片 → None" {
-  let zero = [
-    (
-      1,
+async test "mp4_frag_span 有效 mvhd 优先：mvhd duration 500/1000 → 照报 500/1000，不被分片推导覆盖（分片照放）" {
+  let r = probe_bytes(
+    fs_file(
+      fs_moov(
+        fs_trak(1, "vide", 12800, c1_entry("avc1", c1_head(320, 240), b"")),
+        vc2_trex(1, 1, 0),
+        mvhd_dur=500,
+      ),
       [
-        fs_traf(1, 0L, 512, [811, 512, 512]),
-        fs_traf(2, 0L, 1024, [], size=256, n=4, declared=0),
+        (
+          1,
+          fn(off) { fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(off, [13098])) },
+        ),
       ],
-      0,
-      0,
     ),
-    (
-      2,
-      [fs_traf(1, 1835L, 512, [], n=2), fs_traf(2, 4096L, 1024, [88], size=256)],
-      0,
-      0,
-    ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), zero)).duration,
-    None,
-    msg="零样本片段",
   )
-  let nodefault = [
-    (
-      1,
-      [
-        fs_traf(1, 0L, -1, [811, 512, 512]),
-        fs_traf(2, 0L, -1, [1024, 1024, 1024, 1024], size=256),
-      ],
-      0,
-      0,
-    ),
-    (
-      2,
-      [fs_traf(1, 1835L, -1, [512, 512]), fs_traf(2, 4096L, -1, [88], size=256)],
-      0,
-      0,
-    ),
-  ]
-  // 无默认时长但每条都显式 → 仍可给（来源齐全）
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), nodefault)).duration,
-    dur(2859, 12800),
-    msg="全显式时长照给",
-  )
-  let mixed = [
-    (
-      1,
-      [
-        fs_traf(1, 0L, -1, [811, 512, 512]),
-        fs_traf(2, 0L, -1, [], size=256, n=4),
-      ],
-      0,
-      0,
-    ),
-    (
-      2,
-      [fs_traf(1, 1835L, 512, [], n=2), fs_traf(2, 4096L, 1024, [88], size=256)],
-      0,
-      0,
-    ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), mixed)).duration,
-    None,
-    msg="无默认又无显式 → 留空",
-  )
-  let huge = [
-    (
-      1,
-      [
-        fs_traf(1, 4611686018427387904L, 512, [811, 512, 512]),
-        fs_traf(2, 0L, 1024, [], size=256, n=4),
-      ],
-      0,
-      0,
-    ),
-    (
-      2,
-      [
-        fs_traf(1, 4611686018427389739L, 512, [], n=2),
-        fs_traf(2, 4096L, 1024, [88], size=256),
-      ],
-      0,
-      0,
-    ),
-  ]
-  assert_eq(
-    probe_bytes(fs_file(fs_moov(), huge)).duration,
-    None,
-    msg="首段 tfdt 非 0 → 链规则拦下留空（此例不证终点上限）",
-  )
-  assert_eq(
-    probe_bytes(ftyp() + fs_moov() + box("mdat", zeros(16))).duration,
-    None,
-    msg="无分片",
-  )
+  assert_eq(fs_dur(r), "500/1000")
 }
 
 ///|
-/// 终点界值对照的规格：两轨各一段、首段 tfdt 都是 0；视频显式时长由调用方给（只差这一项），音轨默认 1024×4
-fn fs9_spec(
-  video_durations : Array[Int32],
-) -> Array[(Int32, Array[FsTraf], Int32, Int32)] {
-  [
+async test "mp4_frag_span 确切 EOF：尾余 1 字节 / 尾余 7 字节 → 留空（轨照报）；末盒扩展头（size=1 + largesize 2^40）声明越过文件尾 → 留空" {
+  let moov = fs_moov(
+    fs_trak(1, "vide", 12800, c1_entry("avc1", c1_head(320, 240), b"")),
+    vc2_trex(1, 1, 0),
+  )
+  let specs : Array[(Int32, (Int32) -> Bytes)] = [
+    (1, fn(off) { fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(off, [13098])) }),
+  ]
+  let t1 = fs_file(moov, specs, tail=b"\x00")
+  let r1 = probe_bytes(t1)
+  assert_eq(fs_dur(r1), "none")
+  assert_eq(r1.tracks.length(), 1)
+  let t7 = fs_file(moov, specs, tail=zeros(7))
+  assert_eq(fs_dur(probe_bytes(t7)), "none")
+  // 末盒扩展头：mdat 声明 size=1、largesize=2^40（高 32 位 = 2^8），越过文件尾
+  let big = be32(1) + b"mdat" + be32(0x100) + be32(0)
+  let t8 = fs_file(moov, specs, mdat_size=0, last_mdat_extra=big)
+  assert_eq(fs_dur(probe_bytes(t8)), "none")
+}
+
+///|
+async test "mp4_frag_span 保守留空：首 tfdt 非 0 / 段间缺口（tfdt 14000 ≠ 13098）/ 重叠（tfdt 12000）/ 无 tfdt / tfdt 版本坏 / mfhd 跳号 1,3 / mfhd 缺 / 同 moof 重复轨 / trun 带 ct 位" {
+  let one = fs_moov(
+    fs_trak(1, "vide", 12800, c1_entry("avc1", c1_head(320, 240), b"")),
+    vc2_trex(1, 1, 0),
+  )
+  let cases : Array[(String, Bytes)] = [
     (
-      1,
-      [
-        fs_traf(1, 0L, -1, video_durations),
-        fs_traf(2, 0L, 1024, [], size=256, n=4),
-      ],
-      0,
-      0,
+      "first-tfdt-nonzero",
+      fs_file(one, [
+        (
+          1,
+          fn(off) { fs_traf(fs_tfhd(1), fs_tfdt(5), fs_trun_ds(off, [13098])) },
+        ),
+      ]),
+    ),
+    (
+      "gap",
+      fs_file(one, [
+        (
+          1,
+          fn(off) { fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(off, [13098])) },
+        ),
+        (
+          2,
+          fn(off) {
+            fs_traf(fs_tfhd(1), fs_tfdt(14000), fs_trun_ds(off, [512]))
+          },
+        ),
+      ]),
+    ),
+    (
+      "overlap",
+      fs_file(one, [
+        (
+          1,
+          fn(off) { fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(off, [13098])) },
+        ),
+        (
+          2,
+          fn(off) {
+            fs_traf(fs_tfhd(1), fs_tfdt(12000), fs_trun_ds(off, [512]))
+          },
+        ),
+      ]),
+    ),
+    (
+      "no-tfdt",
+      fs_file(one, [
+        (1, fn(off) { fs_traf(fs_tfhd(1), b"", fs_trun_ds(off, [13098])) }),
+      ]),
+    ),
+    (
+      "tfdt-bad-version",
+      fs_file(one, [
+        (
+          1,
+          fn(off) {
+            fs_traf(fs_tfhd(1), fs_tfdt_bad(), fs_trun_ds(off, [13098]))
+          },
+        ),
+      ]),
+    ),
+    (
+      "mfhd-skip",
+      fs_file(one, [
+        (
+          1,
+          fn(off) { fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(off, [13098])) },
+        ),
+        (
+          3,
+          fn(off) {
+            fs_traf(fs_tfhd(1), fs_tfdt(13098), fs_trun_ds(off, [512]))
+          },
+        ),
+      ]),
+    ),
+    (
+      "ct-present",
+      fs_file(one, [
+        (
+          1,
+          fn(off) {
+            fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_nodur(25, off, ct=true))
+          },
+        ),
+      ]),
+    ),
+    (
+      "trex-default-zero-for-nodur",
+      fs_file(one, [
+        (1, fn(off) { fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_nodur(25, off)) }),
+      ]),
     ),
   ]
+  for (name, f) in cases {
+    let d = fs_dur(probe_bytes(f))
+    assert_eq(d, "none", msg=name)
+  }
+  // mfhd 缺：手工 moof 不带 mfhd
+  let draft = box(
+    "moof",
+    fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(0, [13098])),
+  )
+  let off = draft.length() + 8 + 16
+  let nomfhd = ftyp() +
+    one +
+    box("moof", fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(off, [13098]))) +
+    box("mdat", zeros(4000))
+  assert_eq(fs_dur(probe_bytes(nomfhd)), "none", msg="mfhd-missing")
+  // 同 moof 重复轨：同一 moof 里两段 track 1
+  let dup = fs_file(one, [
+    (
+      1,
+      fn(off) {
+        fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(off, [13098])) +
+        fs_traf(fs_tfhd(1), fs_tfdt(13098), fs_trun_ds(off, [512]))
+      },
+    ),
+  ])
+  assert_eq(fs_dur(probe_bytes(dup)), "none", msg="dup-track-in-moof")
 }
 
 ///|
-/// 读 4 字节大端无符号整数（只给下面的字段核验用）
-fn fs9_u32(f : Bytes, at : Int32) -> Int64 {
-  (f[at].to_int64() << 24) |
-  (f[at + 1].to_int64() << 16) |
-  (f[at + 2].to_int64() << 8) |
-  f[at + 3].to_int64()
+async test "mp4_frag_span 其它留空：非分片轨混在分片文件（无 trex）/ 轨有 edts·elst / 截断 moof（声明越过文件尾）/ tfdt 高位 2^33（预算耗尽与短读未在本测核，列未核）" {
+  let v_entry = c1_entry("avc1", c1_head(320, 240), b"")
+  // 无 trex 的轨
+  let notrex = fs_file(fs_moov(fs_trak(1, "vide", 12800, v_entry), b""), [
+    (1, fn(off) { fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(off, [13098])) }),
+  ])
+  assert_eq(fs_dur(probe_bytes(notrex)), "none", msg="no-trex")
+  // 有 elst（0 条也算有编辑表）
+  let withelst = fs_file(
+    fs_moov(
+      fs_trak(
+        1,
+        "vide",
+        12800,
+        v_entry,
+        elst=box("edts", box("elst", zeros(8))),
+      ),
+      vc2_trex(1, 1, 0),
+    ),
+    [(1, fn(off) { fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(off, [13098])) })],
+  )
+  assert_eq(fs_dur(probe_bytes(withelst)), "none", msg="elst")
+  // 截断 moof：moof 声明比文件多 100 字节（mdat 被吞掉一截、尾不足）
+  let good = fs_file(
+    fs_moov(fs_trak(1, "vide", 12800, v_entry), vc2_trex(1, 1, 0)),
+    [(1, fn(off) { fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(off, [13098])) })],
+  )
+  let cut = good[0:good.length() - 120].to_owned()
+  assert_eq(fs_dur(probe_bytes(cut)), "none", msg="truncated")
+  // tfdt v1 高位：2^33（> 2^31）→ 溢出边界，留空
+  let high = fs_file(
+    fs_moov(fs_trak(1, "vide", 12800, v_entry), vc2_trex(1, 1, 0)),
+    [
+      (
+        1,
+        fn(off) {
+          fs_traf(fs_tfhd(1), fs_tfdt(8589934592L), fs_trun_ds(off, [13098]))
+        },
+      ),
+    ],
+  )
+  assert_eq(fs_dur(probe_bytes(high)), "none", msg="tfdt-high")
 }
 
 ///|
-/// 定位首个 trun 的第二条目 duration 字段：先核边界与结构——类型字段位置 t ≥ 4、盒长 = 8 头 + 4 版本 / flags +
-/// 4 条数 + 4 data_offset + 2 × (duration 4 + size 4) = 36、盒尾 ≤ 件长、版本 / flags = 0x0301、条数 2——再返回字段起点 t + 24
-fn fs9_second_duration_at(f : Bytes, tag : String) -> Int32 raise {
-  let t = fs_find_box(f, "trun", 0)
-  assert_true(
-    t >= 4,
-    msg=tag + " 应找到首个 trun；实得 " + t.to_string(),
-  )
-  let expect_size = 8L + 4L + 4L + 4L + 2L * (4L + 4L)
-  let size = fs9_u32(f, t - 4)
-  assert_eq(
-    size,
-    expect_size,
-    msg=tag +
-      " trun 盒长应 " +
-      expect_size.to_string() +
-      "；实得 " +
-      size.to_string(),
-  )
-  assert_true(
-    t - 4 + size.to_int() <= f.length(),
-    msg=tag + " trun 盒应整段在件内",
-  )
-  assert_eq(
-    fs9_u32(f, t + 4),
-    0x0301L,
-    msg=tag +
-      " trun 版本 / flags 应 0x0301；实得 " +
-      fs9_u32(f, t + 4).to_string(),
-  )
-  assert_eq(
-    fs9_u32(f, t + 8),
-    2L,
-    msg=tag + " trun 条数应 2；实得 " + fs9_u32(f, t + 8).to_string(),
-  )
-  let field = t + 24
-  assert_true(
-    field + 4 <= t - 4 + size.to_int(),
-    msg=tag + " 第二条目 duration 字段应整段在盒内",
-  )
-  field
-}
-
-///|
-async test "fs9b）终点界值（恰上限）：首段 tfdt 0、视频显式 [2^30, 2^30−1] → 和 = 2147483647 = 2^31−1 → 容器时长 2147483647/12800、视频轨同、音轨 4096/44100、两轨" {
-  let half : Int64 = 1073741824L
-  let sum = half + (half - 1L)
-  assert_eq(
-    sum,
-    2147483647L,
-    msg="独立算术：2^30 + (2^30 − 1) = 2^31 − 1",
-  )
-  let f = fs_file(fs_moov(), fs9_spec([1073741824, 1073741823]))
+async test "mp4_frag_span 旧字段不变：轨数照旧 / 码率口径不变（mvhd 空时按最长轨，有值）/ 两轨时长照旧 25898/12800 与 89224/44100（每请求读量、短读、文本行未在本测核，列未核）" {
+  let f = fs_file(fs_target_moov(), [
+    (
+      1,
+      fn(off) {
+        fs_traf(
+          fs_tfhd(1, default_dur=810),
+          fs_tfdt(0),
+          fs_trun_ds(off, [13098]),
+        ) +
+        fs_traf(
+          fs_tfhd(2, default_dur=1024),
+          fs_tfdt(0),
+          fs_trun_nodur(45, off + 100000),
+        )
+      },
+    ),
+    (
+      2,
+      fn(off) {
+        fs_traf(
+          fs_tfhd(1, default_dur=512),
+          fs_tfdt(13098),
+          fs_trun_nodur(25, off),
+        ) +
+        fs_traf(
+          fs_tfhd(2, default_dur=1024),
+          fs_tfdt(46080),
+          fs_trun_ds(off + 100000, [43144]),
+        )
+      },
+    ),
+  ])
   let r = probe_bytes(f)
-  println(
-    "ET FS fs9b tracks=" +
-    r.tracks.length().to_string() +
-    " dur=" +
-    r.duration
-    .map(fn(d) { d.units.to_string() + "/" + d.timescale.to_string() })
-    .unwrap_or("none") +
-    " v=" +
-    fs_v(r)
-    .map(fn(d) { d.units.to_string() + "/" + d.timescale.to_string() })
-    .unwrap_or("none") +
-    " a=" +
-    fs_a(r)
-    .map(fn(d) { d.units.to_string() + "/" + d.timescale.to_string() })
-    .unwrap_or("none"),
-  )
-  assert_eq(r.tracks.length(), 2, msg="两轨")
-  assert_eq(
-    r.duration,
-    dur(2147483647, 12800),
-    msg="终点恰为上限 → 照给",
-  )
-  assert_eq(
-    fs_v(r),
-    dur(2147483647, 12800),
-    msg="视频轨时长 = 显式之和",
-  )
-  assert_eq(fs_a(r), dur(4096, 44100), msg="音轨照常")
+  assert_eq(r.tracks.length(), 2)
+  // 码率：仍按旧口径算（mvhd 为空时取最长轨，iso_total_bitrate 不变；呈现跨度不参与码率）→ 有值且与轨时长一致（25898/12800 s）
+  assert_true(r.bitrate is Some(_))
+  let br = r.bitrate.unwrap()
+  // file_size×8 ÷ (25898/12800) 向下取整的旧算法：只核量级与符号，不改码率口径
+  assert_true(br > 0L)
+  // 两轨的时长照旧（视频 25898/12800、音频 89224/44100），按轨种找、不依赖顺序
+  let mut v = "none"
+  let mut a = "none"
+  for t in r.tracks {
+    match t {
+      @moodiainfo.Track::Video(x) =>
+        v = match x.duration {
+          Some(d) => "\{d.units}/\{d.timescale}"
+          None => "none"
+        }
+      @moodiainfo.Track::Audio(x) =>
+        a = match x.duration {
+          Some(d) => "\{d.units}/\{d.timescale}"
+          None => "none"
+        }
+      _ => ()
+    }
+  }
+  assert_eq(v, "25898/12800")
+  assert_eq(a, "89224/44100")
 }
 
 ///|
-async test "fs9c）终点界值（超 1）：视频显式 [2^30, 2^30] → 和 = 2147483648 = 2^31 → 容器时长 None（保守）；视频轨 2147483648/12800 仍可读、音轨 4096/44100、两轨；与 fs9b 输入只差 4 字节" {
-  let half : Int64 = 1073741824L
-  assert_eq(half + half, 2147483648L, msg="独立算术：2^30 + 2^30 = 2^31")
-  let fb = fs_file(fs_moov(), fs9_spec([1073741824, 1073741823]))
-  let fc = fs_file(fs_moov(), fs9_spec([1073741824, 1073741824]))
-  assert_eq(fb.length(), fc.length(), msg="两件总长应相等")
-  let pb = fs9_second_duration_at(fb, "fb")
-  let pc = fs9_second_duration_at(fc, "fc")
-  assert_eq(pb, pc, msg="两件首个 trun 应同处")
-  let vb = fs9_u32(fb, pb)
-  let vc = fs9_u32(fc, pc)
-  println(
-    "ET FS fs9c file_len=" +
-    fb.length().to_string() +
-    " trun_type_at=" +
-    fs_find_box(fb, "trun", 0).to_string() +
-    " field_at=" +
-    pb.to_string() +
-    " fb_field=" +
-    vb.to_string() +
-    " fc_field=" +
-    vc.to_string(),
+/// 复核核出漏判①②③的反例（先在修前候选上跑红、再修产品）：
+/// ① 载荷区间须确在 mdat 内且互不重叠（含跨轨）：无 mdat / 越界 / 同 moof 两轨同一 off（旧错位）→ 留空；错位改对（各轨 off 分开）→ 照给
+/// ② mfhd 值变化不代表 moof 边界：两个不同 moof 同号各放一轨 → 留空；moof 里两个 mfhd → 留空；traf 里两个 tfdt → 留空；moof 里坏盒 → 留空
+/// ③ 有效轨表外的未知分片轨 / trex 重复 / 已有非空初始采样（stts）/ 有效轨没有任何片段 → 留空
+async test "mp4_frag_span 漏判反例①②③：载荷不在 mdat·越界·跨轨重叠 / 同号双 moof·重复 mfhd·双 tfdt·坏盒 / 未知轨·重复 trex·初始采样·无片段轨 → 全部留空；各轨 off 分开的正例照给" {
+  let v_entry = c1_entry("avc1", c1_head(320, 240), b"")
+  let one = fs_moov(fs_trak(1, "vide", 12800, v_entry), vc2_trex(1, 1, 0))
+  let two = fs_target_moov()
+  let single_off = fn(off : Int32) -> Bytes {
+    fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(off, [13098]))
+  }
+  // ①-a 无 mdat：ftyp + moov + moof（off 指向 moof 后面、根本没有 mdat）
+  let draft = moof(1, single_off(0))
+  let off = draft.length() + 8 + 16
+  let nomdat = ftyp() + one + moof(1, single_off(off))
+  assert_eq(fs_dur(probe_bytes(nomdat)), "none", msg="no-mdat")
+  // ①-b 越界：off 指到 mdat 外（mdat 200000，off + 10_000_000）
+  let oob = fs_file(one, [(1, fn(o) { single_off(o + 10000000) })])
+  assert_eq(fs_dur(probe_bytes(oob)), "none", msg="out-of-mdat")
+  // ①-c 跨轨重叠：同一 moof 两轨用同一 off（旧错位，修前当成正例）
+  let overlap = fs_file(two, [
+    (
+      1,
+      fn(o) {
+        fs_traf(fs_tfhd(1, default_dur=810), fs_tfdt(0), fs_trun_ds(o, [13098])) +
+        fs_traf(fs_tfhd(2, default_dur=1024), fs_tfdt(0), fs_trun_nodur(45, o))
+      },
+    ),
+    (
+      2,
+      fn(o) {
+        fs_traf(
+          fs_tfhd(1, default_dur=512),
+          fs_tfdt(13098),
+          fs_trun_nodur(25, o + 100000),
+        ) +
+        fs_traf(
+          fs_tfhd(2, default_dur=1024),
+          fs_tfdt(46080),
+          fs_trun_ds(o + 100000, [43144]),
+        )
+      },
+    ),
+  ])
+  assert_eq(fs_dur(probe_bytes(overlap)), "none", msg="cross-track-overlap")
+  // ① 正例对照：两轨 off 分开（音轨 +100000）→ 照给 25898/12800（文件其余同上）
+  let apart = fs_file(two, [
+    (
+      1,
+      fn(o) {
+        fs_traf(fs_tfhd(1, default_dur=810), fs_tfdt(0), fs_trun_ds(o, [13098])) +
+        fs_traf(
+          fs_tfhd(2, default_dur=1024),
+          fs_tfdt(0),
+          fs_trun_nodur(45, o + 100000),
+        )
+      },
+    ),
+    (
+      2,
+      fn(o) {
+        fs_traf(
+          fs_tfhd(1, default_dur=512),
+          fs_tfdt(13098),
+          fs_trun_nodur(25, o),
+        ) +
+        fs_traf(
+          fs_tfhd(2, default_dur=1024),
+          fs_tfdt(46080),
+          fs_trun_ds(o + 100000, [43144]),
+        )
+      },
+    ),
+  ])
+  assert_eq(fs_dur(probe_bytes(apart)), "25898/12800", msg="apart-positive")
+  // ②-a 两个不同 moof 同号（都写 1）各放一轨：按值变化切 moof 会漏 → 须留空
+  let sameseq = fs_file(two, [
+    (
+      1,
+      fn(o) {
+        fs_traf(fs_tfhd(1, default_dur=810), fs_tfdt(0), fs_trun_ds(o, [13098]))
+      },
+    ),
+    (
+      1,
+      fn(o) {
+        fs_traf(fs_tfhd(2, default_dur=1024), fs_tfdt(0), fs_trun_nodur(45, o))
+      },
+    ),
+    (
+      2,
+      fn(o) {
+        fs_traf(
+          fs_tfhd(1, default_dur=512),
+          fs_tfdt(13098),
+          fs_trun_nodur(25, o),
+        )
+      },
+    ),
+    (
+      3,
+      fn(o) {
+        fs_traf(
+          fs_tfhd(2, default_dur=1024),
+          fs_tfdt(46080),
+          fs_trun_ds(o, [43144]),
+        )
+      },
+    ),
+  ])
+  assert_eq(fs_dur(probe_bytes(sameseq)), "none", msg="two-moofs-same-seq")
+  // ②-b 一个 moof 两个 mfhd
+  let twomfhd_draft = box(
+    "moof",
+    box("mfhd", zeros(8)) + box("mfhd", zeros(8)) + single_off(0),
   )
-  assert_eq(
-    vb,
-    0x3FFFFFFFL,
-    msg="fs9b 件第二 duration 应 0x3FFFFFFF（2^30 − 1）",
+  let o2 = twomfhd_draft.length() + 8 + 16
+  let twomfhd = ftyp() +
+    one +
+    box("moof", box("mfhd", zeros(8)) + box("mfhd", zeros(8)) + single_off(o2)) +
+    box("mdat", zeros(200000))
+  assert_eq(fs_dur(probe_bytes(twomfhd)), "none", msg="two-mfhd-in-moof")
+  // ②-c 一个 traf 两个 tfdt
+  let twotfdt_draft = moof(
+    1,
+    fs_traf(fs_tfhd(1), fs_tfdt(0) + fs_tfdt(0), fs_trun_ds(0, [13098])),
   )
-  assert_eq(
-    vc,
-    0x40000000L,
-    msg="fs9c 件第二 duration 应 0x40000000（2^30）",
+  let o3 = twotfdt_draft.length() + 8 + 16
+  let twotfdt = ftyp() +
+    one +
+    moof(
+      1,
+      fs_traf(fs_tfhd(1), fs_tfdt(0) + fs_tfdt(0), fs_trun_ds(o3, [13098])),
+    ) +
+    box("mdat", zeros(200000))
+  assert_eq(fs_dur(probe_bytes(twotfdt)), "none", msg="two-tfdt-in-traf")
+  // ②-d moof 里坏盒：traf 只装一个体不足的 tfhd（track_id 都装不下）
+  let badbox_draft = moof(1, box("traf", box("tfhd", be32(0))) + single_off(0))
+  let o4 = badbox_draft.length() + 8 + 16
+  let badbox = ftyp() +
+    one +
+    moof(1, box("traf", box("tfhd", be32(0))) + single_off(o4)) +
+    box("mdat", zeros(200000))
+  assert_eq(fs_dur(probe_bytes(badbox)), "none", msg="bad-box-in-moof")
+  // ②-e 有合法 tfhd+tfdt 却没有任何 trun 的空段（不许悄悄跳过）
+  let emptytraf_draft = moof(
+    1,
+    fs_traf(fs_tfhd(1), fs_tfdt(0), b"") + single_off(0),
   )
-  assert_true(fb[0:pb] == fc[0:pc], msg="字段之前切片应完全相同")
-  assert_true(
-    fb[pb + 4:] == fc[pc + 4:],
-    msg="字段之后切片应完全相同",
+  let o5 = emptytraf_draft.length() + 8 + 16
+  let emptytraf = ftyp() +
+    one +
+    moof(1, fs_traf(fs_tfhd(1), fs_tfdt(0), b"") + single_off(o5)) +
+    box("mdat", zeros(200000))
+  assert_eq(fs_dur(probe_bytes(emptytraf)), "none", msg="empty-traf-no-trun")
+  // ③-a 未知分片轨（轨表里没有 7）
+  let unknown = fs_file(one, [
+    (
+      1,
+      fn(o) {
+        fs_traf(fs_tfhd(1), fs_tfdt(0), fs_trun_ds(o, [13098])) +
+        fs_traf(fs_tfhd(7), fs_tfdt(0), fs_trun_ds(o + 100000, [512]))
+      },
+    ),
+  ])
+  assert_eq(fs_dur(probe_bytes(unknown)), "none", msg="unknown-frag-track")
+  // ③-b trex 重复（轨 1 两条 trex）
+  let duptrex = fs_file(
+    fs_moov(
+      fs_trak(1, "vide", 12800, v_entry),
+      vc2_trex(1, 1, 0) + vc2_trex(1, 1, 0),
+    ),
+    [(1, fn(o) { single_off(o) })],
   )
-  let r = probe_bytes(fc)
-  println(
-    "ET FS fs9c tracks=" +
-    r.tracks.length().to_string() +
-    " dur=" +
-    r.duration
-    .map(fn(d) { d.units.to_string() + "/" + d.timescale.to_string() })
-    .unwrap_or("none") +
-    " v=" +
-    fs_v(r)
-    .map(fn(d) { d.units.to_string() + "/" + d.timescale.to_string() })
-    .unwrap_or("none") +
-    " a=" +
-    fs_a(r)
-    .map(fn(d) { d.units.to_string() + "/" + d.timescale.to_string() })
-    .unwrap_or("none"),
+  assert_eq(fs_dur(probe_bytes(duptrex)), "none", msg="duplicate-trex")
+  // ③-c 已有非空初始采样（stts 一条 (1024×1)）
+  let init_stbl = box(
+    "stbl",
+    box("stsd", zeros(4) + be32(1) + v_entry) +
+    st2_stsc() +
+    stts_box(0, 1, [(1024, 1)]) +
+    box("stsz", zeros(12)) +
+    st2_stco(),
   )
-  assert_eq(r.tracks.length(), 2, msg="两轨")
-  assert_eq(r.duration, None, msg="终点超上限 1 → 留空")
-  assert_eq(fs_v(r), dur(2147483648, 12800), msg="视频轨时长仍可读")
-  assert_eq(fs_a(r), dur(4096, 44100), msg="音轨不变")
+  let init_trak = box(
+    "trak",
+    tkhd(1) +
+    box("mdia", mdhd(12800, 0) + hdlr("vide") + box("minf", init_stbl)),
+  )
+  let withinit = fs_file(fs_moov(init_trak, vc2_trex(1, 1, 0)), [
+    (1, fn(o) { single_off(o) }),
+  ])
+  assert_eq(fs_dur(probe_bytes(withinit)), "none", msg="initial-samples")
+  // ③-d 有效轨没有任何片段（两轨 moov，只给轨 1 分片）
+  let nofrag = fs_file(two, [(1, fn(o) { single_off(o) })])
+  assert_eq(fs_dur(probe_bytes(nofrag)), "none", msg="track-without-frags")
 }

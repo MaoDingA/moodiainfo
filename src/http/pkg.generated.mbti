@@ -1,0 +1,55 @@
+// Generated file, DON'T EDIT IT
+package "MaoDingA/moodiainfo/http"
+
+import {
+  "MaoDingA/moodiainfo",
+}
+
+// Values
+pub fn check_range_response(resp~ : HttpRangeResponse, requested_start~ : Int64, requested_end~ : Int64) -> ContentRange raise @moodiainfo.ReaderError
+
+pub fn parse_content_range(String) -> ContentRange raise @moodiainfo.ReaderError
+
+pub fn parse_unsatisfied_total(String) -> Int64?
+
+pub fn range_header(start~ : Int64, end_inclusive~ : Int64) -> String raise @moodiainfo.ReaderError
+
+// Errors
+
+// Types and methods
+pub(all) struct ContentRange {
+  first : Int64
+  last : Int64
+  total : Int64
+}
+
+pub struct HttpRangeReader {
+  transport : &RangeTransport
+  mut length : Int64?
+  chunk_size : Int64
+  max_chunks : Int32
+  cache : Map[Int64, Bytes]
+  order : Array[Int64]
+  mut requests_made : Int64
+  mut bytes_fetched : Int64
+}
+pub fn HttpRangeReader::bytes_fetched(Self) -> Int64
+pub async fn HttpRangeReader::length(Self) -> Int64 raise @moodiainfo.ReaderError
+pub fn HttpRangeReader::new(transport~ : &RangeTransport, length? : Int64?, chunk_size? : Int32, max_chunks? : Int32) -> Self raise @moodiainfo.ReaderError
+pub async fn HttpRangeReader::read(Self, at~ : Int64, len~ : Int32) -> Bytes raise @moodiainfo.ReaderError
+pub fn HttpRangeReader::requests_made(Self) -> Int64
+pub impl @moodiainfo.Reader for HttpRangeReader
+
+pub(all) struct HttpRangeResponse {
+  status : Int32
+  content_range : String?
+  body : Bytes
+}
+
+// Type aliases
+
+// Traits
+pub(open) trait RangeTransport {
+  async fn head_length(Self) -> Int64? raise @moodiainfo.ReaderError
+  async fn fetch_range(Self, start~ : Int64, end_inclusive~ : Int64) -> HttpRangeResponse raise @moodiainfo.ReaderError
+}

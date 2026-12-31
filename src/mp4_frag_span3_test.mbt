@@ -2,7 +2,7 @@
 // mp4_frag_span3_test.mbt — 黑盒（公开 probe）：分片时长退路第三批——tfhd / mfhd / trun 的保守门槛。
 // 每项一个独立测试（单项失败不遮别项）；每项先核原始字节（tfhd 盒头 / 版本 / flags / 体长、trun 的 data_offset）、
 // 轨级结果（视频 2859/12800、音频 4184/44100、总码率按最长轨）与载荷位置（data_offset 落在 mdat 体内），
-// 再断言容器时长。全部自造小内存件；复用 trex_bitrate_test 的手排件与 mp4_frag_span_test 的 fs_moov / probe_bytes。
+// 再断言容器时长。全部自造小内存件；复用 trex_bitrate_test 的手排件与 mp4_frag_span2_test 的 zfs_moov / probe_bytes。
 // 口径：只对「缺总时长时的退路」收紧——布局不能完整解释就留空；轨时长 / 码率 / 轨数 / 请求序列照旧。
 
 ///|
@@ -73,7 +73,7 @@ fn fx_tfhd(t : FxTraf) -> Bytes {
   let flags = 0x020000 | t.tfhd_bits | t.tfhd_extra
   let mut body = be32((t.tfhd_ver << 24) | flags) + be32(t.id)
   if (t.tfhd_bits & 0x1) != 0 {
-    body = body + fs_be64(0L)
+    body = body + zfs_be64(0L)
   }
   if (t.tfhd_bits & 0x2) != 0 {
     body = body + be32(1)
@@ -95,7 +95,7 @@ fn fx_tfhd(t : FxTraf) -> Bytes {
 
 ///|
 fn fx_tfdt(t : FxTraf) -> Bytes {
-  box("tfdt", be32(0x01000000) + fs_be64(t.tfdt))
+  box("tfdt", be32(0x01000000) + zfs_be64(t.tfdt))
 }
 
 ///|
@@ -307,8 +307,8 @@ fn fx_check_bytes(f : FxFile, k : Int32, t : FxTraf) -> Unit raise {
 /// 轨级 / 载荷核：轨时长与总码率照旧；每条 data_offset 落在 mdat 体内
 fn fx_check_tracks(f : FxFile, r : @moodiainfo.Report) -> Unit raise {
   assert_eq(r.tracks.length(), 2)
-  assert_eq(fs_v(r), dur(2859, 12800), msg="视频轨时长照旧")
-  assert_eq(fs_a(r), dur(4184, 44100), msg="音频轨时长照旧")
+  assert_eq(zfs_v(r), dur(2859, 12800), msg="视频轨时长照旧")
+  assert_eq(zfs_a(r), dur(4184, 44100), msg="音频轨时长照旧")
   let expect_bitrate = f.bytes.length().to_int64() * 8L * 12800L / 2859L
   assert_eq(
     r.bitrate,
@@ -330,7 +330,7 @@ fn fx_check_tracks(f : FxFile, r : @moodiainfo.Report) -> Unit raise {
 ///|
 async test "fx1）tfhd 只声明 bit1（描述索引 4 字节）但少 1 字节：trun 虽显式给全时长与尺寸，容器时长仍 None；同件字段补齐 → 2859/12800；两项轨级 / 载荷照旧" {
   let cut = fx(1, 0L, [811, 512, 512]).with_tfhd(bits=0x2, cut=1)
-  let f = fx_file(fs_moov(), fx_with(fx_two(), 0, 0, cut))
+  let f = fx_file(zfs_moov(), fx_with(fx_two(), 0, 0, cut))
   fx_check_bytes(f, 0, cut)
   let r = probe_bytes(f.bytes)
   fx_check_tracks(f, r)
@@ -340,7 +340,7 @@ async test "fx1）tfhd 只声明 bit1（描述索引 4 字节）但少 1 字节�
     msg="bit1 少 1 字节 → 布局不能完整解释 → 留空",
   )
   let full = fx(1, 0L, [811, 512, 512]).with_tfhd(bits=0x2)
-  let f2 = fx_file(fs_moov(), fx_with(fx_two(), 0, 0, full))
+  let f2 = fx_file(zfs_moov(), fx_with(fx_two(), 0, 0, full))
   fx_check_bytes(f2, 0, full)
   let r2 = probe_bytes(f2.bytes)
   fx_check_tracks(f2, r2)
@@ -350,13 +350,13 @@ async test "fx1）tfhd 只声明 bit1（描述索引 4 字节）但少 1 字节�
 ///|
 async test "fx2）tfhd 只声明 bit4（默认尺寸 4 字节）但少 1 字节 → None；补齐 → 照给" {
   let cut = fx(1, 0L, [811, 512, 512]).with_tfhd(bits=0x10, cut=1)
-  let f = fx_file(fs_moov(), fx_with(fx_two(), 0, 0, cut))
+  let f = fx_file(zfs_moov(), fx_with(fx_two(), 0, 0, cut))
   fx_check_bytes(f, 0, cut)
   let r = probe_bytes(f.bytes)
   fx_check_tracks(f, r)
   assert_eq(r.duration, None, msg="bit4 少 1 字节 → 留空")
   let full = fx(1, 0L, [811, 512, 512]).with_tfhd(bits=0x10)
-  let f2 = fx_file(fs_moov(), fx_with(fx_two(), 0, 0, full))
+  let f2 = fx_file(zfs_moov(), fx_with(fx_two(), 0, 0, full))
   fx_check_bytes(f2, 0, full)
   let r2 = probe_bytes(f2.bytes)
   fx_check_tracks(f2, r2)
@@ -366,13 +366,13 @@ async test "fx2）tfhd 只声明 bit4（默认尺寸 4 字节）但少 1 字节 
 ///|
 async test "fx3）tfhd 只声明 bit5（默认标志 4 字节）但少 1 字节 → None；补齐 → 照给" {
   let cut = fx(1, 0L, [811, 512, 512]).with_tfhd(bits=0x20, cut=1)
-  let f = fx_file(fs_moov(), fx_with(fx_two(), 0, 0, cut))
+  let f = fx_file(zfs_moov(), fx_with(fx_two(), 0, 0, cut))
   fx_check_bytes(f, 0, cut)
   let r = probe_bytes(f.bytes)
   fx_check_tracks(f, r)
   assert_eq(r.duration, None, msg="bit5 少 1 字节 → 留空")
   let full = fx(1, 0L, [811, 512, 512]).with_tfhd(bits=0x20)
-  let f2 = fx_file(fs_moov(), fx_with(fx_two(), 0, 0, full))
+  let f2 = fx_file(zfs_moov(), fx_with(fx_two(), 0, 0, full))
   fx_check_bytes(f2, 0, full)
   let r2 = probe_bytes(f2.bytes)
   fx_check_tracks(f2, r2)
@@ -382,13 +382,13 @@ async test "fx3）tfhd 只声明 bit5（默认标志 4 字节）但少 1 字节 
 ///|
 async test "fx4）tfhd 声明 bit3+4+5（12 字节）最后一项少 1 字节 → None；补齐 → 照给（默认时长字段只是声明，时长全由 trun 显式给）" {
   let cut = fx(1, 0L, [811, 512, 512]).with_tfhd(bits=0x38, cut=1)
-  let f = fx_file(fs_moov(), fx_with(fx_two(), 0, 0, cut))
+  let f = fx_file(zfs_moov(), fx_with(fx_two(), 0, 0, cut))
   fx_check_bytes(f, 0, cut)
   let r = probe_bytes(f.bytes)
   fx_check_tracks(f, r)
   assert_eq(r.duration, None, msg="bit3+4+5 末项少 1 字节 → 留空")
   let full = fx(1, 0L, [811, 512, 512]).with_tfhd(bits=0x38)
-  let f2 = fx_file(fs_moov(), fx_with(fx_two(), 0, 0, full))
+  let f2 = fx_file(zfs_moov(), fx_with(fx_two(), 0, 0, full))
   fx_check_bytes(f2, 0, full)
   let r2 = probe_bytes(f2.bytes)
   fx_check_tracks(f2, r2)
@@ -400,7 +400,7 @@ async test "fx5）mfhd flags 非零（0x000001）→ None；flags 为 0 → 照�
   let (s1, t1, _) = fx_two()[0]
   let (_, t2, mf2) = fx_two()[1]
   let bad : Array[(Int32, Array[FxTraf], Int32)] = [(s1, t1, 1), (2, t2, mf2)]
-  let f = fx_file(fs_moov(), bad)
+  let f = fx_file(zfs_moov(), bad)
   let mfhd_at = f.moof_starts[0].to_int() + 8
   assert_eq(fx_u32(f.bytes, mfhd_at), 16, msg="mfhd 盒长")
   assert_eq(fx_u32(f.bytes, mfhd_at + 4), 0x6D666864, msg="盒类型 mfhd")
@@ -409,7 +409,7 @@ async test "fx5）mfhd flags 非零（0x000001）→ None；flags 为 0 → 照�
   let r = probe_bytes(f.bytes)
   fx_check_tracks(f, r)
   assert_eq(r.duration, None, msg="mfhd flags 非零 → 留空")
-  let ok = fx_file(fs_moov(), fx_two())
+  let ok = fx_file(zfs_moov(), fx_two())
   let r2 = probe_bytes(ok.bytes)
   assert_eq(r2.duration, dur(2859, 12800), msg="mfhd flags 0 → 照给")
 }
@@ -417,7 +417,7 @@ async test "fx5）mfhd flags 非零（0x000001）→ None；flags 为 0 → 照�
 ///|
 async test "fx6）tfhd duration-is-empty（0x010000）却带非空样本（trun 3 条）→ None；去掉该位 → 照给" {
   let de = fx(1, 0L, [811, 512, 512]).with_tfhd(extra=0x010000)
-  let f = fx_file(fs_moov(), fx_with(fx_two(), 0, 0, de))
+  let f = fx_file(zfs_moov(), fx_with(fx_two(), 0, 0, de))
   fx_check_bytes(f, 0, de)
   let r = probe_bytes(f.bytes)
   fx_check_tracks(f, r)
@@ -427,7 +427,7 @@ async test "fx6）tfhd duration-is-empty（0x010000）却带非空样本（trun 
     msg="duration-is-empty 与非空样本矛盾 → 留空",
   )
   let ok = fx_file(
-    fs_moov(),
+    zfs_moov(),
     fx_with(fx_two(), 0, 0, fx(1, 0L, [811, 512, 512])),
   )
   assert_eq(
@@ -440,13 +440,13 @@ async test "fx6）tfhd duration-is-empty（0x010000）却带非空样本（trun 
 ///|
 async test "fx7）tfhd 未支持位 bit2（0x4）→ None；去掉 → 照给" {
   let b2 = fx(1, 0L, [811, 512, 512]).with_tfhd(extra=0x4)
-  let f = fx_file(fs_moov(), fx_with(fx_two(), 0, 0, b2))
+  let f = fx_file(zfs_moov(), fx_with(fx_two(), 0, 0, b2))
   fx_check_bytes(f, 0, b2)
   let r = probe_bytes(f.bytes)
   fx_check_tracks(f, r)
   assert_eq(r.duration, None, msg="tfhd bit2 未支持 → 留空")
   let ok = fx_file(
-    fs_moov(),
+    zfs_moov(),
     fx_with(fx_two(), 0, 0, fx(1, 0L, [811, 512, 512])),
   )
   assert_eq(
@@ -459,13 +459,13 @@ async test "fx7）tfhd 未支持位 bit2（0x4）→ None；去掉 → 照给" {
 ///|
 async test "fx8）tfhd version 1 → None；version 0 → 照给" {
   let v1 = fx(1, 0L, [811, 512, 512]).with_tfhd(ver=1)
-  let f = fx_file(fs_moov(), fx_with(fx_two(), 0, 0, v1))
+  let f = fx_file(zfs_moov(), fx_with(fx_two(), 0, 0, v1))
   fx_check_bytes(f, 0, v1)
   let r = probe_bytes(f.bytes)
   fx_check_tracks(f, r)
   assert_eq(r.duration, None, msg="tfhd 版本 1 → 留空")
   let ok = fx_file(
-    fs_moov(),
+    zfs_moov(),
     fx_with(fx_two(), 0, 0, fx(1, 0L, [811, 512, 512]).with_tfhd(ver=0)),
   )
   assert_eq(
@@ -480,7 +480,7 @@ async test "fx9）trun version 2 → None；trun version 1 且无合成偏移 �
   let v2a = fx(1, 0L, [811, 512, 512]).with_trun(ver=2)
   let v2b = fx(1, 1835L, [512, 512]).with_trun(ver=2)
   let spec = fx_with(fx_with(fx_two(), 0, 0, v2a), 1, 0, v2b)
-  let f = fx_file(fs_moov(), spec)
+  let f = fx_file(zfs_moov(), spec)
   fx_check_bytes(f, 0, v2a)
   let trun_at = f.traf_tops[0].to_int() +
     8 +
@@ -492,7 +492,7 @@ async test "fx9）trun version 2 → None；trun version 1 且无合成偏移 �
   assert_eq(r.duration, None, msg="trun 版本 2 → 留空")
   let v1a = fx(1, 0L, [811, 512, 512]).with_trun(ver=1)
   let v1b = fx(1, 1835L, [512, 512]).with_trun(ver=1)
-  let f2 = fx_file(fs_moov(), fx_with(fx_with(fx_two(), 0, 0, v1a), 1, 0, v1b))
+  let f2 = fx_file(zfs_moov(), fx_with(fx_with(fx_two(), 0, 0, v1a), 1, 0, v1b))
   let trun2 = f2.traf_tops[0].to_int() +
     8 +
     fx_u32(f2.bytes, f2.traf_tops[0].to_int() + 8) +
@@ -510,7 +510,7 @@ async test "fx9）trun version 2 → None；trun version 1 且无合成偏移 �
 ///|
 async test "fx10）trun 未支持位 bit12（0x1000）→ None；trun 版本 1 + 合成偏移位（0x800）→ 留空（对照）" {
   let b12 = fx(1, 0L, [811, 512, 512]).with_trun(extra=0x1000)
-  let f = fx_file(fs_moov(), fx_with(fx_two(), 0, 0, b12))
+  let f = fx_file(zfs_moov(), fx_with(fx_two(), 0, 0, b12))
   fx_check_bytes(f, 0, b12)
   let trun_at = f.traf_tops[0].to_int() +
     8 +
@@ -525,7 +525,7 @@ async test "fx10）trun 未支持位 bit12（0x1000）→ None；trun 版本 1 +
   fx_check_tracks(f, r)
   assert_eq(r.duration, None, msg="trun bit12 未支持 → 留空")
   let ct = fx(1, 0L, [811, 512, 512]).with_trun(ver=1, extra=0x800)
-  let f2 = fx_file(fs_moov(), fx_with(fx_two(), 0, 0, ct))
+  let f2 = fx_file(zfs_moov(), fx_with(fx_two(), 0, 0, ct))
   let trun2 = f2.traf_tops[0].to_int() +
     8 +
     fx_u32(f2.bytes, f2.traf_tops[0].to_int() + 8) +
@@ -543,10 +543,10 @@ async test "fx10）trun 未支持位 bit12（0x1000）→ None；trun 版本 1 +
 ///|
 async test "fx11）有效电影时长优先：mvhd 时长 2000/1000 时，tfhd bit1 少 1 字节的退路根本不进 → 容器时长 = mvhd；轨照旧" {
   let cut = fx(1, 0L, [811, 512, 512]).with_tfhd(bits=0x2, cut=1)
-  let f = fx_file(fs_moov(mvhd_dur=2000), fx_with(fx_two(), 0, 0, cut))
+  let f = fx_file(zfs_moov(mvhd_dur=2000), fx_with(fx_two(), 0, 0, cut))
   fx_check_bytes(f, 0, cut)
   let r = probe_bytes(f.bytes)
   assert_eq(r.duration, dur(2000, 1000), msg="mvhd 有效时长优先")
-  assert_eq(fs_v(r), dur(2859, 12800), msg="视频轨照旧")
-  assert_eq(fs_a(r), dur(4184, 44100), msg="音频轨照旧")
+  assert_eq(zfs_v(r), dur(2859, 12800), msg="视频轨照旧")
+  assert_eq(zfs_a(r), dur(4184, 44100), msg="音频轨照旧")
 }

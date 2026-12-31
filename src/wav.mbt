@@ -397,7 +397,7 @@ fn wav_bit_depth(fmt : WavFmt) -> Int32? {
 
 ///|
 /// 文本类字段的值：截到第一个 NUL，按 UTF-8 宽松解码（坏字节换成 U+FFFD），
-/// 控制字符只保留制表、换行、回车，其余 C0 / C1 / DEL 和双向控制字符换成 "?"，
+/// 控制字符只保留制表、换行、回车，其余 C00 / C01 / DEL 和双向控制字符换成 "?"，
 /// 去掉尾部空白，最多 `max` 个字符。
 fn wav_text(bytes : BytesView, max~ : Int32) -> String {
   let mut n = 0
@@ -509,6 +509,7 @@ fn wav_parse_bext(layout : WavLayout, body : Bytes) -> Unit {
   let low = wav_u32(body, at=338, be~)
   let high = wav_u32(body, at=342, be~)
   if low >= 0L && high >= 0L {
+    // 64 位时间参考按无符号拼（高 32 位 ≥ 2^31 时有符号乘法会溢出）
     let reference = (high.reinterpret_as_uint64() << 32) |
       low.reinterpret_as_uint64()
     wav_push_tag(layout, key="bext.TimeReference", value=reference.to_string())
@@ -669,10 +670,17 @@ fn wav_report(
       } else {
         None
       }
-      match (wav_samples(layout), sample_rate) {
+      // 源采样数只算一次（wav_samples：非压缩且 data 完整按 data 字节 ÷ 块对齐、整帧向下取整；否则 fact 声明）：
+      // 时长沿用 B3 口径（含 0），每声道采样数按定义不填零（n > 0 才给）；两者都不乘声道
+      let source_samples : Int64? = wav_samples(layout)
+      match (source_samples, sample_rate) {
         (Some(n), Some(rate)) =>
           duration = Duration::make(units=n, timescale=rate.to_int64())
         _ => ()
+      }
+      let samples = match (source_samples, sample_rate) {
+        (Some(n), Some(_)) if n > 0L => Some(n)
+        _ => None
       }
       let data_bytes : Int64? = if layout.data_complete &&
         layout.data_start >= 0L {
@@ -701,6 +709,7 @@ fn wav_report(
           },
           sample_rate,
           bit_depth: wav_bit_depth(fmt),
+          samples,
         }),
       )
     }

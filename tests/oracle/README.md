@@ -32,7 +32,8 @@ moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.
 moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx diff --ours-json DIR   # 用已生成好的我们的 JSON（仓库外目录要加进策略 fs.read）
 moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx official  # 官方全表 × 语料 × mapping → .oracle/official_fields.tsv + 对账（表不入库，现生成）
 moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx explain   # 把 report.json 按分母逐项解释（也附在 report.md 末尾）
-moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx selftest  # 工装自测 89 条（有缓存或有能用的 26.12 程序时；没缓存也找不到能用的 26.12 时 87 条 + 真实表、附表两项明示跳过）：失败/无效 JSON/漏轨/漏字段/待核/派生量不能虚增覆盖率；语料标识、含空格路径、对照件缺证与结构、样本表、dump 的路径规则与写前核对、diff 兜底前的版本闸、找 MediaInfo 不探 PATH、报告附表只读缓存
+moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx selftest  # 工装自测完整入口（有缓存或有能用的 26.12 程序时；没缓存也找不到能用的 26.12 时真实表、附表两项明示跳过）：失败/无效 JSON/漏轨/漏字段/待核/派生量不能虚增覆盖率；语料标识、含空格路径、对照件缺证与结构、样本表、dump 的路径规则与写前核对、diff 兜底前的版本闸、找 MediaInfo 不探 PATH、报告附表只读缓存、ISO 音轨两条时长规则（G 组 15 条）、映射补接四行（H 组 16 条）、窄门兼容性（K 组 15 条）、坏值与缺值分开（L 组 14 条）、播放时长独立对比（P 组 15 条）、轨道配对（Q 组 14 条）、章节轨与可比 ID（R 组 16 条，含 R5 勘误输入）、轨种优先与 Other 子种（U 组 16 条）。**完整入口实跑 206 条全过（含真实官方表 1825 条目与附表缓存两项）；`--only-g` 子集 121 条。**
+moonx --experimental-policy tests/oracle/only_g.policy.json tests/oracle/oracle.mbtx selftest --only-g  # 只跑 G+H+K+L+P+Q+R+U 组 121 条：纯只读（只读 oracle.mbtx 与 mapping.tsv 两个文件、不建临时目录、不起进程、不探 PATH、不写任何文件），给限权独立复核用
 # 策略清单（两份都是 deny-by-default，按官方指南限权；fs 根按策略文件所在目录解析，必须是已存在的目录）：
 #   oracle.policy.json：fs 只读仓库、只写 tests/oracle/ 和 .oracle/；env 只从宿主继承 PATH；process 只放行四项——mediainfo（本机仓库绝对路径）、
 #     `false`、`echo`、`moon`；moon 只放行 `run src/cmd/main --target native -- --json` 这个精确前缀，别的 moon 子命令不起。
@@ -49,8 +50,10 @@ moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.
 #     没执行位、被策略拦、版本不对都算没用，真用的时候由版本闸判）→ 裸名 "mediainfo" 交给宿主 PATH 和策略放行。
 #   找的时候不起任何程序，真要用时才跑；起不来 / 退出码非零 / 没版本号 / 不是 26.12 都由版本闸拦成固定说法，不会静默换别的版本。
 #   各子命令的表现取决于「缓存在不在」和「有没有能用的 26.12」（隔离安装的 .oracle/bin/mediainfo 或 --mediainfo 显式带目录的，真用的时候起得来、版本对才算；裸名还要策略放行）：
-#   selftest：有缓存就核缓存（89 条，含真实表与附表实跑）；没缓存但有能用的 26.12 就现生成缓存再核（89 条）；
-#     没缓存又找不到能用的 26.12 → 「真实官方表」和「附表缓存」两项明示跳过、不算通过（87 条）；缓存坏了 → 明示「校验不过」并判失败（不替换）。
+#   selftest：有缓存就核缓存（完整入口，含真实表与附表实跑）；没缓存但有能用的 26.12 就现生成缓存再核；
+#     没缓存又找不到能用的 26.12 → 「真实官方表」和「附表缓存」两项明示跳过、不算通过；缓存坏了 → 明示「校验不过」并判失败（不替换）。
+#     完整入口实跑 206 条全过（真实表与附表缓存两项在内）；--only-g 子集 121 条。
+#     `selftest --only-g`：只跑 G+H+K+L+P+Q+R+U 组（ISO 音轨时长 15 条 + 映射补接 16 条 + 窄门兼容性 15 条 + 坏值与缺值分开 14 条 + 播放时长独立对比 15 条 + 轨道配对 14 条 + 章节轨与可比 ID 16 条 + 轨种优先与 Other 子种 16 条 = 121 条），不建临时目录、不起进程、不写文件——配 `only_g.policy.json`（只读两个文件）做限权独立复核。
 #   只有真要用 MediaInfo 又找不到能用的 26.12 时，dump、缺对照的 diff、没缓存的 official 才非零退出——固定说法、旧件不动；
 #     已有能用的 26.12 时三者照常：dump 现跑生成对照、缺对照的 diff 过版本闸后兜底、没缓存的 official 现生成缓存。有缓存的 official 只核缓存 sha256、不碰程序。
 #   diff / explain 的附表只读现成缓存，不探 PATH、不起 MediaInfo、不写缓存。缓存有效（sha256 对得上）时，diff 在固定 14 份样本、默认命令、
@@ -64,7 +67,7 @@ moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.
 
 ```bash
 moonx --experimental-policy tests/oracle/install.policy.json tests/oracle/install_mediainfo.mbtx --check   # v26.12，sha256 对上
-moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx selftest  # 89 条全过（有缓存或有能用的 26.12 程序时；没缓存也找不到能用的 26.12 时 87 条 + 两项跳过），不需要语料
+moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx selftest  # 完整套件（有缓存或有能用的 26.12 程序时；没缓存也找不到能用的 26.12 时真实表、附表两项跳过）。**完整入口实跑 206 条全过；`--only-g` 子集 121 条全过。** 不需要语料
 moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx official  # 现生成官方参数表（核 sha256）→ 对账
 moonx --experimental-policy tests/corpus/generate.policy.json tests/corpus/generate.mbtx   # 14 个样本（sha256 可复现）
 moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx dump && \
@@ -84,7 +87,7 @@ moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.
 | `checklist_<类>.tsv` ×7 | 容器 / 视频 / 音频 / 字幕 / 章节 / 标签 / 输出与接口 七类清单，分核心和长尾，做完一项勾一项 |
 | `expected/` | MediaInfo 26.12 对语料每个样本的 JSON 原样输出（`@ref` 只有文件名） |
 | `report.md` / `report.json` | 最近一次 diff 的报告：覆盖率、漏报、差异登记、多报、未验证 |
-| `oracle.mbtx` | 工装本身，MoonBit 脚本、只用标准库（dump / diff / official / explain / selftest）；`oracle.policy.json` 是官方限权策略（只读仓库、只写 tests/oracle/ 和 .oracle/；只放行 mediainfo、`false`、`echo` 和精确前缀的 `moon`） |
+| `oracle.mbtx` | 工装本身，MoonBit 脚本、只用标准库（dump / diff / official / explain / selftest）；`oracle.policy.json` 是官方限权策略（只读仓库、只写 tests/oracle/ 和 .oracle/；只放行 mediainfo、`false`、`echo` 和精确前缀的 `moon`）；`only_g.policy.json` 是 `selftest --only-g` 的只读策略（只读 `oracle.mbtx` 与 `mapping.tsv` 两个文件、零写、零进程、零环境），供限权独立复核 |
 | `official/SOURCES.md` | 官方出处、tag、指纹、再分发条件、再生成命令。**参数表全文不入库**（上游文本，BSD-2-Clause），`oracle.mbtx official` 用隔离安装的二进制现生成到 `.oracle/` 并核 sha256 |
 | `.oracle/official_fields.tsv`（不入库） | 官方全表每个参数：语料出现次数、是否已映射、类别、层级（核心 / 长尾 / 未定）、状态 |
 | `install_mediainfo.mbtx` | 隔离安装脚本（`install.policy.json` 限权），版本和 sha256 钉死；只装仓库内目录，已有安装不覆盖；已有二进制先核 sha 才执行（sha 对但没执行位也不改权限）、路径有软链不装、分段 / 缓存 / `.new` 遇同名软链或目录一律拒不覆盖、分段拼到独占临时文件核过 sha 才发布成正式缓存名、挂载 / 展开只用本次独占的私有目录、展开完立刻卸载再做别的、不删不改任何已有文件、挂载失败即停、卸载失败留挂载点并点名、新二进制核过 sha 才给执行位、不去除系统标记 |
@@ -165,15 +168,58 @@ moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.
 - 当前差异不归因、只列数。码率——正式对照里码率行共 36 行：**相等 28**（视频轨 9、音频轨 9、文件总码率 10），
   **不同 6**（全在两份分片 fMP4：音轨 MediaInfo 69000 / 我方 69734，视频 308437 / 308441，
   总码率 fmp4_frag.mp4 388504 / 388450、fmp4_sep_moof.mp4 388757 / 388703），**漏报 2**（字幕轨一条、截断音轨一条，见下）。
-  字幕轨码率：双方都是 64 bps，但映射未接入对照（`Text.BitRate → -`），记漏报、不加分。
-  时长——映射按源时长（`track.duration`）：8 条音轨 MediaInfo 报 2.000、我方源时长 89224/44100 ≈ 2.023（如 hevc_mp4.mp4）；
-  我方另有播放时长 `playback_duration`（同例 88200/44100 = 2.000）单列在 JSON、未进映射。
+  字幕轨码率：映射接我方 subtitle 轨 `bitrate`（新版 14 件实测 64 = MI 64，记 equal；只按 MI Text 轨配我方 subtitle 轨，不串别的轨）。
+  映射补接（四行，只接我方 JSON 已有的事实、不改产品），**全部经 compare_row 窄门、只在可靠 ISO 轨上改判，显式值优先，其余保根原判定**：
+  `Video.FrameCount ← track.sampling.samples`（窄门：容器 isobmff ∧ kind=video——ISO BMFF 视频轨一个 sample 就是一帧，规范定义；非 ISO / sampling 为 null 记漏报不猜）；
+  `Other.Format`（mapping 行仍接 `track.codec`；窄门：容器 isobmff ∧ kind=timecode ∧ codec_id=tmcd ∧ 显式 codec 为 null 时临时接 codec_id，text_map 后对 MI "QuickTime TC"；
+  显式 codec 有值优先；非 ISO / data 轨 / codec_id≠tmcd 保 track.codec=null → missing）；
+  `Other.FrameRate`（mapping 行仍接 `track.frame_rate`；窄门：同上可靠 tmcd 轨 ∧ 显式 frame_rate 不可分辨〔缺 / Int / den 0〕时临时接 timescale 走 tc_rational——与 FrameRate_Num 同源；
+  显式 frame_rate 可分辨则优先比对；非 ISO / 非 tmcd 保 track.frame_rate → missing）；
+  `Text.BitRate ← track.bitrate`。
+  **不接**：`FrameRate_Mode ← sampling.constant_interval`（那是解码间隔是否固定，不是呈现 CFR/VFR）、`Audio.SamplingCount/FrameCount/FrameRate ← audio.samples`
+  （新版 14 件音轨 samples 全是 null，且 MI 的 SamplingCount 88200/89214 与源时长 89224 不同一口径）、日期与应用名（我方无字段）。
+  selftest H 组 16 条覆盖四行正反例；K 组 15 条覆盖窄门的兼容性（显式 frame_rate / codec 优先、matroska / MXF 非 ISO 不接、kind=data 不接、codec_id≠tmcd 不接、零分母、非目标零变化）；
+  **L 组 14 条（后续修订）覆盖坏值与缺值分开**：显式 frame_rate den 0 / 整数 / 字符串 → pending（不借 timescale 判 equal）；MI 无值时仍 na；缺键 / null 正控回退 tc_rational；显式 50/2 约分后与 MI 25/1 同源 equal、显式 24/1 对 MI 25 时 FrameRate 与 Num/Den 三行同源 diff；
+  非 ISO（riff / matroska）+ tmcd 轨和 ISO 非 tmcd 轨的 Num/Den 不得经 fps 第二次回退误判；显式 codec 数字 / 对象 → Format pending；非时码 / 音频 / 视频 / 字幕行逐行不变。
+  **K1b 勘误**：原断言「den=0 坏值 → 回退 tc_rational → equal 25.000」把坏值当缺值，是错误预期；改为严格 pending，原版（M2 原件）失败记录留 验证记录/04_firstfail。
+  **P 组 15 条（后续修订）覆盖播放时长独立对比**：M3 的 `duration_ms_iso` 分支要求 mapping 路径 `track.duration` 存在才接播放值——源时长缺键 / null 时播放值被跳过，`Audio.Duration` 记 missing（漏比）。修复只去掉这一个前置条件（实现 diff 恰一行）。P7「无编辑表」措辞勘误：只是输入 `playback_duration` 键缺，工装看不到 elst，不推断编辑表。
+  **Q 组 14 条（后续修订）覆盖轨道配对**：M4 的 `compare_sample` 用**全局下标**配对（MI 非 General 轨在 `mi_media` 里的位置直接索引 `our_tracks`），不看轨种、不看 ID——串种、顺序互换、同形轨、漏首轨都会错认。
+  修法 `pair_tracks`：① 只在同种之间配（MI `@type` ↔ 我方 `kind`：video↔Video、audio↔Audio、subtitle↔Text、timecode/data/chapter↔Other）；② 种内按「可比且两边都唯一」的 ID 一一配（MI `ID` 字符串、我方 `id` 整数转十进制；复合 ID 原样不拆）；③ 剩余按种内实际出现顺序；④ 一条我方轨只用一次；⑤ ID 冲突退顺序不硬配；⑥ 我方多出的轨不产 extra 行（分母不膨胀）。
+  反例：MI 只 Audio / 我方只 video（同 ID 同时长）→ missing 不串种（Q1/Q1b）；MI [Video, Audio] 我方漏首轨只剩 audio → Audio 能比（Q2）；顺序互换各自正确（Q2b）；同形音轨 ID 均 1 先等后异（Q3）；同种异 ID 互换按 ID（Q4）；同 ID 异种按种+ID（Q5）；重复 ID 退顺序（Q6）；缺 ID 按顺序（Q7）；双缺 na（Q8）；我方多轨不膨胀（Q9）；通配行 `*@type` 也按种（Q10）；配对后 ISO 时长规则仍生效（Q11）；分母逐例核（Q12）。
+  **G7 勘误**：原断言「容器 ISO 但轨 kind=data → Duration diff」是全局下标把 data 轨错配给 Audio 行的产物；按种不配后正确结果是 Duration missing、Source_Duration missing。原版失败留 `m4_original` + `验证记录/05_prefail`。
+  **R 组 15 条（后续修订）覆盖章节轨配对 + 可比 ID 不冲突 + 多余轨诊断**：
+  ① M5 的 `mi_type_of_kind` 把 chapter 归 Other，但 mapping:32 写的是 **Menu→chapter** → Menu 组配不到我方 chapter 轨，章节轨 codec 与通配 `@type` 丢配（完整入口 F2 四条在 M4 过、M5 丢两条），且 chapter 挤进 Other 组抢 timecode / data 的位。修：chapter→Menu。章节表伪轨（Menu `@typeorder=2`）不当实轨、不进通配、不抢 Other（R11）。
+  ② 澄清令：**可比 ID 不可冲突**——参考给唯一数字 ID 且本组能按编号对应时，若缺了某一条，不得拿无编号或另一个明确不同编号的轨补位得分（R8：参考 A2/A3 对我方 [无ID, a3] → a3 equal、A2 missing；R8b：参考 A2/A3 对我方 a7/a8 时长全对 → 两行 missing）。M5 的第③步「剩余按顺序」会补位，修为：**MI 侧无可比唯一 ID 的轨才走顺序配**（任意未用轨）；有唯一 ID 而缺号的保持 None。MI 全无 ID 的格式仍按顺序（Q7 / R9b 不误伤）；重复 ID / 复合串 ID 判「不可比」走顺序（Q3 / Q6 / R12 原语义不变）。
+  ③ R1–R4 = 完整入口 F2 四断言**原样挪到 only-g 可达处**（期待一字不改）；完整入口那四个 push 删掉不重复计数，夹具留给 F3 / F4。
+  ④ R10：MI 两轨我方漏一轨多一轨 → 缺轨 missing、多余轨不产 extra 行、分母不膨胀（Q9 口径不变）。多余轨的「匹配诊断」出口：现有 RowResult 无此字段，**不新增对外格式**——如实记观察（README 区说明），留待定夺。
+  反例：Other 内 timecode/data 不互顶（R5）；同种同值唯一 ID 相异按 ID（R6）；四种混排全乱序（R7）；缺 ID 插前面（R9）；分母核（R13）。
+  **R5 勘误（后续修订）**：原夹具两条参考都写成 `Type=Time code`（M6 原件 5191–5194 行），并不能证明「timecode 与 data」不互顶。原件留 `m6_original/`；本副本第二条改为 `Type=Other`（非时码）并**结构断言**两边 `mi_kind=[timecode, data]`（新增 1 条），原 ID 行断言一字不改。R 组 15 → 16 条。
+  **U 组 16 条（后续修订）覆盖两处共用根因**：
+  ① **配对先按明确轨种，种内只认唯一可比纯数字编号**：`track_id_text` 改为只认纯数字——复合串（`189-128`、`1-Material`）、空串、缺键都算「不可比」→ 走种内顺序（M6 把它们当可比 ID 硬配，配不上就整轨 missing：proof2 T1/T2/T2c 坐实）。MI 有唯一数字号却找不到同号 → **不补位**（第 46 次澄清令保留）；复合串 / 缺号 / 重复号不可据以硬配，剩余同种按出现顺序逐条用一次；ID 原样比较（`189-128` 与 `189` 不同号，不截断、不按时长 / 编解码挑轨）。
+  ② **Other 组按 `mi_kind` 分 timecode / data**：两条轨子种不同就不进同一候选池——②③ 两步都加子种守卫；无同子种候选 → None（missing），分母不虚增。通配行与带类型行同策略（都走 `pair_tracks`）。
+  | 断言 | 场景（合成） | 期望 |
+  |---|---|---|
+  | U01 | MPEG-PS Audio `ID="189-128"` ↔ 我方 audio 189 | ID diff 不伪等；Format / Duration equal；通配 equal |
+  | U02/U02c | MXF Other `1-Material`/`1-Source` ↔ timecode 1/1（`package_role` 轨下、配对不读） | ID diff×2；Duration 顺序 equal；互换后各 diff（异值不假等） |
+  | U03 | Other 无号反序 [tc 2.0, data(Type=Other) 3.0] ↔ [data4, tc3] | 按各自种类对齐：Duration / 通配各 equal；`Other.Type` 第二行如实 diff（`tc_type` 表未登记 `Other`） |
+  | U04a/U04b/U04c | 同号异种：号对种对 / 号反种反 / MI 侧同号异种 | U04a 各 equal；U04b 两行 missing（不错用同号异种）；U04c MI 侧重复号不可比 → 各按种类顺序 equal |
+  | U05 | 只有 data 对 Time code（同号同时长） | Duration / 通配 / Type / ID 全 missing（不得以相等时长得分） |
+  | U06 | 双时码对一时码一数据 | tc3 equal；tc4 missing（不冒配 data4）；分母恰 2 |
+  **U04c 文案勘误**：断言名写「同号异种算重复」——代码实际按**子种分别判唯一**（tc ID3 在 timecode 子种内唯一、data ID3 在 data 子种内唯一），两条各自可按号配到同子种同号的我方轨；U04c 实测两行 equal 正是这个结果，不是「重复退顺序」。名字不改（断言体与结果一致），以此说明为准。
+  **K8b-2 勘误**：旧断言「K4 kind=data 除 Type/@type/Num/Den 外逐行同」的前提是 data 轨顶了 Time code 轨的位（ID/Duration/FrameCount 仍 equal）。新口径下 MI Time code 轨配不到我方 data 轨 → 这三行应为 **missing**。本副本改为显式断言三行 missing + 其余排除行外逐行同（新增 `rows_equal_outside_h_extra`，原三参入口转调、其它 31 处调用零改）。
+  两行各自按实际值判、compare_row 的 extra / na / pending 分支不改：源缺键 / null + 播放 2.000 → Duration equal 2.000、Source_Duration missing；播放 2.023 ≠ MI 2.000 → diff；播放有效零 → equal 0.000（零合法）；播放不可辨 → Duration pending（原口径）；非 ISO（riff / matroska）与非音轨不接；MI 无值 + 我方播放有效 → Duration **extra**（多报单列、保留值）；MI 无值 + 我方源有效 → Source_Duration extra；双方全缺才两行 na。初版 P4/P5b 写成「两行 na」是错的，按 compare_row 原分支校准，初版失败留 验证记录/04/05。
+  时长——MediaInfo 的 `Audio.Duration` 是**播放时长**（按有效编辑表在影片时间线上的总长），`Source_Duration` 是**源时长**（mdhd）；
+  我方 `track.duration` 是源时长、`playback_duration` 是播放时长。映射（`duration_ms_iso` / `duration_ms_iso_src`）只在**可靠 ISO 音轨**上改判（前提：该 MI Audio 轨已按 Q 组规则配到我方 audio 轨——配不上就是 missing，不借别种轨）：
+  容器 `kind=isobmff` 且轨 `kind=audio`，且对应时长 `{units, timescale}` 可分辨（timescale > 0、units ≥ 0）时，Duration 换 `playback_duration` 比、
+  Source_Duration 临时接 `track.duration` 比；ISO 音轨但播放时长不可辨（null / 坏时间基 / 负值 / 缺键 / 旧 schema）→ Duration 记**待核**（进分母、不给相等，
+  源恰等于 MI 播放与源异同权，不拿源顶替）；非 ISO 容器 / 非音轨两条规则都维持原判定（Source_Duration 根未映射，MediaInfo 没报就 na、报了就 missing）。
+  判据只认结构事实，不按时长值选字段。selftest G 组 15 条合成用例覆盖这些分支；H 组 16 条覆盖映射补接四行的正反例（缺失 / 错值 / 错误轨 / 零分母 / 非 tmcd / 非目标零变化）；K 组 15 条覆盖窄门兼容性（显式值优先、非 ISO / data 轨 / 非 tmcd 不接）；L 组 14 条覆盖坏值与缺值分开（显式坏值 → pending、缺 / null → 回退、三行同源、fps 回退只认 ISO tmcd）；P 组 15 条覆盖播放时长独立对比（源缺键 / null 不漏比、零合法、MI 无值走 extra / na、非 ISO / 非音轨不接）；Q 组 14 条覆盖轨道配对（按种 + 唯一 ID + 顺序，不串种、不错认、同形不复用、分母不膨胀）；R 组 16 条覆盖章节轨（chapter→Menu）、可比 ID 不冲突（缺号不补位、无 ID 走顺序、重复 ID 原语义）与 R5 勘误输入；U 组 16 条覆盖轨种优先（Other 内 timecode / data 分池）与纯数字可比 ID（复合串 / 缺号 / 重复号不硬配）。`selftest --only-g` 可单独只读复跑八组（121 条）；完整入口本轮未执行、总数未核。
 - 未测：真实联网下载（本轮全部离线、用已核 sha 的本地缓存）；安装脚本的挂载窗口内异常、私有目录删不掉两种离线注入；
   mdat `size=0` 非尾、实拍素材、macOS 以外平台重跑。`trunc_mdat_last_byte` 的音轨码率为空（载荷截断），记漏报。
   dump 写到一半失败（磁盘满 / 断电）没注入，只保证写前校验、不承诺回滚；语料目录里指向普通文件的软链会被当普通样本读进去。
   策略模板只限脚本自己的文件访问，不隔离子进程（官方指南：策略只授权子进程，子进程本身的权限由宿主控制）——
   MediaInfo 能读到哪由宿主决定，所以只用可信的样本和程序；这条本轮没改。
-- 工装自测 `oracle.mbtx selftest` 89 条全过（有缓存或有能用的 26.12 程序时；没缓存也找不到能用的 26.12 时 87 条全过、「真实官方表」与「附表缓存」两项明示跳过不算通过；缓存坏了判失败、不替换；命令失败、输出不是 JSON、文件不存在、漏轨、漏字段、轨道类型错位、没登记的键、
+- 工装自测 `oracle.mbtx selftest`：**完整入口实跑 206 条全过**（有缓存与隔离安装的 26.12 程序时含「真实官方表」与「附表缓存」两项；没缓存又找不到能用的 26.12 时这两项明示跳过不算通过；缓存坏了判失败、不替换）；`--only-g` 子集 121 条全过（G15 / H16 / K15 / L14 / P15 / Q14 / R16 / U16）；命令失败、输出不是 JSON、文件不存在、漏轨、漏字段、轨道类型错位、没登记的键、
   章节表、待核、派生量缺依据、四口径对账加总、重复规则 / 多覆盖反例；另加的回归：语料标识、命令模板拆词、路径脱敏、
   对照件缺证判定、对照件名核对、对照件结构（General 按原串精确匹配、首尾空白与重复都拒、未知类型保留）、
   失败说明不拼原始输出、标签、默认路径里的 `./` 与重复斜线、样本表读取、目录入口不抛原始异常、`--sample` 名字回显、
