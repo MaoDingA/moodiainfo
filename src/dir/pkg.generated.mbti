@@ -1,0 +1,153 @@
+// Generated file, DON'T EDIT IT
+package "MaoDingA/moodiainfo/dir"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn detect_package(Array[String]) -> DirDetect
+
+pub let dir_schema_version : String
+
+pub fn normalize_path(String) -> String?
+
+pub fn package_to_json(PackageSummary) -> @json.Json
+
+pub fn package_to_json_string(PackageSummary, indent? : Int32) -> String
+
+pub fn package_to_text(PackageSummary) -> String
+
+pub fn parse_bdmv_header(Bytes) -> BdmvHeader?
+
+pub fn parse_dvd_ifo_header(Bytes) -> DvdIfoHeader?
+
+pub fn parse_xml(Bytes, limits? : XmlLimits) -> XmlSummary?
+
+pub fn summarize_p2_clip(Bytes, limits? : XmlLimits) -> ClipSummary?
+
+pub fn summarize_package(Array[String], Array[(String, Bytes)]) -> PackageSummary
+
+pub fn summarize_xdcam_mediapro(Bytes, container? : String, limits? : XmlLimits) -> Array[MaterialEntry]?
+
+pub fn xml_first_attr(XmlSummary, String, String) -> String?
+
+pub fn xml_first_child_text(XmlSummary, String) -> String?
+
+pub fn xml_first_text(XmlSummary, String) -> String?
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct BdmvHeader {
+  format : String
+  version : String
+  section_length : Int64?
+  indexes_length : Int64?
+  play_item_count : Int32?
+  mark_count : Int32?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ClipSummary {
+  clip_name : String?
+  duration : String?
+  frame_rate : String?
+  edit_unit : String?
+  video : String?
+  audio : String?
+  xml_truncated : Bool
+  xml_stop_reason : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DirConfidence {
+  Confirmed
+  Candidate
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DirDetect {
+  kind : DirKind
+  root : String
+  confidence : DirConfidence
+  markers : Array[DirMarker]
+  markers_total : Int32
+  rejected_paths : Array[String]
+  rejected_total : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DirKind {
+  Bdmv
+  DvdVideo
+  P2
+  Xdcam
+  Unknown
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DirMarker {
+  path : String
+  role : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DvdIfoHeader {
+  format : String
+  version : String?
+  title_set_count : Int32?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MaterialEntry {
+  index : Int32
+  path : String?
+  kind : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackageSummary {
+  schema_version : String
+  kind : DirKind
+  root : String
+  confidence : DirConfidence
+  markers : Array[DirMarker]
+  markers_total : Int32
+  rejected_paths : Array[String]
+  rejected_total : Int32
+  bdmv_headers : Array[(String, BdmvHeader)]
+  ifo_headers : Array[(String, DvdIfoHeader)]
+  clip : ClipSummary?
+  materials : Array[MaterialEntry]
+  skipped : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct XmlElement {
+  name : String
+  attrs : Array[(String, String)]
+  text : String
+  depth : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct XmlLimits {
+  max_bytes : Int32
+  max_depth : Int32
+  max_nodes : Int32
+}
+pub fn XmlLimits::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct XmlSummary {
+  elements : Array[XmlElement]
+  truncated : Bool
+  stop_reason : String?
+}
+
+// Type aliases
+
+// Traits
