@@ -84,6 +84,10 @@ fn sb_wellformed(xml : String) -> Result[String, String] {
           if end < 0 {
             return Err("注释未闭合")
           }
+          // XML 1.0：`<!--` 与 `-->` 之间不得出现 `--`（注释体自己不能含连续连字符）
+          if xml[i + 4:i + 4 + end].contains("--") {
+            return Err("注释体内含 --")
+          }
           i += 4 + end + 3
           continue
         }
@@ -226,6 +230,38 @@ fn sb_wellformed(xml : String) -> Result[String, String] {
 
 ///|
 test "wellformed checker: accepts nested, prefixed, self-closing and entities; rejects the broken shapes" {
+  // 注释：合法体通过；体内含 `--` 或未闭合都拒绝（XML 1.0）
+  assert_eq(
+    sb_wellformed(
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<r><!--a-b--></r>\n",
+    ),
+    Ok("r"),
+  )
+  assert_eq(
+    sb_wellformed(
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<r><!--a--b--></r>\n",
+    ),
+    Err("注释体内含 --"),
+  )
+  assert_eq(
+    sb_wellformed(
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<r><!--a---b--></r>\n",
+    ),
+    Err("注释体内含 --"),
+  )
+  // `a- --b` 里 `--b` 仍是两个连字符：同样拒绝；`a- -b` 才合法
+  assert_eq(
+    sb_wellformed(
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<r><!--a- --b--></r>\n",
+    ),
+    Err("注释体内含 --"),
+  )
+  assert_eq(
+    sb_wellformed(
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<r><!--a- -b--></r>\n",
+    ),
+    Ok("r"),
+  )
   assert_eq(
     sb_wellformed(
       "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<a:root xmlns:a=\"u\"><b x=\"&quot;&amp;&lt;\">t &amp; u</b><c/></a:root>\n",

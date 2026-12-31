@@ -269,6 +269,21 @@ fn XmlWriter::leaf_opt(
 }
 
 ///|
+/// 注释节点：XML 1.0 不允许注释内出现 `--`。单遍替换对奇数个连续连字符会留下 `--`（`a---b` → `a- --b`），
+/// 所以反复替换直到不含 `--`（每轮都让连续连字符减少，必终止）；结尾的 `-` 补一个空格；剔除非法码点。
+fn XmlWriter::comment(self : XmlWriter, text : String) -> Unit {
+  let mut cleaned = xml_strip_illegal(text)
+  while cleaned.contains("--") {
+    cleaned = cleaned.replace_all(old="--", new="- -")
+  }
+  let body = if cleaned.has_suffix("-") { cleaned + " " } else { cleaned }
+  self.indent()
+  self.out.write_string("<!--")
+  self.out.write_string(body)
+  self.out.write_string("-->\n")
+}
+
+///|
 /// 完工：返回整段文本。
 fn XmlWriter::finish(self : XmlWriter) -> String {
   self.out.to_string()

@@ -92,6 +92,14 @@ fn revtmd_document(report : @moodiainfo.Report) -> String {
           Some(false) => w.leaf("fullRange", "false")
           None => ()
         }
+        // 规范简称与范围（full / limited）：reVTMD 0.1 本身没有色彩元素，<color> 与 *Name 都是本库的扩展节点（README 标明）
+        std_color_names_each(
+          c,
+          fn(name) { revtmd_name(w, "primariesName", name) },
+          fn(name) { revtmd_name(w, "transferName", name) },
+          fn(name) { revtmd_name(w, "matrixName", name) },
+          fn(name) { w.leaf("range", name) },
+        )
         w.close("color")
       }
     }
@@ -220,4 +228,13 @@ fn revtmd_document(report : @moodiainfo.Report) -> String {
   w.close("video")
   w.close("revtmd")
   w.finish()
+}
+
+///|
+/// 名称子元素（有名字才写）
+fn revtmd_name(w : XmlWriter, tag : String, name : String?) -> Unit {
+  match name {
+    Some(n) => w.leaf(tag, n)
+    None => ()
+  }
 }

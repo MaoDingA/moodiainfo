@@ -397,3 +397,132 @@ fn std_tmcd_timecode(t : @moodiainfo.TimecodeTrack) -> String? {
     "\{two(seconds / 3600L)}:\{two((seconds % 3600L) / 60L)}:\{two(seconds % 60L)}\{sep}\{two(frame)}",
   )
 }
+
+///|
+/// ITU-T H.273 表 2（colour primaries）码 → 规范简称（与 ffprobe 的 color_primaries 同名）。
+/// 0 / 3 / 13..21 / 23 保留、2 unspecified（整数条目已写 2，不再起名）、表外 → None。
+fn std_color_primaries_name(code : Int32) -> String? {
+  match code {
+    1 => Some("bt709")
+    4 => Some("bt470m")
+    5 => Some("bt470bg")
+    6 => Some("smpte170m")
+    7 => Some("smpte240m")
+    8 => Some("film")
+    9 => Some("bt2020")
+    10 => Some("smpte428-1")
+    11 => Some("smpte431-2")
+    12 => Some("smpte432-1")
+    22 => Some("ebu3213")
+    _ => None
+  }
+}
+
+///|
+/// ITU-T H.273 表 3（transfer characteristics）码 → 规范简称（与 ffprobe 的 color_transfer 同名）。
+fn std_color_transfer_name(code : Int32) -> String? {
+  match code {
+    1 => Some("bt709")
+    4 => Some("bt470m")
+    5 => Some("bt470bg")
+    6 => Some("smpte170m")
+    7 => Some("smpte240m")
+    8 => Some("linear")
+    9 => Some("log100")
+    10 => Some("log316")
+    11 => Some("iec61966-2-4")
+    12 => Some("bt1361e")
+    13 => Some("iec61966-2-1")
+    14 => Some("bt2020-10")
+    15 => Some("bt2020-12")
+    16 => Some("smpte2084")
+    17 => Some("smpte428-1")
+    18 => Some("arib-std-b67")
+    _ => None
+  }
+}
+
+///|
+/// ITU-T H.273 表 4（matrix coefficients）码 → 规范简称（与 ffprobe 的 color_space 同名）。
+fn std_color_matrix_name(code : Int32) -> String? {
+  match code {
+    0 => Some("gbr")
+    1 => Some("bt709")
+    4 => Some("fcc")
+    5 => Some("bt470bg")
+    6 => Some("smpte170m")
+    7 => Some("smpte240m")
+    8 => Some("ycgco")
+    9 => Some("bt2020nc")
+    10 => Some("bt2020c")
+    11 => Some("smpte2085")
+    12 => Some("chroma-derived-nc")
+    13 => Some("chroma-derived-c")
+    14 => Some("ictcp")
+    _ => None
+  }
+}
+
+///|
+/// 色彩范围：full / limited（H.273 的 video_full_range_flag）
+fn std_color_range_name(full_range : Bool) -> String {
+  if full_range {
+    "full"
+  } else {
+    "limited"
+  }
+}
+
+///|
+/// 把色彩四元组的名称分发给四个写入器（名称在 H.273 表内才给；`range` 只在 full_range 存在时给）。
+fn std_color_names_each(
+  c : @moodiainfo.ColorInfo,
+  write_primaries : (String?) -> Unit,
+  write_transfer : (String?) -> Unit,
+  write_matrix : (String?) -> Unit,
+  write_range : (String) -> Unit,
+) -> Unit {
+  write_primaries(c.primaries.bind(std_color_primaries_name))
+  write_transfer(c.transfer.bind(std_color_transfer_name))
+  write_matrix(c.matrix.bind(std_color_matrix_name))
+  match c.full_range {
+    Some(full) => write_range(std_color_range_name(full))
+    None => ()
+  }
+}
+
+///|
+/// MPEG-7 的色彩注释：`<!-- color primaries: bt2020 (H.273 9); color transfer: smpte2084 (H.273 16); ... -->`。
+/// 表外码写 `code 200`；一个事实都没有 → 不写。
+fn std_color_comment(w : XmlWriter, color : @moodiainfo.ColorInfo?) -> Unit {
+  let c = match color {
+    None => return
+    Some(c) => c
+  }
+  let parts : Array[String] = []
+  let item = fn(
+    label : String,
+    code : Int32?,
+    name : (Int32) -> String?,
+  ) -> Unit {
+    match code {
+      None => ()
+      Some(v) =>
+        match name(v) {
+          Some(n) => parts.push("\{label}: \{n} (H.273 \{v})")
+          None => parts.push("\{label}: code \{v} (H.273)")
+        }
+    }
+  }
+  item("color primaries", c.primaries, std_color_primaries_name)
+  item("color transfer", c.transfer, std_color_transfer_name)
+  item("color matrix", c.matrix, std_color_matrix_name)
+  match c.full_range {
+    Some(full) => parts.push("color range: \{std_color_range_name(full)}")
+    None => ()
+  }
+  if parts.is_empty() {
+    return
+  }
+  w.comment(parts.join("; "))
+}

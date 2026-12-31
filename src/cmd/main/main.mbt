@@ -6,6 +6,7 @@
 ///   moon run src/cmd/main --target native -- <文件>...       逐个打印中文媒体报告
 ///   moon run src/cmd/main --target native -- --disc <目录>   识别 Blu-ray / DVD-Video 盘目录（文本）
 ///   moon run src/cmd/main --target native -- --json --disc <目录>   同上，JSON
+///   moon run src/cmd/main --target native -- --help | -h        打印完整帮助（退出码 0，不读文件；`--` 之后的 --help 仍是路径）
 ///   moon run src/cmd/main --target native -- --standard=<pbcore|ebucore|fims|niso-mix|revtmd|mpeg7> <文件>   外部标准 XML
 ///   moon run src/cmd/main --target native -- --lang=<en|zh> <文件>         多语言文本（i18n 子包）
 ///   moon run src/cmd/main --target native -- --template=<节;模板> <文件>    或 --template-file=<路径>：自定义模板
@@ -37,6 +38,11 @@ async fn dn_main_dispatch(
   out : (String) -> Unit,
   err : (String) -> Unit,
 ) -> Int32 {
+  // `--help` / `-h`（`--` 之前）：帮助优先于一切参数，不读文件，退出码 0；`--` 之后的仍是路径（见 r2c_help.mbt）
+  if cli_wants_help(args) {
+    out(cli_help_text())
+    return 0
+  }
   // 外部标准 / 多语言 / 模板 / 追踪：只有明确出现本组选项才进这里；本组内互斥与跨组互斥都在 r4c_run 里报
   match r4c_parse(args) {
     Err(message) => {

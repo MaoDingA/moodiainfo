@@ -175,6 +175,14 @@ fn fims_document(report : @moodiainfo.Report) -> String {
           std_opt_i32(c.matrix),
         )
         fims_tech_boolean(w, label="color full range", c.full_range)
+        // 规范简称：FIMS 1.3 的 videoFormat 没有把握得准的原色 / 传递 / 矩阵元素，名称仍走 bmTechnicalAttributeString
+        std_color_names_each(
+          c,
+          fn(name) { fims_tech_string(w, label="color primaries", name) },
+          fn(name) { fims_tech_string(w, label="color transfer", name) },
+          fn(name) { fims_tech_string(w, label="color matrix", name) },
+          fn(name) { fims_tech_string(w, label="color range", Some(name)) },
+        )
       }
     }
     match v.sampling {

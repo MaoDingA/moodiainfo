@@ -152,6 +152,15 @@ fn ebu_video_format(w : XmlWriter, v : @moodiainfo.VideoTrack) -> Unit {
         std_opt_i32(c.matrix),
       )
       ebu_tech_boolean(w, label="color full range", c.full_range)
+      // 规范简称：EBUCore 1.10 的 videoFormat 有 colorimetry 元素，但其取值是受控词表而非 H.273 名，
+      // 把握不足，名称仍走 technicalAttributeString（README 标明）
+      std_color_names_each(
+        c,
+        fn(name) { ebu_tech_string(w, label="color primaries", name) },
+        fn(name) { ebu_tech_string(w, label="color transfer", name) },
+        fn(name) { ebu_tech_string(w, label="color matrix", name) },
+        fn(name) { ebu_tech_string(w, label="color range", Some(name)) },
+      )
     }
   }
   match v.sampling {

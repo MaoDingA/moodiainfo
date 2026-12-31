@@ -28,6 +28,9 @@ fn mpeg7_visual_coding(w : XmlWriter, v : @moodiainfo.VideoTrack) -> Unit {
     Some(ar) => attrs.push(("aspectRatio", ar))
     None => ()
   }
+  // 色彩：MPEG-7 的 MediaFormat 没有色彩原色 / 传递 / 矩阵元素（ColorDomain 是受控词表，不是 H.273 名），
+  // 用注释节点如实记（任务允许的诚实注释），不编造元素；一个色彩事实都没有时不写
+  std_color_comment(w, v.color)
   if attrs.is_empty() {
     return
   }

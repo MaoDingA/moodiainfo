@@ -273,6 +273,8 @@ fn sb_mp4_file(
   with_tags~ : Bool = true,
   width~ : Int32 = 1920,
   height~ : Int32 = 1080,
+  color~ : (Int32, Int32, Int32, Bool) = (1, 1, 1, true),
+  with_color~ : Bool = true,
 ) -> Bytes {
   let created = sb_created_1904()
   let modified = created + 3600
@@ -293,7 +295,12 @@ fn sb_mp4_file(
             sb_be32(1) +
             sb_box(
               "avc1",
-              sb_visual_head(width, height) + sb_nclx(1, 1, 1, true),
+              sb_visual_head(width, height) +
+              (if with_color {
+                sb_nclx(color.0, color.1, color.2, color.3)
+              } else {
+                b""
+              }),
             ),
           ) +
           sb_stsc() +
@@ -987,4 +994,204 @@ async test "zero video dimensions: every standard stays well-formed and omits wi
   )
   assert_true(mp7.contains("<Frame rate=\"29.97003\"/>"))
   assert_false(mp7.contains("aspectRatio"))
+}
+
+///|
+/// 六标准 XML 的色彩三元组：整数码条目保留，另按 ITU-T H.273 规范简称写出（HDR10：bt2020 / smpte2084 / bt2020nc / limited；
+/// HLG：bt2020 / arib-std-b67 / bt2020nc）；无色彩时不出现任何色彩条目。NISO-MIX 有意不写（受控词表口径，见 README）。
+async test "color triplets: H.273 names alongside integer codes across six standards; HDR10 and HLG; no color means no color tags" {
+  let hdr10 = sb_probe(sb_mp4_file(color=(9, 16, 9, false)))
+  let hlg = sb_probe(sb_mp4_file(color=(9, 18, 9, false)))
+  let plain = sb_probe(sb_mp4_file(with_color=false))
+  guard stdt_video_color(hdr10) is Some(c10) else {
+    fail("HDR10 夹具应有色彩")
+  }
+  assert_eq(c10.primaries, Some(9))
+  assert_eq(c10.transfer, Some(16))
+  assert_eq(c10.matrix, Some(9))
+  assert_eq(c10.full_range, Some(false))
+  guard stdt_video_color(hlg) is Some(chlg) else {
+    fail("HLG 夹具应有色彩")
+  }
+  assert_eq(chlg.transfer, Some(18))
+  guard stdt_video_color(plain) is None else {
+    fail("无 colr 的夹具不应有色彩")
+  }
+
+  // 六种标准的输出（含注释节点）都要过严格良构校验
+  let renders : Array[(String, (@moodiainfo.Report) -> String)] = [
+    ("pbcore", fn(r) { @standards.render_pbcore(r) }),
+    ("ebucore", fn(r) { @standards.render_ebucore(r) }),
+    ("fims", fn(r) { @standards.render_fims(r) }),
+    ("niso-mix", fn(r) { @standards.render_niso_mix(r) }),
+    ("revtmd", fn(r) { @standards.render_revtmd(r) }),
+    ("mpeg7", fn(r) { @standards.render_mpeg7(r) }),
+  ]
+  for (name, render) in renders {
+    for (label, report) in [("HDR10", hdr10), ("HLG", hlg), ("no-color", plain)] {
+      match sb_wellformed(render(report)) {
+        Ok(_) => ()
+        Err(message) => fail("\{name} / \{label} 应良构：\{message}")
+      }
+    }
+  }
+  // PBCore 2.1：既有整数条目保留，名称走 essenceTrackAnnotation（XSD 没有 ColorSpace 元素）
+  let pb = @standards.render_pbcore(hdr10)
+  assert_true(
+    pb.contains("annotationType=\"color transfer (ITU-T H.273)\">16<"),
+  )
+  assert_true(pb.contains("annotationType=\"color primaries\">bt2020<"))
+  assert_true(pb.contains("annotationType=\"color transfer\">smpte2084<"))
+  assert_true(pb.contains("annotationType=\"color matrix\">bt2020nc<"))
+  assert_true(pb.contains("annotationType=\"color range\">limited<"))
+  assert_true(
+    @standards.render_pbcore(hlg).contains(
+      "annotationType=\"color transfer\">arib-std-b67<",
+    ),
+  )
+  assert_true(
+    @standards.render_pbcore(hlg).contains(
+      "annotationType=\"color range\">limited<",
+    ),
+  )
+
+  // EBUCore 1.10：technicalAttributeString
+  let ebu = @standards.render_ebucore(hdr10)
+  assert_true(
+    ebu.contains(
+      "technicalAttributeInteger typeLabel=\"color transfer (ITU-T H.273)\">16<",
+    ),
+  )
+  assert_true(
+    ebu.contains(
+      "technicalAttributeString typeLabel=\"color primaries\">bt2020<",
+    ),
+  )
+  assert_true(
+    ebu.contains(
+      "technicalAttributeString typeLabel=\"color transfer\">smpte2084<",
+    ),
+  )
+  assert_true(
+    ebu.contains(
+      "technicalAttributeString typeLabel=\"color matrix\">bt2020nc<",
+    ),
+  )
+  assert_true(
+    ebu.contains("technicalAttributeString typeLabel=\"color range\">limited<"),
+  )
+  assert_true(
+    @standards.render_ebucore(hlg).contains(
+      "technicalAttributeString typeLabel=\"color transfer\">arib-std-b67<",
+    ),
+  )
+
+  // FIMS 1.3：bmTechnicalAttributeString
+  let fims = @standards.render_fims(hdr10)
+  assert_true(
+    fims.contains(
+      "bmTechnicalAttributeInteger typeLabel=\"color transfer (ITU-T H.273)\">16<",
+    ),
+  )
+  assert_true(
+    fims.contains(
+      "bmTechnicalAttributeString typeLabel=\"color primaries\">bt2020<",
+    ),
+  )
+  assert_true(
+    fims.contains(
+      "bmTechnicalAttributeString typeLabel=\"color transfer\">smpte2084<",
+    ),
+  )
+  assert_true(
+    fims.contains(
+      "bmTechnicalAttributeString typeLabel=\"color matrix\">bt2020nc<",
+    ),
+  )
+  assert_true(
+    fims.contains(
+      "bmTechnicalAttributeString typeLabel=\"color range\">limited<",
+    ),
+  )
+  assert_true(
+    @standards.render_fims(hlg).contains(
+      "bmTechnicalAttributeString typeLabel=\"color transfer\">arib-std-b67<",
+    ),
+  )
+
+  // reVTMD 0.1：既有 <color> 的整数子元素保留，名称子元素并列
+  let rev = @standards.render_revtmd(hdr10)
+  assert_true(rev.contains("<transfer>16</transfer>"))
+  assert_true(rev.contains("<primariesName>bt2020</primariesName>"))
+  assert_true(rev.contains("<transferName>smpte2084</transferName>"))
+  assert_true(rev.contains("<matrixName>bt2020nc</matrixName>"))
+  assert_true(rev.contains("<range>limited</range>"))
+  assert_true(
+    @standards.render_revtmd(hlg).contains(
+      "<transferName>arib-std-b67</transferName>",
+    ),
+  )
+
+  // MPEG-7：MediaFormat 没有色彩元素，用注释节点如实记（任务允许的诚实注释）
+  let m7 = @standards.render_mpeg7(hdr10)
+  assert_true(
+    m7.contains(
+      "color primaries: bt2020 (H.273 9); color transfer: smpte2084 (H.273 16); color matrix: bt2020nc (H.273 9); color range: limited",
+    ),
+  )
+  assert_true(m7.contains("<!--") && m7.contains("-->"))
+  assert_true(
+    @standards.render_mpeg7(hlg).contains(
+      "color transfer: arib-std-b67 (H.273 18)",
+    ),
+  )
+
+  // NISO-MIX 2.0：有意不写（受控词表不是 H.273 码），不得出现名称或整数条目
+  let niso = @standards.render_niso_mix(hdr10)
+  assert_false(niso.contains("bt2020"))
+  assert_false(niso.contains("smpte2084"))
+  assert_false(niso.contains("color"))
+
+  // 无色彩：六标准都不出现色彩条目（没有空标签、没有占位值）
+  for
+    (name, render) in [
+      ("pbcore", @standards.render_pbcore),
+      ("ebucore", @standards.render_ebucore),
+      ("fims", @standards.render_fims),
+      ("revtmd", @standards.render_revtmd),
+      ("mpeg7", @standards.render_mpeg7),
+      ("niso-mix", @standards.render_niso_mix),
+    ] {
+    let xml = render(plain)
+    assert_false(xml.contains("color primaries"), msg=name)
+    assert_false(xml.contains("color transfer"), msg=name)
+    assert_false(xml.contains("color matrix"), msg=name)
+    assert_false(xml.contains("color range"), msg=name)
+    assert_false(xml.contains("color full range"), msg=name)
+    assert_false(xml.contains("<color>"), msg=name)
+    assert_false(xml.contains("primariesName"), msg=name)
+    assert_false(xml.contains("color primaries:"), msg=name)
+  }
+  // 整数码在表外（如 200）→ 没有名称条目，整数条目照旧
+  let odd = sb_probe(sb_mp4_file(color=(200, 2, 3, true)))
+  let pbo = @standards.render_pbcore(odd)
+  assert_true(
+    pbo.contains("annotationType=\"color primaries (ITU-T H.273)\">200<"),
+  )
+  assert_false(pbo.contains("annotationType=\"color primaries\">"))
+  assert_false(pbo.contains("annotationType=\"color transfer\">"))
+  assert_false(pbo.contains("annotationType=\"color matrix\">"))
+  assert_true(pbo.contains("annotationType=\"color range\">full<"))
+}
+
+///|
+/// 从报告取第一条视频轨的色彩
+fn stdt_video_color(report : @moodiainfo.Report) -> @moodiainfo.ColorInfo? {
+  for t in report.tracks {
+    match t {
+      @moodiainfo.Video(v) => return v.color
+      _ => ()
+    }
+  }
+  None
 }

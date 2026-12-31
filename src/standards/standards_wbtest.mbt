@@ -141,3 +141,46 @@ test "aspect ratio and helpers" {
   assert_eq(std_opt_i32(Some(7)), Some("7"))
   assert_eq(std_opt_i64(Some(9007199254740993L)), Some("9007199254740993"))
 }
+
+///|
+/// 注释节点：任意多个连续连字符都被拆开，输出体内不含 `--`；结尾的 `-` 补空格；非法码点剔除。
+/// 取 `comment(text)` 输出里 `<!--` 与 `-->` 之间的体
+fn sbw_comment_body(text : String) -> String {
+  let w = XmlWriter::new()
+  w.comment(text)
+  let out = w.finish()
+  let start = out.find("<!--").unwrap_or(-1)
+  let end = out.find("-->").unwrap_or(-1)
+  if start < 0 || end <= start {
+    return "<broken>"
+  }
+  out[start + 4:end].to_owned()
+}
+
+///|
+test "XmlWriter::comment: runs of hyphens never leave '--' inside the body; trailing '-' padded" {
+  for
+    text in ["a---b-", "a----b", "a-----b", "a--b", "-", "--", "---", "a-b", ""] {
+    let b = sbw_comment_body(text)
+    assert_not_eq(b, "<broken>", msg=text)
+    assert_false(b.contains("--"), msg="\{text} -> \{b}")
+    assert_false(b.has_suffix("-"), msg="\{text} -> \{b}")
+  }
+  // 三连字符：单遍替换会留下 `--`（`a- --b-`），循环后每个连字符都被空格隔开；尾 `-` 后补空格
+  assert_eq(sbw_comment_body("a---b-"), "a- - -b- ")
+  // 四连字符
+  assert_eq(sbw_comment_body("a----b"), "a- - - -b")
+  // 五连字符
+  assert_eq(sbw_comment_body("a-----b"), "a- - - - -b")
+  // 只有两 / 三个连字符
+  assert_eq(sbw_comment_body("a--b"), "a- -b")
+  assert_eq(sbw_comment_body("--"), "- - ")
+  assert_eq(sbw_comment_body("---"), "- - - ")
+  // 单个 `-` 只补空格
+  assert_eq(sbw_comment_body("-"), "- ")
+  assert_eq(sbw_comment_body("a-b"), "a-b")
+  // 空文本：`<!---->`（体内为空是合法注释）
+  assert_eq(sbw_comment_body(""), "")
+  // 控制字符剔除
+  assert_eq(sbw_comment_body("a\u{1}b--c"), "ab- -c")
+}

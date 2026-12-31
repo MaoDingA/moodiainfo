@@ -106,6 +106,14 @@ fn pbcore_color(w : XmlWriter, color : @moodiainfo.ColorInfo?) -> Unit {
           pbcore_annotation(w, kind="color full range", Some("false"))
         None => ()
       }
+      // 规范简称（ITU-T H.273 表 2 / 3 / 4 的名字）：PBCore 2.1 的 XSD 没有 ColorSpace 类元素，仍走 annotation
+      std_color_names_each(
+        c,
+        fn(name) { pbcore_annotation(w, kind="color primaries", name) },
+        fn(name) { pbcore_annotation(w, kind="color transfer", name) },
+        fn(name) { pbcore_annotation(w, kind="color matrix", name) },
+        fn(name) { pbcore_annotation(w, kind="color range", Some(name)) },
+      )
     }
   }
 }
