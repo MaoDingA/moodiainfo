@@ -6,6 +6,11 @@
 ///   moon run src/cmd/main --target native -- <文件>...       逐个打印中文媒体报告
 ///   moon run src/cmd/main --target native -- --disc <目录>   识别 Blu-ray / DVD-Video 盘目录（文本）
 ///   moon run src/cmd/main --target native -- --json --disc <目录>   同上，JSON
+///   moon run src/cmd/main --target native -- --standard=<pbcore|ebucore|fims|niso-mix|revtmd|mpeg7> <文件>   外部标准 XML
+///   moon run src/cmd/main --target native -- --lang=<en|zh> <文件>         多语言文本（i18n 子包）
+///   moon run src/cmd/main --target native -- --template=<节;模板> <文件>    或 --template-file=<路径>：自定义模板
+///   moon run src/cmd/main --target native -- --trace [--trace-format=text|json] [--trace-depth=n] [--trace-max-nodes=n] [--trace-max-bytes=n] <文件>   元素级结构追踪
+///   以上四组输出模式互斥，也不与 --Output / --Inform / --Language / --ParseSpeed / --Full / --spec / --compare / --batch / --json / --disc 组合（同时给 → 退出码 2）
 /// 有文件读不了、目录扫不了时，退出码是 1；`--disc` 参数不合法退出码是 2（单独 `--json` 无参沿用历史 1）；识别不出（unknown）是正常退出。
 fn main {
   let args : Array[String] = []
@@ -22,6 +27,8 @@ fn main {
 /// 参数分发（私有；`main` 与测试共用同一入口）。`args` 不含程序名；`out` 收正常输出、`err` 收错误输出（都已是完整单行）。
 /// 返回退出码：0 正常（含 unknown）、1 I/O、2 `--disc` 参数不合法、单独 `--json` 无参沿用历史 1。
 ///
+/// 外部标准 XML / 多语言文本 / 自定义模板 / 元素级追踪（`--standard` / `--lang` / `--template` / `--trace` 系列）
+/// 只在参数里明确出现时才进入 `r4c_run`（见 r4c_cli.mbt），且与下面所有其它选项互斥；
 /// 五大新选项（`--Output` / `--Inform` / `--Language` / `--ParseSpeed` / `--Full`）只在参数里明确出现时才进入 `m5_run`；
 /// 旧分支一字不动（`[]`、`["--json"]`、`--json --disc`、`--disc`、`--json 文件 额外` 只读第一件、普通路径含 `--` 开头文件名）。
 /// 新选项缺值 / 取值非法 → `err` 单行中文错误，退出码 2；`--` 之后一律当文件路径。
@@ -30,6 +37,15 @@ async fn dn_main_dispatch(
   out : (String) -> Unit,
   err : (String) -> Unit,
 ) -> Int32 {
+  // 外部标准 / 多语言 / 模板 / 追踪：只有明确出现本组选项才进这里；本组内互斥与跨组互斥都在 r4c_run 里报
+  match r4c_parse(args) {
+    Err(message) => {
+      err(message)
+      return 2
+    }
+    Ok(Some(o)) => return r4c_run(o, args, out, err)
+    Ok(None) => ()
+  }
   // 规范检查 / 两文件对比 / 目录盘点：只有明确出现 --spec / --compare / --batch 才进这里，其余零变化
   match m6_parse(args) {
     Err(message) => {
