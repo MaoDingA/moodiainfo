@@ -1694,6 +1694,10 @@ pub async fn probe(r : &Reader) -> Report {
     // 光盘单文件：DVD-Video VTS IFO 的定长属性表（@0x200 起另读 ≤ 1024）；BDMV CLPI / MPLS 按头部地址读流表 / PlayItem / 标记；VMG / INDX / MOBJ 不伪造轨
     DvdVideo => dvd_vts_report(r, head, size, budget)
     Bdmv => bdmv_report(r, head, size, budget)
+    // 广播录像交换格式：首包头 + 120 字节头数据取帧数 / 码率 / 格式 / 日期，有界走包到首个音频包定帧率与 PCM 位深；头里没有的（宽高）不写
+    Lxf => lxf_make_report(r, head, size, budget)
+    // Windows 录制电视：根目录 + 三层有界 FAT 读内嵌「timeline」流描述、「legacy_attrib」属性、「time」索引；嵌套流不解码
+    Wtv => wtv_make_report(r, head, size, budget)
     _ =>
       Report::{
         container,
