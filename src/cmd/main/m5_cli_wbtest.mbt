@@ -25,7 +25,9 @@ fn m5_wav() -> Bytes {
 async fn m5_setup(t : D2Temp, tag : String) -> String {
   let root = "_build/m5_cli_test_" + tag + "_" + @async.now().to_string()
   d2_mkdir(t, root)
-  let path = root + "/a,b\"c.wav"
+  // 落盘夹具名：逗号触发 CSV 整格加引号、& 触发 HTML/XML 实体转义；双引号在 Windows 文件名里非法，
+  // 含双引号与尖括号的路径只由 m5-1b 用虚拟字符串覆盖
+  let path = root + "/a,b&c.wav"
   d2_write(t, path, m5_wav())
   path
 }
@@ -63,6 +65,39 @@ test "m5-1）CSV：RFC 4180 转义（逗号 / 引号双写 / 换行）；Int64 �
   // 多行以 \r\n 结尾
   let text = csv_report("p", [f, { ..f, field: "bitrate", value: "128000", }])
   assert_eq(text.split("\r\n").count(), 3)
+}
+
+///|
+test "m5-1b）纯内存：含双引号与尖括号的虚拟路径经 CSV / HTML / XML 报告函数 → CSV 引号双写、HTML/XML &quot; 与 &lt; &gt; 实体转义（不走磁盘，跨平台同形）" {
+  // 盘上文件名在 Windows 不允许双引号，这类路径只能在这里用虚拟字符串覆盖
+  let path = "dir/a,b\"c<d>&e'.wav"
+  let f : Fact = {
+    section: "general",
+    track_index: 0,
+    track_id: 0,
+    track_kind: "",
+    field: "file_size",
+    value: "1",
+    missing: false,
+  }
+  // CSV：含逗号与双引号 → 整格加引号、双引号双写；& < > ' 原样（csv_report 只出事实行，表头由分发器加）
+  let csv = csv_report(path, [f])
+  assert_eq(
+    csv,
+    "\{@moodiainfo.schema_version},\"dir/a,b\"\"c<d>&e'.wav\",general,0,0,,file_size,1\r\n",
+  )
+  // HTML：路径进 <h2>，& < > " ' 全部实体化
+  let html = html_report([(path, [f])], "zh")
+  assert_true(
+    html.contains("dir/a,b&quot;c&lt;d&gt;&amp;e&#39;.wav</h2>"),
+    msg=html,
+  )
+  // XML：路径进 path 属性，& < > " ' 全部实体化（' 为 &apos;）
+  let xml = xml_report([(path, [f])])
+  assert_true(
+    xml.contains("<media path=\"dir/a,b&quot;c&lt;d&gt;&amp;e&apos;.wav\">"),
+    msg=xml,
+  )
 }
 
 ///|
@@ -382,13 +417,13 @@ async test "m5-7）四格式端到端：CSV / JSON / HTML / XML rc 0 且内容�
   let path = m5_setup(t, "m5formats")
   defer d2_clean(t)
   let s = d2_sinks()
-  // CSV：表头 + 常规 + 轨道行；路径含逗号与引号被 RFC 4180 转义
+  // CSV：表头 + 常规 + 轨道行；路径含逗号被 RFC 4180 整格加引号（& 原样）
   assert_eq(d2_run(s, ["--Output=CSV", path]), 0)
   let csv = s.out[s.out.length() - 1]
   assert_true(csv.has_prefix(csv_header() + "\r\n"), msg=csv)
-  // 路径含逗号与引号：整段双引号包裹、引号双写
+  // 路径含逗号：整格双引号包裹（格以完整路径开头，这里只核尾段）；& 不转义
   assert_true(
-    csv.contains("a,b\"\"c.wav\",general,0,0,,container_kind,riff\r\n"),
+    csv.contains("a,b&c.wav\",general,0,0,,container_kind,riff\r\n"),
     msg=csv,
   )
   assert_true(csv.contains(",general,0,0,,file_size,1644\r\n"), msg=csv)
@@ -422,6 +457,8 @@ async test "m5-7）四格式端到端：CSV / JSON / HTML / XML rc 0 且内容�
     html.contains("<section class=\"media\">") && html.contains("pcm_s16le"),
     msg=html,
   )
+  // 路径里的 & 进 <h2> 实体化为 &amp;
+  assert_true(html.contains("a,b&amp;c.wav</h2>"), msg=html)
   assert_eq(d2_run(s, ["--Output=XML", "--Language=en", path]), 0)
   let xml = s.out[s.out.length() - 1]
   assert_true(
@@ -429,6 +466,11 @@ async test "m5-7）四格式端到端：CSV / JSON / HTML / XML rc 0 且内容�
     msg=xml,
   )
   assert_true(xml.contains("<tracks>"), msg=xml)
+  // 路径里的 & 进 path 属性实体化为 &amp;
+  assert_true(
+    xml.contains("<media path=\"") && xml.contains("a,b&amp;c.wav\">"),
+    msg=xml,
+  )
   // 英文文本：段落与字段标题切换
   assert_eq(d2_run(s, ["--Language=en", path]), 0)
   let en_text = s.out[s.out.length() - 1]
@@ -516,9 +558,9 @@ async test "m5-8）--Inform：按段过滤 + 自家字段模板；缺证字段�
     "WAV|",
     msg="%container% 取容器 label（WAV）；%nope% 非自家字段 → 空；无视频轨 → Video 段零行",
   )
-  // 文件名含逗号引号也能当路径
+  // 文件名含逗号与 & 也能当路径
   assert_eq(d2_run(s, ["--Inform=General;%path%", path]), 0)
-  assert_true(s.out[s.out.length() - 1].has_suffix("a,b\"c.wav"))
+  assert_true(s.out[s.out.length() - 1].has_suffix("a,b&c.wav"))
 }
 
 ///|

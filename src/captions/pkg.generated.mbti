@@ -1,0 +1,70 @@
+// Generated file, DON'T EDIT IT
+package "MaoDingA/moodiainfo/captions"
+
+import {
+  "MaoDingA/moodiainfo",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn chapters_from_report(@moodiainfo.Report) -> CaptionDocument
+
+pub fn parse_ass(String) -> CaptionDocument
+
+pub fn parse_captions_auto(Bytes) -> CaptionDocument?
+
+pub fn parse_srt(String) -> CaptionDocument
+
+pub fn parse_tx3g_sample(Bytes, Int64, Int64) -> CaptionCue?
+
+pub fn parse_webvtt(String) -> CaptionDocument
+
+pub fn tx3g_document(Array[(Bytes, Int64, Int64)]) -> CaptionDocument
+
+pub fn tx3g_sample_boxes(Bytes) -> Array[String]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct CaptionCue {
+  index : Int32
+  start_ms : Int64
+  end_ms : Int64
+  speaker : String?
+  style : String?
+  region : String?
+  raw_text : String
+  plain_text : String
+}
+pub fn CaptionCue::to_json(Self) -> @json.Json
+pub impl @json.ToJson for CaptionCue
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CaptionDocument {
+  format : String
+  language : String?
+  header_title : String?
+  cues : Array[CaptionCue]
+  chapters : Array[ChapterItem]
+}
+pub fn CaptionDocument::empty(String) -> Self
+pub fn CaptionDocument::to_json(Self) -> @json.Json
+pub fn CaptionDocument::to_json_string(Self, indent? : Int32) -> String
+pub impl @json.ToJson for CaptionDocument
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChapterItem {
+  index : Int32
+  start_ms : Int64
+  end_ms : Int64?
+  title : String
+  language : String?
+}
+pub fn ChapterItem::to_json(Self) -> @json.Json
+pub impl @json.ToJson for ChapterItem
+
+// Type aliases
+
+// Traits

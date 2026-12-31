@@ -1,0 +1,82 @@
+// Generated file, DON'T EDIT IT
+package "MaoDingA/moodiainfo/mhl"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn crc32_hex(Bytes) -> String
+
+pub fn md5_hex(Bytes) -> String
+
+pub fn parse_mhl(String) -> Result[MhlManifest, String]
+
+pub fn sha1_hex(Bytes) -> String
+
+pub fn sha256_hex(Bytes) -> String
+
+pub fn verify_mhl_memory(MhlManifest, Array[(String, Bytes)]) -> MhlVerifyReport
+
+pub fn xxh64_hex(Bytes, seed? : UInt64) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct MhlFileCheck {
+  file_path : String
+  algorithm : String
+  expected_size : Int64?
+  actual_size : Int64?
+  size_match : Bool?
+  expected_hex : String
+  actual_hex : String?
+  status : String
+}
+pub fn MhlFileCheck::to_json(Self) -> @json.Json
+pub impl @json.ToJson for MhlFileCheck
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MhlHashEntry {
+  file_path : String
+  expected_size : Int64?
+  algorithm : String
+  expected_hex : String
+}
+pub fn MhlHashEntry::to_json(Self) -> @json.Json
+pub impl @json.ToJson for MhlHashEntry
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MhlManifest {
+  version : String
+  creator_tool : String?
+  creation_date : String?
+  base_directory : String?
+  ignore_patterns : Array[String]
+  chain_refs : Array[String]
+  entries : Array[MhlHashEntry]
+}
+pub fn MhlManifest::to_json(Self) -> @json.Json
+pub impl @json.ToJson for MhlManifest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MhlVerifyReport {
+  manifest_version : String
+  total_entries : Int32
+  matched_count : Int32
+  mismatch_count : Int32
+  missing_count : Int32
+  unsupported_count : Int32
+  extra_count : Int32
+  all_verified : Bool
+  checks : Array[MhlFileCheck]
+}
+pub fn MhlVerifyReport::to_json(Self) -> @json.Json
+pub fn MhlVerifyReport::to_json_string(Self, indent? : Int32) -> String
+pub impl @json.ToJson for MhlVerifyReport
+
+// Type aliases
+
+// Traits

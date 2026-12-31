@@ -1,0 +1,4 @@
+import {
+  "MaoDingA/moodiainfo",
+  "moonbitlang/core/json",
+}

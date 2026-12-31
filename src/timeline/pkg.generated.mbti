@@ -1,0 +1,68 @@
+// Generated file, DON'T EDIT IT
+package "MaoDingA/moodiainfo/timeline"
+
+import {
+  "MaoDingA/moodiainfo",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn parse_fcpxml(String) -> Result[TimelineReport, String]
+
+pub fn parse_otio(String) -> Result[TimelineReport, String]
+
+pub fn parse_timeline(String) -> Result[TimelineReport, String]
+
+pub fn parse_xmeml(String) -> Result[TimelineReport, String]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct TimelineClip {
+  name : String
+  track_kind : String
+  track_index : Int32
+  record_start : @moodiainfo.Rational
+  duration : @moodiainfo.Rational
+  source_start : @moodiainfo.Rational?
+  media_ref : String?
+  enabled : Bool
+}
+pub fn TimelineClip::to_json(Self) -> @json.Json
+pub impl @json.ToJson for TimelineClip
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TimelineMarker {
+  name : String
+  start : @moodiainfo.Rational
+  note : String?
+}
+pub fn TimelineMarker::to_json(Self) -> @json.Json
+pub impl @json.ToJson for TimelineMarker
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TimelineReport {
+  format : String
+  format_version : String?
+  timeline_name : String?
+  frame_rate : @moodiainfo.Rational?
+  width : Int32?
+  height : Int32?
+  timecode_start : @moodiainfo.Rational?
+  drop_frame : Bool?
+  duration : @moodiainfo.Rational?
+  video_track_count : Int32
+  audio_track_count : Int32
+  clips : Array[TimelineClip]
+  markers : Array[TimelineMarker]
+}
+pub fn TimelineReport::empty(String) -> Self
+pub fn TimelineReport::to_json(Self) -> @json.Json
+pub fn TimelineReport::to_json_string(Self, indent? : Int32) -> String
+pub impl @json.ToJson for TimelineReport
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,53 @@
+// Generated file, DON'T EDIT IT
+package "MaoDingA/moodiainfo/camera"
+
+import {
+  "MaoDingA/moodiainfo",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn extract_from_report(@moodiainfo.Report) -> CameraFacts
+
+pub fn merge_camera_facts(CameraFacts, CameraFacts) -> CameraFacts
+
+pub fn parse_canon_xml(String) -> CameraFacts
+
+pub fn parse_sony_nrtm_xml(String) -> CameraFacts
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct CameraFacts {
+  vendor : String?
+  camera_model : String?
+  serial_number : String?
+  firmware : String?
+  lens_model : String?
+  focal_length_mm : @moodiainfo.Rational?
+  iris_f_number : @moodiainfo.Rational?
+  iso : Int32?
+  shutter_angle_deg : @moodiainfo.Rational?
+  shutter_speed_s : @moodiainfo.Rational?
+  white_balance_kelvin : Int32?
+  tint : Int32?
+  nd_filter : String?
+  capture_fps : @moodiainfo.Rational?
+  project_fps : @moodiainfo.Rational?
+  color_gamma : String?
+  color_gamut : String?
+  reel_name : String?
+  clip_name : String?
+  scene : String?
+  take : String?
+  raw_entries : Array[(String, String)]
+}
+pub fn CameraFacts::empty() -> Self
+pub fn CameraFacts::to_json(Self) -> @json.Json
+pub fn CameraFacts::to_json_string(Self, indent? : Int32) -> String
+
+// Type aliases
+
+// Traits

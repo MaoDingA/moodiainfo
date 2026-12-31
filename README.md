@@ -14,6 +14,8 @@ Matroska、WebM、AVI、WAV、BWF、FLAC、MP3、ADTS、AC-3、E-AC-3、AIFF、C
 
 HEIF（含 HEIC）、AVIF 和 JPEG 2000 目前只按文件头识别容器。
 
+媒体之外的周边文件由四个子包处理：`MaoDingA/moodiainfo/camera` 统一各家相机的拍摄参数，`captions` 读取字幕与章节内容，`timeline` 读取剪辑工程文件，`mhl` 核对交付包的哈希清单。
+
 ## 怎么用
 
 库的入口是 `probe(reader)`：传入一个随机读取器，得到一份 `Report`。读取器有本地文件、内存字节和 HTTP Range 三种。
