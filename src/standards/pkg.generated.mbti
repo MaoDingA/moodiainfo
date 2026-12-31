@@ -1,0 +1,43 @@
+// Generated file, DON'T EDIT IT
+package "MaoDingA/moodiainfo/standards"
+
+import {
+  "MaoDingA/moodiainfo",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn parse_standard_format(String) -> StandardFormat?
+
+pub fn render_ebucore(@moodiainfo.Report) -> String
+
+pub fn render_fims(@moodiainfo.Report) -> String
+
+pub fn render_mpeg7(@moodiainfo.Report) -> String
+
+pub fn render_niso_mix(@moodiainfo.Report) -> String
+
+pub fn render_pbcore(@moodiainfo.Report) -> String
+
+pub fn render_revtmd(@moodiainfo.Report) -> String
+
+pub fn render_standard(@moodiainfo.Report, StandardFormat) -> String
+
+pub fn standard_name(StandardFormat) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum StandardFormat {
+  Pbcore
+  Ebucore
+  Fims
+  NisoMix
+  Revtmd
+  Mpeg7
+}
+
+// Type aliases
+
+// Traits
