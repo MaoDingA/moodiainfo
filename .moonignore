@@ -1,0 +1,36 @@
+# 发布包只含库源码、公开资料与示例。moon package / moon publish 以本文件为准（不再叠加 .gitignore），
+# 所以这里同时重申开发期的本地文件与产物排除；点前缀路径（.github、.githooks、.gitignore 等）默认已排除。
+tests/oracle/
+tests/corpus/samples/
+web/dist/
+docs/
+AGENT.md
+agent.md
+.oracle/
+.mooncakes/
+.moon/
+_repos/
+_build/
+.DS_Store
+*.log
+.env
+.env.*
+*.env
+*.local
+*.secret
+*.secrets
+secrets/
+private/
+credentials/
+*.pem
+*.key
+*.p12
+*.pfx
+*.kdbx
+id_rsa*
+id_ed25519*
+*_rsa
+*_ed25519
+*.db
+*.sqlite
+*.sqlite3

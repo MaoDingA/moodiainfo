@@ -1153,7 +1153,7 @@ async test "pakt 边界：priming / remainder 最高位置位（按有符号读�
         data,
     ),
   )
-  // 拒绝例（#19 指出）：定长 4 字节 × (2^32 + 3) 包 ≈ 16 GiB，却只有 356 字节 data → 包数 × 步长 ≠ data → 矛盾
+  // 拒绝例：定长 4 字节 × (2^32 + 3) 包 ≈ 16 GiB，却只有 356 字节 data → 包数 × 步长 ≠ data → 矛盾
   assert_eq(wv_audio(report).duration, None)
   assert_eq(wv_audio(report).bitrate, None)
   // 正例：虚拟 Reader 真声明足量——data 到文件尾，data 字节 = 包数 × 4，不落大文件

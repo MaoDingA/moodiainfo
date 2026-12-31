@@ -628,7 +628,7 @@ fn m6_opt_json_i32(v : Int32?) -> @json.Json {
 // ---------- 读取与分发 ----------
 
 ///|
-/// 逐文件 probe（ParseSpeed 同 M5）；读失败计入 errors（不中断）
+/// 逐文件 probe（ParseSpeed 与主探测口一致）；读失败计入 errors（不中断）
 async fn m6_read_reports(
   paths : Array[String],
   speed : Double?,

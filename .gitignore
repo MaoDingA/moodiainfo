@@ -4,6 +4,7 @@
 # Keep selected project dotfiles trackable even though hidden files are ignored.
 !.gitignore
 !.gitattributes
+!.moonignore
 !.editorconfig
 !.githooks/
 !.github/
