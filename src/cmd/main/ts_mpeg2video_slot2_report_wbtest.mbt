@@ -156,7 +156,7 @@ fn tm2c_block(t : String, header : String) -> (Int32, Int32) {
 }
 
 ///|
-async test "ts_mpeg2video2 CLI 文本（场景 A 按包构造，4700 B）：0x120 mpeg1audio 段「采样率：32000 Hz」「声道数：2」且紧接 0x121 段；0x121 mpeg2video 段「分辨率：未知」且无音频行；0x130 h264 段「分辨率：64 × 64 像素」；对 V 副本与本实现文本一致、M 副本须败在 0x120 的音频字段" {
+async test "ts_mpeg2video2 CLI 文本（场景 A 按包构造，4700 B）：0x120 mp1 段「采样率：32000 Hz」「声道数：2」且紧接 0x121 段；0x121 mpeg2video 段「分辨率：未知」且无音频行；0x130 h264 段「分辨率：64 × 64 像素」；对 V 副本与本实现文本一致、M 副本须败在 0x120 的音频字段" {
   let f = tm2c_scene_a()
   assert_eq(f.length(), 4700)
   let r = @moodiainfo.probe(@moodiainfo.memory_reader(f))
@@ -166,7 +166,7 @@ async test "ts_mpeg2video2 CLI 文本（场景 A 按包构造，4700 B）：0x12
   let (s121, e121) = tm2c_block(t, "视频轨 #289  编码：")
   let (s130, e130) = tm2c_block(t, "视频轨 #304  编码：")
   assert_true(s120 >= 0, msg=t)
-  assert_true(tm2c_has(t, s120, e120, "mpeg1audio"), msg=t)
+  assert_true(tm2c_has(t, s120, e120, "mp1"), msg=t)
   assert_true(
     tm2c_has(t, s120, e120, "采样率：32000 Hz"),
     msg="0x120 段无 32000：\{t}",
@@ -194,7 +194,7 @@ async test "ts_mpeg2video2 CLI 文本（场景 A 按包构造，4700 B）：0x12
   }
   assert_eq(
     (ga, a.sample_rate.unwrap(), a.channels.unwrap()),
-    ("mpeg1audio", 32000, 2),
+    ("mp1", 32000, 2),
   )
   let v = tse_video_track(r, 0x121)
   let gv = match v.codec {

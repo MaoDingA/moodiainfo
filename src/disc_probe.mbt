@@ -163,6 +163,10 @@ async fn dvd_vts_report(
     tags: [],
     tracks,
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }
 
@@ -421,5 +425,9 @@ async fn bdmv_report(
     tags,
     tracks,
     chapters,
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }

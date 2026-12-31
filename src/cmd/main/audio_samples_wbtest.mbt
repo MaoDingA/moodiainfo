@@ -24,8 +24,14 @@ test "文本：音频轨 samples 有值出一行「每声道采样数」在位�
         sample_rate: Some(48000),
         bit_depth: Some(16),
         samples: Some(48000L),
+        created: None,
+        modified: None,
       }),
     ],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
   inspect(
     text_report("a.wav", base),
@@ -59,8 +65,14 @@ test "文本：音频轨 samples 有值出一行「每声道采样数」在位�
         sample_rate: Some(48000),
         bit_depth: None,
         samples: None,
+        created: None,
+        modified: None,
       }),
     ],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
   let t = text_report("b.m4a", none)
   assert_false(t.contains("每声道采样数"))
@@ -100,8 +112,14 @@ test "文本：大整数采样数照原文（2^53+1、超 32 位），不加千�
           sample_rate: Some(8000),
           bit_depth: Some(8),
           samples: Some(n),
+          created: None,
+          modified: None,
         }),
       ],
+      profile: None,
+      is_streamable: None,
+      created: None,
+      modified: None,
     }
     text_report("x.flac", r)
   }

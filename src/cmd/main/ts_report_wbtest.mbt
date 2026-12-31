@@ -97,7 +97,7 @@ async test "M2TS CLI 文本报告（ts1）：容器 M2TS、文件大小；节目
   assert_true(t.contains("文件大小：\{f.length()} 字节"))
   assert_true(
     t.contains(
-      "音频轨 #103  编码：mpeg1audio  编码标识：「stream_type 0x03」",
+      "音频轨 #103  编码：mp1  编码标识：「stream_type 0x03」",
     ),
   )
   assert_true(
@@ -146,7 +146,7 @@ async test "M2TS CLI JSON（--json 出口 probe_report json=true）：kind mpeg_
   assert_true(j.contains("\"duration\":null,\"bitrate\":null"))
   assert_true(
     j.contains(
-      "\"kind\":\"audio\",\"id\":103,\"codec\":\"mpeg1audio\",\"codec_id\":\"stream_type 0x03\"",
+      "\"kind\":\"audio\",\"id\":103,\"codec\":\"mp1\",\"codec_id\":\"stream_type 0x03\"",
     ),
   )
   assert_true(

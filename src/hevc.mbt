@@ -15,6 +15,15 @@ priv struct HevcInfo {
   /// SPS 显示尺寸（编码尺寸减 conformance window，裁剪单位按色度格式）
   width : Int32
   height : Int32
+  /// SPS 的 general_profile_idc / general_level_idc / general_tier_flag（false = Main / true = High）与兼容标志 flag[4]
+  profile_idc : Int32
+  level_idc : Int32
+  tier : Bool
+  compat_rext : Bool
+  /// SPS VUI 的 video_signal_type（只有写了才有；缩放列表 / 参考集任一段读不出 → None）
+  vui : HevcVui?
+  /// SPS VUI 的 field_seq_flag：Some(false) 是逐行的依据（编码图像为帧）；没有 VUI → None
+  field_seq : Bool?
 }
 
 ///|
@@ -147,13 +156,37 @@ fn hevc_parse_config(cp : Bytes) -> HevcInfo? {
     ntl != s.max_sub + 1 {
     return None
   }
-  Some({ chroma, bit_depth: bd_luma, width: s.width, height: s.height, })
+  Some({
+    chroma,
+    bit_depth: bd_luma,
+    width: s.width,
+    height: s.height,
+    profile_idc: s.profile_idc,
+    level_idc: s.level_idc,
+    tier: s.tier,
+    compat_rext: s.compat_rext,
+    vui: s.vui,
+    field_seq: s.field_seq,
+  })
 }
 
 ///|
 /// 把 SPS 事实补进 MKV 轨的缺值槽：轨里写了的（PixelWidth / Height、Colour > BitsPerChannel）一律优先；
 /// 帧率、隔行、色彩（原色 / 传递 / 矩阵 / 范围）没有可采信的来源，不补、不猜。
 fn hevc_apply(t : MkvTrack, info : HevcInfo) -> Unit {
+  if t.grade is None {
+    t.grade = Some({
+      profile: info.profile_idc,
+      constraints: -1,
+      level: info.level_idc,
+      tier: if info.tier {
+        1
+      } else {
+        0
+      },
+      compat_rext: info.compat_rext,
+    })
+  }
   if t.width == 0 {
     t.width = info.width
   }
@@ -165,5 +198,29 @@ fn hevc_apply(t : MkvTrack, info : HevcInfo) -> Unit {
   }
   if t.cp_chroma < 0 {
     t.cp_chroma = info.chroma
+  }
+  // VUI 的 field_seq_flag = 0 是逐行（编码图像为帧）；轨写了 FlagInterlaced 的优先、重复冲突时不下结论
+  if t.interlaced is None &&
+    !t.interlaced_conflict &&
+    info.field_seq is Some(false) {
+    t.interlaced = Some(false)
+  }
+  // VUI 明确写了 video_signal_type：范围必有、三个代码只在描述存在时有（≥ 0）；轨里写了的一律优先
+  match info.vui {
+    None => ()
+    Some(v) => {
+      if t.full_range is None {
+        t.full_range = Some(v.full_range)
+      }
+      if v.primaries >= 0 && t.primaries < 0 {
+        t.primaries = v.primaries
+      }
+      if v.transfer >= 0 && t.transfer < 0 {
+        t.transfer = v.transfer
+      }
+      if v.matrix >= 0 && t.matrix < 0 {
+        t.matrix = v.matrix
+      }
+    }
   }
 }

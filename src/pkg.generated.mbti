@@ -43,6 +43,8 @@ pub(all) struct AudioTrack {
   sample_rate : Int32?
   bit_depth : Int32?
   samples : Int64?
+  created : Int64?
+  modified : Int64?
 }
 pub fn AudioTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for AudioTrack
@@ -66,6 +68,8 @@ pub(all) struct ChapterTrack {
   duration : Duration?
   playback_duration : Duration?
   bitrate : Int64?
+  created : Int64?
+  modified : Int64?
 }
 pub fn ChapterTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for ChapterTrack
@@ -140,6 +144,8 @@ pub(all) struct DataTrack {
   playback_duration : Duration?
   bitrate : Int64?
   handler : String?
+  created : Int64?
+  modified : Int64?
 }
 pub fn DataTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for DataTrack
@@ -233,6 +239,10 @@ pub(all) struct Report {
   file_size : Int64
   duration : Duration?
   bitrate : Int64?
+  profile : String?
+  is_streamable : Bool?
+  created : Int64?
+  modified : Int64?
   tags : Array[Tag]
   tracks : Array[Track]
   chapters : Array[Chapter]
@@ -260,6 +270,8 @@ pub(all) struct SubtitleTrack {
   duration : Duration?
   playback_duration : Duration?
   bitrate : Int64?
+  created : Int64?
+  modified : Int64?
 }
 pub fn SubtitleTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for SubtitleTrack
@@ -288,6 +300,8 @@ pub(all) struct TimecodeTrack {
   frame_count : Int32?
   flags : Int32?
   mxf : MxfTimecode?
+  created : Int64?
+  modified : Int64?
 }
 pub fn TimecodeTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for TimecodeTrack
@@ -334,6 +348,11 @@ pub(all) struct VideoTrack {
   rotation : Int32?
   interlaced : Bool?
   sampling : VideoSampling?
+  profile : String?
+  level : String?
+  tier : String?
+  created : Int64?
+  modified : Int64?
 }
 pub fn VideoTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for VideoTrack

@@ -679,7 +679,7 @@ async test "Y4M 经 memory_reader → probe → JSON：容器 kind y4m / label Y
       assert_eq(v.frame_rate, @moodiainfo.Rational::make(num=25, den=1))
       assert_eq(v.interlaced, Some(false))
       assert_eq(v.chroma_subsampling, Some(@moodiainfo.ChromaFormat::Yuv420))
-      assert_eq((v.bit_depth, v.codec), (None, None))
+      assert_eq((v.bit_depth, v.codec), (None, Some("rawvideo")))
     }
     _ => fail("expected video")
   }

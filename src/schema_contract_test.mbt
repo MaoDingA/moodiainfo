@@ -11,15 +11,15 @@
 ///|
 /// 顶层键（固定顺序）
 let sc_report_keys : Array[String] = [
-  "schema_version", "container", "file_size", "duration", "bitrate", "tags", "tracks",
-  "chapters",
+  "schema_version", "container", "file_size", "duration", "bitrate", "profile", "is_streamable",
+  "created", "modified", "tags", "tracks", "chapters",
 ]
 
 ///|
 /// 所有轨道都有的键（固定顺序）
 let sc_common_keys : Array[String] = [
   "kind", "id", "codec", "codec_id", "title", "language", "duration", "playback_duration",
-  "bitrate",
+  "bitrate", "created", "modified",
 ]
 
 ///|
@@ -29,7 +29,7 @@ let sc_track_extra : Array[(String, Array[String])] = [
     "video",
     [
       "width", "height", "frame_rate", "bit_depth", "chroma_subsampling", "color",
-      "static_hdr", "rotation", "interlaced", "sampling",
+      "static_hdr", "rotation", "interlaced", "sampling", "profile", "level", "tier",
     ],
   ),
   ("audio", ["channels", "sample_rate", "bit_depth", "samples"]),
@@ -250,6 +250,10 @@ fn sc_report(
     tags: [],
     tracks,
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }
 
@@ -277,6 +281,11 @@ fn sc_min_track(kind : String) -> @moodiainfo.Track raise {
         rotation: None,
         interlaced: None,
         sampling: None,
+        profile: None,
+        level: None,
+        tier: None,
+        created: None,
+        modified: None,
       })
     "audio" =>
       @moodiainfo.Audio({
@@ -292,6 +301,8 @@ fn sc_min_track(kind : String) -> @moodiainfo.Track raise {
         sample_rate: None,
         bit_depth: None,
         samples: None,
+        created: None,
+        modified: None,
       })
     "subtitle" =>
       @moodiainfo.Subtitle({
@@ -303,6 +314,8 @@ fn sc_min_track(kind : String) -> @moodiainfo.Track raise {
         duration: None,
         playback_duration: None,
         bitrate: None,
+        created: None,
+        modified: None,
       })
     "data" =>
       @moodiainfo.Data({
@@ -315,6 +328,8 @@ fn sc_min_track(kind : String) -> @moodiainfo.Track raise {
         playback_duration: None,
         bitrate: None,
         handler: None,
+        created: None,
+        modified: None,
       })
     "timecode" =>
       @moodiainfo.Timecode({
@@ -332,6 +347,8 @@ fn sc_min_track(kind : String) -> @moodiainfo.Track raise {
         frame_count: None,
         flags: None,
         mxf: None,
+        created: None,
+        modified: None,
       })
     "chapter" =>
       @moodiainfo.Chapter({
@@ -343,6 +360,8 @@ fn sc_min_track(kind : String) -> @moodiainfo.Track raise {
         duration: None,
         playback_duration: None,
         bitrate: None,
+        created: None,
+        modified: None,
       })
     _ => fail("未知轨类 \{kind}")
   }
@@ -397,6 +416,11 @@ fn sc_full_track(kind : String) -> @moodiainfo.Track raise {
           constant_interval: Some(false),
           last_interval: Some(sc_dur(1001L, 30000L)),
         }),
+        profile: Some("High"),
+        level: Some("4.0"),
+        tier: Some("Main"),
+        created: Some(1L),
+        modified: Some(2L),
       })
     "audio" =>
       @moodiainfo.Audio({
@@ -412,6 +436,8 @@ fn sc_full_track(kind : String) -> @moodiainfo.Track raise {
         sample_rate: Some(48000),
         bit_depth: Some(16),
         samples: Some(9007199254740993L),
+        created: Some(1L),
+        modified: Some(2L),
       })
     "subtitle" =>
       @moodiainfo.Subtitle({
@@ -423,6 +449,8 @@ fn sc_full_track(kind : String) -> @moodiainfo.Track raise {
         duration: dur,
         playback_duration: dur,
         bitrate: Some(1000L),
+        created: Some(1L),
+        modified: Some(2L),
       })
     "data" =>
       @moodiainfo.Data({
@@ -435,6 +463,8 @@ fn sc_full_track(kind : String) -> @moodiainfo.Track raise {
         playback_duration: dur,
         bitrate: Some(1L),
         handler: Some("meta"),
+        created: Some(1L),
+        modified: Some(2L),
       })
     "timecode" =>
       @moodiainfo.Timecode({
@@ -465,6 +495,8 @@ fn sc_full_track(kind : String) -> @moodiainfo.Track raise {
             },
           ],
         }),
+        created: Some(1L),
+        modified: Some(2L),
       })
     "chapter" =>
       @moodiainfo.Chapter({
@@ -476,6 +508,8 @@ fn sc_full_track(kind : String) -> @moodiainfo.Track raise {
         duration: dur,
         playback_duration: dur,
         bitrate: Some(1L),
+        created: Some(1L),
+        modified: Some(2L),
       })
     _ => fail("未知轨类 \{kind}")
   }
@@ -503,14 +537,18 @@ fn sc_expected_track_keys(
 // ---------- 内存规则测试 ----------
 
 ///|
-test "sc1）Report 顶层：8 个键精确、schema_version 0.5、31 种容器的键集合与参数字段类型" {
+test "sc1）Report 顶层：12 个键精确、schema_version 1.0、31 种容器的键集合与参数字段类型" {
   let containers = sc_containers()
   let seen : Array[String] = []
   for c in containers {
     let report = sc_report(c, [])
     let j = ToJson::to_json(report)
     sc_expect_keys(j, sc_report_keys, at="Report")
-    assert_eq(sc_field(j, "schema_version").stringify(), "\"0.5\"")
+    assert_eq(sc_field(j, "schema_version").stringify(), "\"1.0\"")
+    // 1.0 新增的四个容器级键：缺证写 null、键必须出现
+    for k in ["profile", "is_streamable", "created", "modified"] {
+      assert_true(sc_is_null(sc_field(j, k)), msg="Report.\{k} 缺证应 null")
+    }
     assert_eq(sc_number_text(sc_field(j, "file_size")), "9007199254740993")
     assert_true(sc_is_null(sc_field(j, "duration")))
     assert_true(sc_is_null(sc_field(j, "bitrate")))
@@ -555,7 +593,7 @@ test "sc1）Report 顶层：8 个键精确、schema_version 0.5、31 种容器�
 }
 
 ///|
-test "sc2）六类轨道最小态：公共 8 键 + 各自追加键精确；所有 Option 写 null；非 Option 字段是数字；无 mxf 键" {
+test "sc2）六类轨道最小态：公共 10 键 + 各自追加键精确；所有 Option 写 null；非 Option 字段是数字；无 mxf 键" {
   for (kind, _) in sc_track_extra {
     let t = sc_min_track(kind)
     let j = ToJson::to_json(t)
@@ -1018,8 +1056,8 @@ fn sc_memory_schema() -> @json.Json {
     (
       "required",
       sc_str_array([
-        "schema_version", "container", "file_size", "duration", "bitrate", "tags",
-        "tracks", "chapters",
+        "schema_version", "container", "file_size", "duration", "bitrate", "profile",
+        "is_streamable", "created", "modified", "tags", "tracks", "chapters",
       ]),
     ),
     (
@@ -1027,7 +1065,7 @@ fn sc_memory_schema() -> @json.Json {
       sc_json_object([
         (
           "schema_version",
-          sc_json_object([("const", @json.Json::string("0.5"))]),
+          sc_json_object([("const", @json.Json::string("1.0"))]),
         ),
         (
           "container",
@@ -1040,6 +1078,22 @@ fn sc_memory_schema() -> @json.Json {
         ),
         (
           "bitrate",
+          sc_json_object([("type", sc_type_array(["integer", "null"]))]),
+        ),
+        (
+          "profile",
+          sc_json_object([("type", sc_type_array(["string", "null"]))]),
+        ),
+        (
+          "is_streamable",
+          sc_json_object([("type", sc_type_array(["boolean", "null"]))]),
+        ),
+        (
+          "created",
+          sc_json_object([("type", sc_type_array(["integer", "null"]))]),
+        ),
+        (
+          "modified",
           sc_json_object([("type", sc_type_array(["integer", "null"]))]),
         ),
         ("tags", sc_json_object([("type", @json.Json::string("array"))])),
@@ -1152,7 +1206,7 @@ test "sc7）迷你校验器自检（四目标）：通过 / 拒绝 各形态" {
   let ok : Array[String] = []
   sc_validate(
     sc_parse(
-      "{\"schema_version\":\"0.5\",\"container\":{\"kind\":\"unknown\",\"label\":\"x\"},\"file_size\":1,\"duration\":null,\"bitrate\":null,\"tags\":[],\"tracks\":[{\"kind\":\"video\",\"id\":1}],\"chapters\":[]}",
+      "{\"schema_version\":\"1.0\",\"container\":{\"kind\":\"unknown\",\"label\":\"x\"},\"file_size\":1,\"duration\":null,\"bitrate\":null,\"profile\":null,\"is_streamable\":null,\"created\":null,\"modified\":null,\"tags\":[],\"tracks\":[{\"kind\":\"video\",\"id\":1}],\"chapters\":[]}",
     ),
     root,
     root,
@@ -1163,14 +1217,14 @@ test "sc7）迷你校验器自检（四目标）：通过 / 拒绝 各形态" {
   let bad : Array[String] = []
   sc_validate(
     sc_parse(
-      "{\"schema_version\":\"0.4\",\"container\":{\"kind\":\"isobmff\",\"label\":\"x\"},\"file_size\":1.5,\"duration\":null,\"bitrate\":null,\"tags\":[],\"tracks\":[{\"kind\":\"audio\",\"id\":1}],\"chapters\":[],\"extra\":1}",
+      "{\"schema_version\":\"0.5\",\"container\":{\"kind\":\"isobmff\",\"label\":\"x\"},\"file_size\":1.5,\"duration\":null,\"bitrate\":null,\"profile\":null,\"is_streamable\":null,\"created\":null,\"modified\":null,\"tags\":[],\"tracks\":[{\"kind\":\"audio\",\"id\":1}],\"chapters\":[],\"extra\":1}",
     ),
     root,
     root,
     "$",
     bad,
   )
-  // 0.4 常量错、isobmff 缺 brands（oneOf 0 匹配）、file_size 非整数、tracks[0].kind 常量错、extra 多余键
+  // 0.5 常量错（已冻结为 1.0）、isobmff 缺 brands（oneOf 0 匹配）、file_size 非整数、tracks[0].kind 常量错、extra 多余键
   assert_eq(bad.length(), 5, msg=bad.join(" / "))
   let oneof : Array[String] = []
   sc_validate(
@@ -1241,14 +1295,14 @@ async test "sc6）native：盘上 schema 合法、Draft 2020-12、与内存规�
   assert_eq(
     sc_sorted(top_required),
     sc_sorted(sc_report_keys),
-    msg="顶层 required = 全部 8 键",
+    msg="顶层 required = 全部 12 键",
   )
   assert_eq(fields.get("additionalProperties").unwrap().stringify(), "false")
   assert_eq(
     sc_field(top_props.get("schema_version").unwrap(), "const").stringify(),
-    "\"0.5\"",
+    "\"1.0\"",
   )
-  assert_eq(@moodiainfo.schema_version, "0.5")
+  assert_eq(@moodiainfo.schema_version, "1.0")
   // 容器：oneOf 31 分支，kind 常量与必填键逐项一致，全部 additionalProperties false
   let container_schema = sc_defs(root).get("Container").unwrap()
   let branches = match sc_field(container_schema, "oneOf") {

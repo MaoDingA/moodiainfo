@@ -85,6 +85,10 @@ fn au_make_report(head : Bytes, size : Int64) -> Report {
     tags,
     tracks: [Audio(track)],
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }
 
@@ -146,6 +150,10 @@ fn ivf_make_report(head : Bytes, size : Int64) -> Report {
     tags: [],
     tracks: [Video(track)],
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }
 
@@ -222,5 +230,9 @@ async fn dpx_make_report(
     tags,
     tracks: [Video(track)],
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }

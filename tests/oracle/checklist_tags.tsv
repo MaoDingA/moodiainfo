@@ -1,6 +1,6 @@
 tier	item	mediainfo	ours	status	note
 core	iTunes / QuickTime 元数据（ilst：©nam ©ART ©too ©day …）	General：Title / Artist / Encoded_Application 等	Report.tags[]{key,value}（原始键不翻译）	接口已定 · 解析已实现（mp4_tags 单测：ilst 与 udta 文本 → tags[]；语料 ©too 入 tags 12 相等）	语料只有 ©too（ffmpeg encoder）
-core	MPEG-4 时间戳（mvhd / tkhd 创建与修改时间）	Encoded_Date / Tagged_Date	-	未开始	需要时间类型（1904 纪元），暂无
+core	MPEG-4 时间戳（mvhd / tkhd 创建与修改时间）	Encoded_Date / Tagged_Date	Report.created / modified（mvhd）与各轨 created / modified（tkhd）：Unix 秒（1904 纪元换算，原值 0 视为未写）	已解析：ISO 14 样本 General 与各轨 Encoded_Date / Tagged_Date 25 相等；Matroska 的 DateUTC、MXF 的 Preface Last Modified Date 同口径（37 语料各 1 相等）	工装格式化成 YYYY-MM-DD HH:MM:SS UTC 比（MXF 按 MediaInfo 写法带毫秒无 UTC）
 core	Matroska 标签（Tags / SimpleTag，Segment 与轨道级）	Title / Artist 等	Report.tags[]；轨道级 tags 暂无	已实现（单测：mkv Tags / SimpleTag → tags[]）	没样本，未验证
 core	ID3v1 / ID3v2（MP3）	Title / Artist / Album / Track 等	Report.tags[]	已实现（单测：id3 → tags[]；帧 ID 原样存键）	没样本，未验证；帧 ID 原样存
 core	Vorbis Comments（Ogg / FLAC）	Title / Artist 等	Report.tags[]	已实现（单测：ogg / flac → tags[]）	没样本，未验证

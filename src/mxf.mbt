@@ -104,6 +104,10 @@ let mxf_ul_edit_rate : Bytes = b"\x06\x0E\x2B\x34\x01\x01\x01\x02\x05\x30\x04\x0
 let mxf_ul_duration : Bytes = b"\x06\x0E\x2B\x34\x01\x01\x01\x02\x07\x02\x02\x01\x01\x03\x00\x00" // 02.02
 
 ///|
+/// Preface 的 3B.02 Last Modified Date（ST 377-1:2019 表 8 Preface Set；Labels Register 07020110-0204-0000），值是 8 字节 MXF 时间戳。
+let mxf_ul_last_modified : Bytes = b"\x06\x0E\x2B\x34\x01\x01\x01\x02\x07\x02\x01\x10\x02\x04\x00\x00"
+
+///|
 let mxf_ul_components : Bytes = b"\x06\x0E\x2B\x34\x01\x01\x01\x02\x06\x01\x01\x04\x06\x09\x00\x00" // 10.01
 
 ///|
@@ -473,6 +477,10 @@ priv struct MxfEcd {
 priv struct MxfLayout {
   /// Operational Pattern UL 符合 OP1a 掩码（Table 9 / 10 + ST 378 Table 2）
   mut op_is_1a : Bool
+  /// 头分区包的 Operational Pattern UL 原值（16 字节；空 = 没读到），容器 profile 按它命名
+  mut op_ul : Bytes
+  /// Preface 的 Last Modified Date（8 字节 MXF 时间戳换 Unix 秒；-1 = 没读到 / 非法）
+  mut modified_unix : Int64
   /// 分区包总长（键 + 长度字段 + 值）
   mut pack_len : Int64
   /// 分区包声明的头元数据字节数（从 Primer 键首字节起）
@@ -536,6 +544,8 @@ priv struct MxfLayout {
 fn mxf_layout_default() -> MxfLayout {
   {
     op_is_1a: false,
+    op_ul: b"",
+    modified_unix: -1L,
     pack_len: 0L,
     header_bytes: 0L,
     primer: Map([]),
@@ -782,6 +792,8 @@ fn mxf_prop_id(ul : Bytes?) -> Int32 {
         48
       } else if u == mxf_ul_tc_drop {
         49
+      } else if u == mxf_ul_last_modified {
+        50
       } else {
         0
       }
@@ -1235,6 +1247,13 @@ fn mxf_parse_set(key : Bytes, value : Bytes, layout : MxfLayout) -> Unit {
     return
   }
   if kind == 0x2F {
+    // Preface 的 3B.02 Last Modified Date：第一个 Preface 的 8 字节时间戳换 Unix 秒（全零 / 非法 / 不是 8 字节 → 留 -1）
+    if layout.modified_unix < 0L {
+      match props.get(50) {
+        Some(v) => layout.modified_unix = mxf_timestamp_unix(v)
+        None => ()
+      }
+    }
     // Preface：第二个 Preface 的 3B.03 与第一个相同 → 重复；不同 → 冲突（哪个都不可证）
     let this_ref = mxf_opt_ul(props.get(2))
     if layout.cs_ref is None {
@@ -1603,6 +1622,63 @@ fn mxf_is_op1a(ul : Bytes) -> Bool {
 }
 
 ///|
+/// 容器 profile：头分区包的 Operational Pattern UL（ST 378 Table 1 的字节 13–15 = 项类型 / 包类型 / 轨类型）。
+/// 01 01 01 与 01 01 09（后者的 bit3 置位 = 允许流式写入的同一模式）都是 OP-1a；其余模式（1b / 2a / 2b / 3a / 3b / OP-Atom）本地无样本核实 → None。
+fn mxf_op_name(ul : Bytes) -> String? {
+  if ul.length() != 16 ||
+    ul[0].to_int() != 0x06 ||
+    ul[1].to_int() != 0x0E ||
+    ul[2].to_int() != 0x2B ||
+    ul[3].to_int() != 0x34 ||
+    ul[4].to_int() != 0x04 ||
+    ul[12].to_int() != 0x01 ||
+    ul[13].to_int() != 0x01 {
+    return None
+  }
+  match ul[14].to_int() {
+    0x01 => Some("OP-1a")
+    0x09 => Some("OP-1a")
+    _ => None
+  }
+}
+
+///|
+/// MXF 时间戳（ST 377-1:2019 8.3：year u16、month、day、hour、minute、second、qmsec 各 1 字节）→ Unix 秒；
+/// 不是 8 字节、年月日时分秒任一非法、全零 → -1。按公历纯整数换算（days_from_civil），2000–2099 之外同样成立。
+fn mxf_timestamp_unix(v : Bytes) -> Int64 {
+  if v.length() != 8 {
+    return -1L
+  }
+  let year = (v[0].to_int64() << 8) | v[1].to_int64()
+  let month = v[2].to_int64()
+  let day = v[3].to_int64()
+  let hour = v[4].to_int64()
+  let minute = v[5].to_int64()
+  let second = v[6].to_int64()
+  if year == 0L {
+    return -1L
+  }
+  if month < 1L ||
+    month > 12L ||
+    day < 1L ||
+    day > 31L ||
+    hour > 23L ||
+    minute > 59L ||
+    second > 61L {
+    return -1L
+  }
+  // days_from_civil（Howard Hinnant）
+  let y = if month <= 2L { year - 1L } else { year }
+  let era = (if y >= 0L { y } else { y - 399L }) / 400L
+  let yoe = y - era * 400L
+  let mp = if month > 2L { month - 3L } else { month + 9L }
+  let doy = (153L * mp + 2L) / 5L + day - 1L
+  let doe = yoe * 365L + yoe / 4L - yoe / 100L + doy
+  let days = era * 146097L + doe - 719468L
+  days * 86400L + hour * 3600L + minute * 60L + second
+}
+
+///|
 /// Partition Pack 值（Table 5，st377-1.txt 2317–2440；偏移从值首字节 0 起算）：
 /// Major(2)@0、Minor(2)@2、KAGSize(4)@4、ThisPartition(8)@8、PreviousPartition(8)@16、FooterPartition(8)@24、
 /// HeaderByteCount(8)@32、IndexByteCount(8)@40、IndexSID(4)@48、BodyOffset(8)@52、BodySID(4)@60、OperationalPattern(16)@64、
@@ -1623,6 +1699,9 @@ fn mxf_parse_partition(
   layout.header_bytes = mxf_be(pack, at=32, n=8)
   let op = pack[64:80].to_owned()
   layout.op_is_1a = mxf_is_op1a(op)
+  if layout.op_ul.length() != 16 {
+    layout.op_ul = op
+  }
   if major != 1L ||
     this_part != 0L ||
     prev_part != 0L ||
@@ -3038,6 +3117,10 @@ fn mxf_empty_report(container~ : Container, file_size~ : Int64) -> Report {
     tags: [],
     tracks: [],
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }
 
@@ -3245,6 +3328,8 @@ fn mxf_tc_public(
                   origin: tr.origin,
                   segments: segs,
                 }),
+                created: None,
+                modified: None,
               }),
             )
         }
@@ -3278,6 +3363,10 @@ fn mxf_report(
       tags: [],
       tracks: [],
       chapters: [],
+      profile: None,
+      is_streamable: None,
+      created: None,
+      modified: None,
     }
   }
   mxf_attach(layout)
@@ -3291,6 +3380,10 @@ fn mxf_report(
       tags: [],
       tracks: [],
       chapters: [],
+      profile: None,
+      is_streamable: None,
+      created: None,
+      modified: None,
     }
   }
   // 可证的包引用关系：Preface 的 3B.03 必须指向 ContentStorage 的 Instance UID，且它的 Packages 批非空；
@@ -3306,6 +3399,10 @@ fn mxf_report(
       tags: [],
       tracks: [],
       chapters: [],
+      profile: None,
+      is_streamable: None,
+      created: None,
+      modified: None,
     }
   }
   let trusted_set : Map[Int64, Array[Bytes]] = Map([])
@@ -3588,6 +3685,11 @@ fn mxf_report(
                       interlaced: mxf_interlaced(desc.frame_layout),
                       // mp4_timing1：0.5 起视频轨多一个可选键；MXF 本段不读采样表 → None
                       sampling: None,
+                      profile: None,
+                      level: None,
+                      tier: None,
+                      created: None,
+                      modified: None,
                     }),
                   )
                   longest = mxf_longest_of(longest, duration)
@@ -3628,6 +3730,8 @@ fn mxf_report(
             bit_depth,
             // 每声道源采样数：MXF 不给（不推）
             samples: None,
+            created: None,
+            modified: None,
           }),
         )
         longest = mxf_longest_of(longest, duration)
@@ -3647,6 +3751,8 @@ fn mxf_report(
             playback_duration: duration,
             bitrate: None,
             handler: None,
+            created: None,
+            modified: None,
           }),
         )
         longest = mxf_longest_of(longest, duration)
@@ -3677,6 +3783,15 @@ fn mxf_report(
     tags: [],
     tracks,
     chapters: [],
+    // 容器 profile = 头分区包的 Operational Pattern；修改时间 = Preface 的 Last Modified Date；MXF 没有头尾流式布局语义
+    profile: mxf_op_name(layout.op_ul),
+    is_streamable: None,
+    created: None,
+    modified: if layout.modified_unix >= 0L {
+      Some(layout.modified_unix)
+    } else {
+      None
+    },
   }
 }
 

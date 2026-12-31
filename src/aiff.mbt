@@ -304,6 +304,8 @@ fn aiff_report(
               None
             },
             samples,
+            created: None,
+            modified: None,
           }),
         )
       }
@@ -317,5 +319,9 @@ fn aiff_report(
     tags: layout.tags,
     tracks,
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }

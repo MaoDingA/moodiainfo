@@ -593,6 +593,8 @@ fn mp3_report(
             sample_rate: Some(f.sample_rate.to_int()),
             bit_depth: None,
             samples,
+            created: None,
+            modified: None,
           }),
         )
       }
@@ -606,5 +608,9 @@ fn mp3_report(
     tags: layout.tags,
     tracks,
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }

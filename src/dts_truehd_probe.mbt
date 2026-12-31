@@ -162,6 +162,10 @@ async fn dts_make_report(
     tags: [],
     tracks: [Audio(track)],
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }
 
@@ -237,5 +241,9 @@ fn truehd_make_report(head : Bytes, size : Int64) -> Report {
     tags: [],
     tracks: [Audio(track)],
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }

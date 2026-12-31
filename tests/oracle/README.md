@@ -30,6 +30,7 @@ moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.
 moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx diff   # → tests/oracle/report.md + report.json
 moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx diff --sample h264_aac_mp4_faststart.mp4   # 只看一个，打到终端
 moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx diff --ours-json DIR   # 用已生成好的我们的 JSON（仓库外目录要加进策略 fs.read）
+moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx diff --corpus DIR --expected DIR --out FILE --json-out FILE   # 别的语料整表比：报告写到指定文件（仓库外要加进策略 fs.write），仓库默认的 report.md / report.json 不动；--out / --json-out 只改写哪里，不改任何比对
 moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx official  # 官方全表 × 语料 × mapping → .oracle/official_fields.tsv + 对账（表不入库，现生成）
 moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx explain   # 把 report.json 按分母逐项解释（也附在 report.md 末尾）
 moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.mbtx selftest  # 工装自测完整入口（有缓存或有能用的 26.12 程序时；没缓存也找不到能用的 26.12 时真实表、附表两项明示跳过）：失败/无效 JSON/漏轨/漏字段/待核/派生量不能虚增覆盖率；语料标识、含空格路径、对照件缺证与结构、样本表、dump 的路径规则与写前核对、diff 兜底前的版本闸、找 MediaInfo 不探 PATH、报告附表只读缓存、ISO 音轨两条时长规则（G 组 15 条）、映射补接四行（H 组 16 条）、窄门兼容性（K 组 15 条）、坏值与缺值分开（L 组 14 条）、播放时长独立对比（P 组 15 条）、轨道配对（Q 组 14 条）、章节轨与可比 ID（R 组 16 条，含 R5 勘误输入）、轨种优先与 Other 子种（U 组 16 条）。**完整入口实跑 206 条全过（含真实官方表 1825 条目与附表缓存两项）；`--only-g` 子集 121 条。**
@@ -193,9 +194,9 @@ moonx --experimental-policy tests/oracle/oracle.policy.json tests/oracle/oracle.
   ③ R1–R4 = 完整入口 F2 四断言**原样挪到 only-g 可达处**（期待一字不改）；完整入口那四个 push 删掉不重复计数，夹具留给 F3 / F4。
   ④ R10：MI 两轨我方漏一轨多一轨 → 缺轨 missing、多余轨不产 extra 行、分母不膨胀（Q9 口径不变）。多余轨的「匹配诊断」出口：现有 RowResult 无此字段，**不新增对外格式**——如实记观察（README 区说明），留待定夺。
   反例：Other 内 timecode/data 不互顶（R5）；同种同值唯一 ID 相异按 ID（R6）；四种混排全乱序（R7）；缺 ID 插前面（R9）；分母核（R13）。
-  **R5 勘误（后续修订）**：原夹具两条参考都写成 `Type=Time code`（M6 原件 5191–5194 行），并不能证明「timecode 与 data」不互顶。原件留 `m6_original/`；本副本第二条改为 `Type=Other`（非时码）并**结构断言**两边 `mi_kind=[timecode, data]`（新增 1 条），原 ID 行断言一字不改。R 组 15 → 16 条。
+  **R5 勘误**：夹具的两条参考若都写成 `Type=Time code`（上游原件 5191–5194 行），不能证明「timecode 与 data」不互顶。现在的夹具第二条是 `Type=Other`（非时码），并带**结构断言**两边 `mi_kind=[timecode, data]`；ID 行断言不变。R 组 16 条。
   **U 组 16 条（后续修订）覆盖两处共用根因**：
-  ① **配对先按明确轨种，种内只认唯一可比纯数字编号**：`track_id_text` 改为只认纯数字——复合串（`189-128`、`1-Material`）、空串、缺键都算「不可比」→ 走种内顺序（M6 把它们当可比 ID 硬配，配不上就整轨 missing：proof2 T1/T2/T2c 坐实）。MI 有唯一数字号却找不到同号 → **不补位**（第 46 次澄清令保留）；复合串 / 缺号 / 重复号不可据以硬配，剩余同种按出现顺序逐条用一次；ID 原样比较（`189-128` 与 `189` 不同号，不截断、不按时长 / 编解码挑轨）。
+  ① **配对先按明确轨种，种内只认唯一可比纯数字编号**：`track_id_text` 改为只认纯数字——复合串（`189-128`、`1-Material`）、空串、缺键都算「不可比」→ 走种内顺序（旧版工装把它们当可比 ID 硬配，配不上就整轨 missing：proof2 T1/T2/T2c 坐实）。MI 有唯一数字号却找不到同号 → **不补位**（第 46 次澄清令保留）；复合串 / 缺号 / 重复号不可据以硬配，剩余同种按出现顺序逐条用一次；ID 原样比较（`189-128` 与 `189` 不同号，不截断、不按时长 / 编解码挑轨）。
   ② **Other 组按 `mi_kind` 分 timecode / data**：两条轨子种不同就不进同一候选池——②③ 两步都加子种守卫；无同子种候选 → None（missing），分母不虚增。通配行与带类型行同策略（都走 `pair_tracks`）。
   | 断言 | 场景（合成） | 期望 |
   |---|---|---|

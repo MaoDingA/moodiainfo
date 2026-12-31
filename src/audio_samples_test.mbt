@@ -501,6 +501,8 @@ test "samples·大整数序列化：直接构造 AudioTrack samples = 2^53 + 1 �
     sample_rate: Some(48000),
     bit_depth: Some(16),
     samples: Some(9007199254740993L),
+    created: None,
+    modified: None,
   }
   let j = @moodiainfo.Track::Audio(t).to_json().stringify()
   assert_true(

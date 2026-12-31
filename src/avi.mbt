@@ -751,6 +751,10 @@ fn avi_report(
       tags: [],
       tracks: [],
       chapters: [],
+      profile: None,
+      is_streamable: None,
+      created: None,
+      modified: None,
     }
   }
   let video_streams = layout.streams.filter(fn(s) {
@@ -837,6 +841,11 @@ fn avi_report(
           interlaced: None,
           // mp4_timing1：0.5 起视频轨多一个可选键；AVI 没有采样表 → None
           sampling: None,
+          profile: None,
+          level: None,
+          tier: None,
+          created: None,
+          modified: None,
         }),
       )
     } else if stream.fcc_type == "auds" {
@@ -893,6 +902,8 @@ fn avi_report(
           // 每声道源采样数：按 strh dwLength（声明值）只在固定大小 PCM / IEEE float 且时间基 = 采样率时给，再过文件级容量核
           //（avi_movi_bound 按真实流号找 NNwb 块；展示 id 紧排不作流号）
           samples: avi_pcm_samples(stream, layout, stream_no),
+          created: None,
+          modified: None,
         }),
       )
     } else {
@@ -911,6 +922,8 @@ fn avi_report(
           playback_duration: duration,
           bitrate,
           handler: Some(stream.fcc_type),
+          created: None,
+          modified: None,
         }),
       )
     }
@@ -943,5 +956,9 @@ fn avi_report(
     tags: layout.tags,
     tracks,
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }

@@ -324,6 +324,10 @@ async fn asf_make_report(
     tags,
     tracks: facts.tracks,
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }
 
@@ -543,5 +547,9 @@ async fn rm_make_report(
     tags,
     tracks: facts.tracks,
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }

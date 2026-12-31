@@ -56,6 +56,11 @@ priv struct TsEsFacts {
   frame_rate : Rational?
   /// 只在 AVC 首个可信 SPS 的 VUI 写了 video_signal_type 时有（与尺寸 / 帧率绑同一条 SPS）；HEVC / 音频恒 None
   color : ColorInfo?
+  /// 编码档位规范名：AVC 按 SPS 的 profile_idc / constraint 标志 / level_idc，HEVC 按 general_profile_idc / level / tier；
+  /// 与尺寸绑同一条 SPS；音频 / 其它 None
+  profile : String?
+  level : String?
+  tier : String?
   sample_rate : Int32?
   channels : Int32?
 }
@@ -745,6 +750,9 @@ fn ts_es_find_sps(e : TsEs) -> TsEsFacts? {
             frame_rate: info.frame_rate,
             // 色彩与上面这些绑同一条 SPS（VUI 已由 avc_parse_sps 读完）
             color: ts_es_avc_color(info),
+            profile: avc_profile_name(info.profile_idc, info.constraint_flags),
+            level: avc_level_name(info.level_idc, info.constraint_flags),
+            tier: None,
             sample_rate: None,
             channels: None,
           })
@@ -805,9 +813,38 @@ fn ts_es_find_hevc_sps(e : TsEs) -> (TsEsFacts?, Bool) {
             height: s.height,
             chroma: s.chroma,
             bit_depth: s.bit_depth_luma,
-            progressive: None,
+            // VUI 的 field_seq_flag = 0 是「编码图像为帧」→ 逐行（ISO/IEC 23008-2 7.3.4.1）
+            progressive: if s.field_seq is Some(false) {
+              Some(false)
+            } else {
+              None
+            },
             frame_rate: None,
-            color: None,
+            color: match s.vui {
+              None => None
+              Some(v) =>
+                Some({
+                  primaries: if v.primaries >= 0 {
+                    Some(v.primaries)
+                  } else {
+                    None
+                  },
+                  transfer: if v.transfer >= 0 {
+                    Some(v.transfer)
+                  } else {
+                    None
+                  },
+                  matrix: if v.matrix >= 0 {
+                    Some(v.matrix)
+                  } else {
+                    None
+                  },
+                  full_range: Some(v.full_range),
+                })
+            },
+            profile: hevc_profile_name(s.profile_idc, s.compat_rext),
+            level: hevc_level_name(s.level_idc),
+            tier: Some(hevc_tier_name(s.tier)),
             sample_rate: None,
             channels: None,
           }
@@ -817,7 +854,10 @@ fn ts_es_find_hevc_sps(e : TsEs) -> (TsEsFacts?, Bool) {
               if g.width != f.width ||
                 g.height != f.height ||
                 g.chroma != f.chroma ||
-                g.bit_depth != f.bit_depth {
+                g.bit_depth != f.bit_depth ||
+                g.profile != f.profile ||
+                g.level != f.level ||
+                g.tier != f.tier {
                 return (None, true)
               }
           }
@@ -866,6 +906,9 @@ fn ts_es_check_ac3(e : TsEs) -> TsEsFacts?? {
       progressive: None,
       frame_rate: None,
       color: None,
+      profile: None,
+      level: None,
+      tier: None,
       sample_rate: Some(h1.sample_rate.to_int()),
       channels: h1.channels,
     }),
@@ -943,6 +986,9 @@ fn ts_es_check_adts(e : TsEs) -> TsEsFacts?? {
       progressive: None,
       frame_rate: None,
       color: None,
+      profile: None,
+      level: None,
+      tier: None,
       sample_rate: Some(h1.sample_rate.to_int()),
       channels: h1.channels,
     }),
@@ -1013,6 +1059,9 @@ fn ts_es_check_mpa(e : TsEs, want_version : Int32) -> TsEsFacts?? {
       progressive: None,
       frame_rate: None,
       color: None,
+      profile: None,
+      level: None,
+      tier: None,
       sample_rate: Some(h1.sample_rate.to_int()),
       channels: Some(h1.channels),
     }),
@@ -1051,6 +1100,9 @@ fn ts_es_check_mpeg2(e : TsEs) -> TsEsFacts?? {
       progressive: None,
       frame_rate: None,
       color: None,
+      profile: None,
+      level: None,
+      tier: None,
       sample_rate: None,
       channels: None,
     }),

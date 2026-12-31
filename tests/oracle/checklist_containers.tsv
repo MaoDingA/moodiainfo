@@ -1,6 +1,6 @@
 tier	item	mediainfo	ours	status	note
 core	QuickTime / MOV	Format=QuickTime，CodecID=qt  ，CodecID_Version	container.label=QuickTime，container.brands	sniff 已实现（单测）· probe 已实现（MP4/QT 族 14/14 出报告、12/14 有轨——empty 与 trunc_ftyp 没轨；容器识别见 report.md 的 Format / CodecID 行）	语料 3 个样本（ProRes/DNxHD/时间码）
-core	MP4（isom 系品牌）	Format=MP4，Format_Profile=Base Media，CodecID=isom/iso5	container.label=MP4，container.brands	sniff 已实现（单测）· probe 已实现（MP4/QT 族 14/14 出报告、12/14 有轨——empty 与 trunc_ftyp 没轨；容器识别见 report.md 的 Format / CodecID 行）	语料 5 个样本（faststart/尾 moov/fMP4×2/HEVC）
+core	MP4（isom 系品牌）	Format=MP4，Format_Profile=Base Media，CodecID=isom/iso5	container.label=MP4，container.brands，Report.profile（主品牌 isom 系列 → Base Media、M4A → M4A）	sniff 已实现（单测）· probe 已实现（MP4/QT 族 14/14 出报告、12/14 有轨——empty / trunc_ftyp 无轨）· Format 12 相等 / 1 不同（audio_m4a 的 label M4A vs MediaInfo MP4，登记）· Format_Profile 9 相等	语料 5 个样本（faststart/尾 moov/fMP4×2/HEVC）
 core	Matroska	Format=Matroska	container.label=Matroska	sniff 已实现（单测）· probe 已实现（mkv 单测 31 件：轨 / 时长 / 章节 / 标签 / 裁切）	没样本，未验证
 core	WebM	Format=WebM	container.label=WebM	sniff 已实现（单测：EBML doctype webm）· probe 已实现（MKV 同一解析器；vp9 / opus 单测）	没样本，未验证
 core	MXF（OP1a / XDCAM）	Format=MXF	container.label=MXF	sniff 已实现（单测）· probe 已实现（mxf 单测 4 件：OP1a 文件 / CDCI / 时码轨）	没样本，未验证
@@ -31,3 +31,5 @@ longtail	MPEG-1/2 视频裸流、MPEG-4 Visual 裸流	Format=MPEG Video / MPEG-4
 longtail	BDMV / VIDEO_TS / DVD-VR / WTV（目录与播放列表）	Format=Blu-ray / DVD-Video / DVD-VR / WTV	container.label=BDMV / DVD-Video / WTV	sniff 已实现（单测）· probe 已实现（disc 单测 3 件：BDMV MPLS 时长与章节、DVD-Video / DVD-VR 基线）；WTV：sniff 已实现（单测）· probe 未开始	目录类，要读多文件；没样本，未验证
 longtail	Sun/NeXT au、Amiga IFF、PAF、SD2、IRCAM、W64、MAT、PVF、XI、SDS、AVR 等小众音频容器	Format=Au / IFF / …	container.label=AU	AU：sniff 已实现（单测）· probe 已实现（au 单测）；IFF / PAF / SD2 / IRCAM / W64 / MAT / PVF / XI / SDS / AVR：未实现	MediaInfo 格式页列出；没样本，未验证
 longtail	容器层派生量：总时长、总码率、包数、帧率模式、末帧时长	Duration / OverallBitRate / FrameCount / FrameRate_Mode	Report.duration / bitrate（按文件字节数算）	部分：duration / bitrate / file_size 已出（FileSize 14 相等；Duration 12 相等、2 条 MI 无；OverallBitRate 10 相等 2 不同）；FrameCount 轨级已出（视频 11 相等）、容器级无字段	TS/PS 头部没码率，要扫包
+core	流式布局（moov 在首个 mdat 前 / Matroska 段头）	IsStreamable	Report.is_streamable	已解析：ISO 12 相等（faststart / fMP4 为 true，尾 moov 为 false；empty / trunc_ftyp 无 moov+mdat 不给）、Matroska / WebM 14 为 true	按盒偏移先后判，分片文件同样算；TS / PS / MXF / 裸流没有头尾布局语义不给
+core	QuickTime 时间码媒体（tmcd）的语言（mdhd）	Language	TimecodeTrack.language（mdhd 打包码或 QuickTime 旧式语言码表）	已解析：语料 1 相等（mdhd 的 0 = eng，MediaInfo 报 en，按 ISO 639-1→639-2/B 对照）	QuickTime 旧式码 0–151 来自 Macintosh 语言 ID 表（ffmpeg isom.c 同表）

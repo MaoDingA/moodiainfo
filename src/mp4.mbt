@@ -144,15 +144,25 @@ fn iso_box_range(data : Bytes, at : Int32) -> (Int32, Int32)? {
 ///|
 /// mdhd 语言码：3×5 位，每位的 1..26 对应 a..z；任一位超出范围返回 "und"。
 fn iso_language(packed : Int32) -> String {
-  let c1 = packed / 1024 % 32
-  let c2 = packed / 32 % 32
-  let c3 = packed % 32
-  if c1 >= 1 && c1 <= 26 && c2 >= 1 && c2 <= 26 && c3 >= 1 && c3 <= 26 {
-    (c1 + 96).unsafe_to_char().to_string() +
-    (c2 + 96).unsafe_to_char().to_string() +
-    (c3 + 96).unsafe_to_char().to_string()
+  if packed == 0x7FFF {
+    // 0x7FFF：语言未定
+    return "und"
+  }
+  if packed >= 0x400 {
+    // 打包的 ISO 639-2/T 三字母：每个字符 = 码值 − 0x60，三个都得在 a..z 内
+    let c1 = packed / 1024 % 32
+    let c2 = packed / 32 % 32
+    let c3 = packed % 32
+    if c1 >= 1 && c1 <= 26 && c2 >= 1 && c2 <= 26 && c3 >= 1 && c3 <= 26 {
+      (c1 + 96).unsafe_to_char().to_string() +
+      (c2 + 96).unsafe_to_char().to_string() +
+      (c3 + 96).unsafe_to_char().to_string()
+    } else {
+      "und"
+    }
   } else {
-    "und"
+    // 小于 0x400 放不下三个合法字符：QuickTime 旧式语言码（Macintosh 的语言 ID 表，0 = eng、1 = fre …），查表
+    iso_apple_language(packed)
   }
 }
 
@@ -420,10 +430,26 @@ priv struct MdiaInfo {
   mut vc_matrix : Int32
   mut vc_full_range : Bool?
   // 扫描类型（mp4_avc_scan1）：同一可信 avcC 的解析结果里 frame_mbs_only_flag=1（只含帧）才算逐行；avc3 允许带内变化、
-  // 条目里有独立场声明 fiel、子盒链走不完（坏盒）时不借——三者都不猜具体值，组装处留空
+  // 子盒链走不完（坏盒）时不借——不猜具体值，组装处留空。独立场声明 fiel 的 field_count 在 fiel_fields（容器声明优先）
   mut vc_frame_only : Bool
-  mut vc_fiel_seen : Bool
   mut vc_chain_bad : Bool
+  // 配置盒 / 帧头里的编码档位原值（1.0）：vc_profile 是 AVC / HEVC 的 profile_idc、AV1 的 seq_profile；
+  // vc_constraints 是 AVC 的 constraint_set 标志；vc_level 是 AVC / HEVC 的 level_idc、AV1 的 seq_level_idx；
+  // vc_tier 是 HEVC 的 general_tier_flag / AV1 的 seq_tier（0 / 1）；vc_compat_rext 是 HEVC 的兼容标志 flag[4]。
+  // 原值为 -1 表示没读到；组装时按条目类型换成规范名，不跨编码借
+  mut vc_profile : Int32
+  mut vc_constraints : Int32
+  mut vc_level : Int32
+  mut vc_tier : Int32
+  mut vc_compat_rext : Bool
+  // 视觉条目里 fiel 盒的 field_count（1 逐行 / 2 隔行；-1 = 没有 fiel 或体不足 2 字节）：组装处按它优先于 SPS 给扫描类型
+  mut fiel_fields : Int32
+  // DNxHD（AVdn）首样本的 VC-3 图像头（mp4_facts.mbt 读、这里只存）：压缩 ID、位深指示（1 = 8 / 2 = 10 / 3 = 12）、
+  // 是否 4:4:4、是否隔行；-1 / false = 没读到。门控见 iso_dnxhd_gates_ok
+  mut dnxhd_cid : Int32
+  mut dnxhd_depth_code : Int32
+  mut dnxhd_444 : Bool
+  mut dnxhd_interlaced : Bool?
   // 音频条目（mp4a）的 esds → AAC-LC AudioSpecificConfig（mp4_aac.mbt）：aac_rate / aac_channels 只补条目固定头没写（0）的采样率 / 声道数，
   // -1 = 没读到；esds_seen 记已见第一张（第二张不论异同 → esds_bad）；esds_bad = esds 损坏 / 两张 / 子盒链走不完 / 体超上限 → 不借
   //（mp4_aac2：不再留只为比较副本字节的位置与长度）
@@ -690,8 +716,17 @@ fn iso_default_mdia() -> MdiaInfo {
     vc_matrix: -1,
     vc_full_range: None,
     vc_frame_only: false,
-    vc_fiel_seen: false,
     vc_chain_bad: false,
+    vc_profile: -1,
+    vc_constraints: -1,
+    vc_level: -1,
+    vc_tier: -1,
+    vc_compat_rext: false,
+    fiel_fields: -1,
+    dnxhd_cid: -1,
+    dnxhd_depth_code: -1,
+    dnxhd_444: false,
+    dnxhd_interlaced: None,
     esds_seen: false,
     esds_bad: false,
     aac_rate: -1,
@@ -964,6 +999,9 @@ fn iso_parse_stbl(
                     if esize >= entry_hdr + 78L &&
                       iso_is_visual_entry(info.codec_id) &&
                       !stsd_over {
+                      // fiel（独立场声明）：所有视觉条目都读 field_count（ProRes / DNxHD 等没有配置盒可借的编码靠它定扫描类型；
+                      // AVC / HEVC 轨有它时仍不借 avcC，见 mp4_vc.mbt）
+                      iso_parse_entry_fiel(data, body + 78, eend, info)
                       iso_parse_entry_colr(data, body + 78, eend, info)
                       // 同一子盒区里与条目类型匹配的 avcC / hvcC：只补条目没写的位深 / 色度 / 宽高（mp4_vc.mbt）
                       iso_parse_entry_vc(
@@ -2863,15 +2901,30 @@ fn iso_make_track(
           init_conflict=stsz_conflict || empty_conflict,
           frag_track~,
         ),
-        // 位深 / 色度：只来自与条目类型匹配的 avcC / hvcC（mp4_vc.mbt），冲突 / 损坏 / stsd 不可信 → None
-        bit_depth: iso_vc_bit_depth(
-          info,
-          iso_first_desc_applies(info) && iso_frag_desc_applies(info),
-        ),
-        chroma_subsampling: iso_vc_chroma(
-          info,
-          iso_first_desc_applies(info) && iso_frag_desc_applies(info),
-        ),
+        // 位深 / 色度：只来自与条目类型匹配的 avcC / hvcC（mp4_vc.mbt），冲突 / 损坏 / stsd 不可信 → None；
+        // 没有配置盒可借的 ProRes（条目标识决定）/ DNxHD（首样本图像头）由 mp4_facts.mbt 按同样门控补
+        bit_depth: {
+          let d = iso_first_desc_applies(info) && iso_frag_desc_applies(info)
+          match iso_vc_bit_depth(info, d) {
+            Some(v) => Some(v)
+            None =>
+              match iso_prores_facts(info, d).1 {
+                Some(v) => Some(v)
+                None => iso_dnxhd_facts(info, d).1
+              }
+          }
+        },
+        chroma_subsampling: {
+          let d = iso_first_desc_applies(info) && iso_frag_desc_applies(info)
+          match iso_vc_chroma(info, d) {
+            Some(v) => Some(v)
+            None =>
+              match iso_dnxhd_facts(info, d).0 {
+                Some(v) => Some(v)
+                None => iso_prores_facts(info, d).0
+              }
+          }
+        },
         // 颜色：colr 盒优先；没有 colr 且 VUI 明确写了才给 VUI；不从 HDR / 编码名猜
         color: iso_track_colour(
           info,
@@ -2884,22 +2937,54 @@ fn iso_make_track(
         } else {
           None
         },
-        // 扫描类型（mp4_avc_scan1）：只从同一可信 avcC 借——avc1 + 描述适用 + stsd 可信 + avcC 不冲突 + 子盒链走完 + 无 fiel 独立场声明
-        // + SPS frame_mbs_only_flag=1（多 SPS 不一致时 avc_parse_config 已整体回 None）→ 逐行 Some(false)；frame_only=0 可能 MBAFF / PAFF、
-        // avc3 带内可变、fiel 存在、任一不可信 → 留空（不据此报隔行，也不猜 fiel 的值）
         interlaced: {
+          // 扫描类型的三层来源，容器声明优先：① 视觉条目的 fiel 盒 field_count（1 逐行 / 2 隔行，所有编码）；
+          // ② 配置盒里的 SPS：AVC 的 frame_mbs_only_flag=1、HEVC VUI 的 field_seq_flag=0（都是「编码图像为帧」→ 逐行，只给 hvc1 / hev1 / avc1）；
+          // ③ 没有配置盒可借的 ProRes / DNxHD 走 mp4_facts.mbt（DNxHD 用 VC-3 图像头的隔行标志）。
+          // 描述选择两道 + stsd 可信 + 配置盒无冲突 + 子盒链走完是公共门
           let d = iso_first_desc_applies(info) &&
             iso_frag_desc_applies(info) &&
             !info.vc_conflict &&
             !info.vc_chain_bad &&
-            !info.vc_fiel_seen &&
             iso_stsd_trusted(info)
-          if d && info.codec_id == "avc1" && info.vc_frame_only {
+          if d && info.fiel_fields == 1 {
             Some(false)
+          } else if d && info.fiel_fields == 2 {
+            Some(true)
+          } else if d &&
+            (
+              info.codec_id == "avc1" ||
+              info.codec_id == "hvc1" ||
+              info.codec_id == "hev1"
+            ) &&
+            info.vc_frame_only {
+            Some(false)
+          } else if iso_first_desc_applies(info) && iso_frag_desc_applies(info) {
+            // 没有配置盒可借的编码（ProRes / DNxHD）：fiel 的 field_count 或 VC-3 图像头的隔行标志（mp4_facts.mbt）；
+            // AVC / HEVC / AV1 轨那条函数内部排除，口径不变
+            iso_vc_interlaced_fiel(
+              info,
+              iso_first_desc_applies(info) && iso_frag_desc_applies(info),
+            )
           } else {
             None
           }
         },
+        // 编码档位：配置盒 / 条目标识 / DNxHD 首样本图像头换规范名（mp4_facts.mbt）
+        profile: iso_video_grade(
+          info,
+          iso_first_desc_applies(info) && iso_frag_desc_applies(info),
+        ).0,
+        level: iso_video_grade(
+          info,
+          iso_first_desc_applies(info) && iso_frag_desc_applies(info),
+        ).1,
+        tier: iso_video_grade(
+          info,
+          iso_first_desc_applies(info) && iso_frag_desc_applies(info),
+        ).2,
+        created: iso_1904_to_unix(t.created),
+        modified: iso_1904_to_unix(t.modified),
       })
     }
     // esds 里的 AAC-LC 采样率 / 声道数只在条目固定头没写（0）时补，且只在首条目确实适用时借（stsc + 分片描述选择 + stsd 可信，与视觉轨同口径）；
@@ -2943,6 +3028,8 @@ fn iso_make_track(
         },
         // 每声道源采样数：MP4 不给（mdhd 时基 ≠ 采样计数，不推）
         samples: None,
+        created: iso_1904_to_unix(t.created),
+        modified: iso_1904_to_unix(t.modified),
       })
     }
     "tmcd" => {
@@ -3045,6 +3132,8 @@ fn iso_make_track(
         },
         // MP4 的 tmcd 没有 MXF 包结构：新字段留空，既有五个字段与文本不变
         mxf: None,
+        created: iso_1904_to_unix(t.created),
+        modified: iso_1904_to_unix(t.modified),
       })
     }
     h =>
@@ -3059,6 +3148,8 @@ fn iso_make_track(
           duration,
           playback_duration,
           bitrate,
+          created: iso_1904_to_unix(t.created),
+          modified: iso_1904_to_unix(t.modified),
         })
       } else if h == "text" || h == "subt" || h == "sbtl" {
         // 编码名只从已选中的首条目四字符取（mp4_subtitle1：tx3g / quicktext / webvtt），章节轨已在上面先行分流
@@ -3071,6 +3162,8 @@ fn iso_make_track(
           duration,
           playback_duration,
           bitrate,
+          created: iso_1904_to_unix(t.created),
+          modified: iso_1904_to_unix(t.modified),
         })
       } else {
         Track::Data({
@@ -3083,6 +3176,8 @@ fn iso_make_track(
           playback_duration,
           bitrate,
           handler: iso_opt_str(info.handler),
+          created: iso_1904_to_unix(t.created),
+          modified: iso_1904_to_unix(t.modified),
         })
       }
   }
@@ -3095,6 +3190,9 @@ priv struct TrakInfo {
   id : Int32
   identity : Bool
   info : MdiaInfo
+  // tkhd 的 creation_time / modification_time 原值（1904 纪元秒；-1 = 没读到 / 体不足 / 原值 0 视为未写）
+  created : Int64
+  modified : Int64
   // edts/elst：(present, ok, entries)；movie_timescale 由 moov 层回填
   elst_present : Bool
   elst_ok : Bool
@@ -3107,6 +3205,8 @@ fn iso_parse_trak_info(data : Bytes, start : Int32, end : Int32) -> TrakInfo {
   let mut track_id : Int32 = 0
   let mut identity = true
   let mut tkhd_enabled = false
+  let mut tk_created : Int64 = -1L
+  let mut tk_modified : Int64 = -1L
   let chap_refs : Array[Int32] = []
   let mut info = iso_default_mdia()
   let mut elst_present = false
@@ -3135,6 +3235,19 @@ fn iso_parse_trak_info(data : Bytes, start : Int32, end : Int32) -> TrakInfo {
             if id_at + 4 <= be {
               track_id = iso_uint(data, id_at, 4).to_int()
             }
+          }
+          // creation_time / modification_time：v0 在 bs+4 / bs+8（各 4 字节）、v1 在 bs+4 / bs+12（各 8 字节）；
+          // 整个字段落在 tkhd 体内才读，不借邻盒字节；1904 纪元 → Unix 秒的换算与 0 值处理在 iso_1904_to_unix
+          let (c_at, c_len, m_at) = if ver == 1 {
+            (bs + 4, 8, bs + 12)
+          } else {
+            (bs + 4, 4, bs + 8)
+          }
+          if c_at + c_len <= be {
+            tk_created = iso_uint(data, c_at, c_len)
+          }
+          if m_at + c_len <= be {
+            tk_modified = iso_uint(data, m_at, c_len)
           }
           let mat_at = if ver == 1 { bs + 52 } else { bs + 40 }
           identity = iso_matrix_identity(data, mat_at)
@@ -3180,6 +3293,8 @@ fn iso_parse_trak_info(data : Bytes, start : Int32, end : Int32) -> TrakInfo {
     id: track_id,
     identity,
     info,
+    created: tk_created,
+    modified: tk_modified,
     elst_present,
     elst_ok,
     elst,
@@ -4069,6 +4184,12 @@ priv struct IsoLayout {
   bad_moofs : Array[(Int64, Array[Int32])]
   // moov 顶层的影片级文本标签（iTunes 风格 meta/ilst 与 QuickTime 传统 udta 文本，见 mp4_tags.mbt）
   tags : Array[Tag]
+  // 首个 moov 与首个 mdat 盒的起始偏移（文件绝对坐标，含盒头；-1 = 没见到）：流式布局按两者先后判（mp4_facts.mbt）
+  mut moov_start : Int64
+  mut mdat_start : Int64
+  // mvhd 的 creation_time / modification_time 原值（1904 纪元秒；-1 = 没读到 / 没写）
+  mut mvhd_created : Int64
+  mut mvhd_modified : Int64
 }
 
 ///|
@@ -4091,6 +4212,10 @@ fn iso_layout_default() -> IsoLayout {
     moov_unread: false,
     bad_moofs: [],
     tags: [],
+    moov_start: -1L,
+    mdat_start: -1L,
+    mvhd_created: -1L,
+    mvhd_modified: -1L,
   }
 }
 
@@ -4205,6 +4330,7 @@ fn iso_top_box(
   if typ == "moov" {
     if !layout.moov_seen {
       layout.moov_seen = true
+      layout.moov_start = box_start
       match body {
         Some(b) => {
           // moov 盒体没读全（16 MiB 窗口裁切 / 底层短读）：没读到的那截里可能有 mvex/trex（mp4_timing3）
@@ -4213,6 +4339,10 @@ fn iso_top_box(
           }
           let (dur, traks, trex) = iso_parse_moov_infos(b, 0, b.length())
           layout.duration = dur
+          // mvhd 的创建 / 修改时间原值（mp4_facts.mbt；moov 没读全时按已读部分取，取不到留 -1）
+          let (mc, mm) = iso_parse_mvhd_dates(b, 0, b.length())
+          layout.mvhd_created = mc
+          layout.mvhd_modified = mm
           // 影片级文本标签：只认 moov 顶层 udta / meta（trak 内的不算）
           iso_parse_moov_tags(b, 0, b.length(), layout.tags)
           for t in traks {
@@ -4315,6 +4445,10 @@ fn iso_top_box(
     // 盒尾被截断时 be 已钳到文件尾。载荷为空的 mdat 不收。
     if be > bs {
       layout.mdats.push((bs, be - bs))
+    }
+    // 首个 mdat 的盒起点（含盒头；流式布局按它与 moov 的先后判）。载荷为空的 mdat 也是 mdat，照记
+    if layout.mdat_start < 0L {
+      layout.mdat_start = box_start
     }
   }
 }

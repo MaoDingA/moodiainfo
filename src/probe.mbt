@@ -1446,6 +1446,18 @@ pub async fn probe(r : &Reader) -> Report {
           }
         }
       }
+      // DNxHD 首样本：mdat 区间收齐后按门控读 VC-3 图像头 64 字节（压缩 ID / 位深指示 / 隔行 / 444 标志）；截断就留空
+      for t in layout.traks {
+        if iso_dnxhd_readable(t, layout.mdats) {
+          let sample = probe_read_window(
+            r,
+            t.info.chunk0,
+            iso_dnxhd_header_len,
+            budget,
+          )
+          iso_dnxhd_read_header(t.info, sample)
+        }
+      }
       // 章节：QuickTime tref/chap 认定的文本章节轨（mp4_chap.mbt）；先认定（文本轨随之组装成 ChapterTrack 而不是 Subtitle），
       // 每章只读自己的样本（有界、只在 mdat 载荷内、走预算）
       let chapters = iso_read_chapters(r, layout, budget)
@@ -1467,6 +1479,16 @@ pub async fn probe(r : &Reader) -> Report {
         },
         // 总平均码率：文件实际字节 × 8 ÷ 有效总秒数（容器时长，分片文件取最长轨）
         bitrate: iso_total_bitrate(size, layout.duration, tracks),
+        // 容器 profile：ftyp 主品牌的规范名（isom 系列 → Base Media、M4A 等）；没有品牌 / 认不出 → None
+        profile: match container {
+          Isobmff(brands) => iso_brand_profile(brands)
+          _ => None
+        },
+        // 流式布局：moov 在首个 mdat 之前 → true（分片文件的 moov 在前同样算），之后 → false；两者任一没见到 → None
+        is_streamable: iso_streamable(layout.moov_start, layout.mdat_start),
+        // mvhd 的创建 / 修改时间：1904 纪元原值换 Unix 秒，原值 0 视为未写 → None
+        created: iso_1904_to_unix(layout.mvhd_created),
+        modified: iso_1904_to_unix(layout.mvhd_modified),
         // 影片级文本标签：moov 顶层 udta / meta 里解出来的（mp4_tags.mbt）
         tags: layout.tags,
         tracks,
@@ -1520,6 +1542,10 @@ pub async fn probe(r : &Reader) -> Report {
               tags: layout.tags,
               tracks: [],
               chapters: [],
+              profile: None,
+              is_streamable: None,
+              created: None,
+              modified: None,
             }
         }
       } else {
@@ -1547,6 +1573,10 @@ pub async fn probe(r : &Reader) -> Report {
             tags: layout.tags,
             tracks: [],
             chapters: [],
+            profile: None,
+            is_streamable: None,
+            created: None,
+            modified: None,
           }
       }
     }
@@ -1619,6 +1649,10 @@ pub async fn probe(r : &Reader) -> Report {
         tags: [],
         tracks,
         chapters: [],
+        profile: None,
+        is_streamable: None,
+        created: None,
+        modified: None,
       }
     }
     Riff("WEBP") => webp_make_report(r, head, size, budget)
@@ -1650,6 +1684,10 @@ pub async fn probe(r : &Reader) -> Report {
         tags: [],
         tracks: [],
         chapters: [],
+        profile: None,
+        is_streamable: None,
+        created: None,
+        modified: None,
       }
   }
 }
@@ -1804,7 +1842,8 @@ fn y4m_make_tracks(head : Bytes) -> Array[Track] {
   [
     Track::Video({
       id: 1,
-      codec: None,
+      // YUV4MPEG2 是未压缩的原始 YUV 帧（ffmpeg 的 y4m 分离器也用 rawvideo），没有容器级编码标识
+      codec: Some("rawvideo"),
       codec_id: None,
       title: None,
       language: None,
@@ -1822,6 +1861,11 @@ fn y4m_make_tracks(head : Bytes) -> Array[Track] {
       interlaced,
       // mp4_timing1：0.5 起视频轨多一个可选键；本构造点没有采样表事实 → None
       sampling: None,
+      profile: None,
+      level: None,
+      tier: None,
+      created: None,
+      modified: None,
     }),
   ]
 }

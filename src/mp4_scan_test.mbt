@@ -96,13 +96,13 @@ async test "mp4_avc_scan1 不明确不报：frame_only=0（可能 MBAFF / PAFF�
 }
 
 ///|
-async test "mp4_avc_scan1 fiel 独立场声明：avcC 后有 fiel（field_count 1 / 2、detail 各值）→ null；fiel 在 avcC 前 → null；fiel 本身坏盒（size 0）→ null；对照：无 fiel 的同文件 false" {
+async test "mp4_avc_scan1 fiel 独立场声明：avcC 后有 fiel → 按 field_count（1 逐行 / 2 隔行，detail 各值不参与）；fiel 在 avcC 前同样；fiel 本身坏盒（size 0）→ null；对照：无 fiel 的同文件借 avcC 判逐行" {
   let f1 = probe_bytes(sc_file(sc_avcc() + box("fiel", b"\x01\x00")))
-  assert_eq(sc_scan(f1), "null")
+  assert_eq(sc_scan(f1), "false")
   let f2 = probe_bytes(sc_file(sc_avcc() + box("fiel", b"\x02\x0B")))
-  assert_eq(sc_scan(f2), "null")
+  assert_eq(sc_scan(f2), "true")
   let f3 = probe_bytes(sc_file(box("fiel", b"\x01\x01") + sc_avcc()))
-  assert_eq(sc_scan(f3), "null")
+  assert_eq(sc_scan(f3), "false")
   let f4 = probe_bytes(sc_file(sc_avcc() + be32(0) + b"fiel"))
   assert_eq(sc_scan(f4), "null")
   let none = probe_bytes(sc_file(sc_avcc()))

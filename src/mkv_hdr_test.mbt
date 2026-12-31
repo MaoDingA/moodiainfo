@@ -166,19 +166,19 @@ fn h_anchor_colour() -> Bytes {
 let hdr_anchor_json : String = "\"static_hdr\":{\"max_cll\":1000,\"max_fall\":400,\"mastering\":{\"red_x\":0.25,\"red_y\":0.5,\"green_x\":0.75,\"green_y\":1,\"blue_x\":0,\"blue_y\":0.125,\"white_x\":0.625,\"white_y\":0.375,\"max_luminance\":1000,\"min_luminance\":0}}"
 
 ///|
-async test "hdr_api1 JSON：锚点十二项各不相同——static_hdr 紧跟 color、键序固定、schema 0.4（mkv_hdr_joint1 升版）、原色不互换" {
+async test "hdr_api1 JSON：锚点十二项各不相同——static_hdr 紧跟 color、键序固定、schema 1.0、原色不互换" {
   let colour = h_el(0x55BB, h_u(9L)) +
     h_el(0x55BA, h_u(16L)) +
     h_el(0x55B1, h_u(9L)) +
     h_el(0x55B9, h_u(1L)) +
     h_anchor_colour()
   let json = hdr_json(h_vtrack(1L, colour))
-  assert_eq(json.contains("\"schema_version\":\"0.5\""), true)
+  assert_eq(json.contains("\"schema_version\":\"1.0\""), true)
   assert_eq(
     json.contains(
       "\"color\":{\"primaries\":9,\"transfer\":16,\"matrix\":9,\"full_range\":false}," +
       hdr_anchor_json +
-      ",\"rotation\":null,\"interlaced\":null,\"sampling\":null}",
+      ",\"rotation\":null,\"interlaced\":null,\"sampling\":null,\"profile\":null,\"level\":null,\"tier\":null}",
     ),
     true,
   )
@@ -319,7 +319,7 @@ async test "hdr_api1 JSON：多轨不串值——视频 1 与视频 2 各自的�
   )
   assert_eq(
     json.contains(
-      "\"color\":null,\"static_hdr\":{\"max_cll\":1000,\"max_fall\":null,\"mastering\":null},\"rotation\":null,\"interlaced\":null,\"sampling\":null},{\"kind\":\"audio\"",
+      "\"color\":null,\"static_hdr\":{\"max_cll\":1000,\"max_fall\":null,\"mastering\":null},\"rotation\":null,\"interlaced\":null,\"sampling\":null,\"profile\":null,\"level\":null,\"tier\":null},{\"kind\":\"audio\"",
     ),
     true,
   )

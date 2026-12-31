@@ -101,7 +101,7 @@ async test "tpl 联编·PS 合法注册仍解析：PSM 视频 0x02 E0 带 05 04 
     ),
   )
   let a = pst_track_summary(r.tracks[1])
-  assert_eq((a.0, a.1, a.2), ("audio", 0xC0, Some("mpeg1audio")))
+  assert_eq((a.0, a.1, a.2), ("audio", 0xC0, Some("mp1")))
 }
 
 ///|

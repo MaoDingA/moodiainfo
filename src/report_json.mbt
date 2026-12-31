@@ -11,6 +11,10 @@
 ///     file_size: 7L,
 ///     duration: None,
 ///     bitrate: None,
+///     profile: None,
+///     is_streamable: None,
+///     created: None,
+///     modified: None,
 ///     tags: [],
 ///     tracks: [],
 ///     chapters: [],
@@ -19,7 +23,7 @@
 ///     report.to_json_string(),
 ///     content=(
 ///       #|{
-///       #|  "schema_version": "0.5",
+///       #|  "schema_version": "1.0",
 ///       #|  "container": {
 ///       #|    "kind": "isobmff",
 ///       #|    "label": "QuickTime",
@@ -28,6 +32,10 @@
 ///       #|  "file_size": 7,
 ///       #|  "duration": null,
 ///       #|  "bitrate": null,
+///       #|  "profile": null,
+///       #|  "is_streamable": null,
+///       #|  "created": null,
+///       #|  "modified": null,
 ///       #|  "tags": [],
 ///       #|  "tracks": [],
 ///       #|  "chapters": []
@@ -48,6 +56,11 @@ pub impl ToJson for Report with fn to_json(self) {
     ("file_size", json_int64(self.file_size)),
     ("duration", json_opt(self.duration)),
     ("bitrate", json_opt_i64(self.bitrate)),
+    // 1.0 新增的四个容器级键紧跟码率：profile / is_streamable / created / modified，缺证写 null
+    ("profile", json_opt(self.profile)),
+    ("is_streamable", json_opt(self.is_streamable)),
+    ("created", json_opt_i64(self.created)),
+    ("modified", json_opt_i64(self.modified)),
     ("tags", json_array(self.tags)),
     ("tracks", json_array(self.tracks)),
     ("chapters", json_array(self.chapters)),
@@ -319,6 +332,41 @@ pub impl ToJson for VideoSampling with fn to_json(self) {
 pub extend VideoSampling with ToJson::{to_json}
 
 ///|
+/// 视频轨的 JSON：公共键之后是视频专属键；1.0 起末尾追加 `profile` / `level` / `tier`（编码档位，缺证 null）。
+///
+/// ```mbt check
+/// test {
+///   let v : @moodiainfo.VideoTrack = {
+///     id: 1,
+///     codec: Some("h264"),
+///     codec_id: Some("avc1"),
+///     title: None,
+///     language: None,
+///     duration: None,
+///     playback_duration: None,
+///     bitrate: None,
+///     width: 320,
+///     height: 240,
+///     frame_rate: None,
+///     bit_depth: Some(8),
+///     chroma_subsampling: Some(@moodiainfo.Yuv420),
+///     color: None,
+///     static_hdr: None,
+///     rotation: None,
+///     interlaced: Some(false),
+///     sampling: None,
+///     profile: Some("Constrained Baseline"),
+///     level: Some("1.3"),
+///     tier: None,
+///     created: Some(1767225600L),
+///     modified: None,
+///   }
+///   inspect(
+///     ToJson::to_json(v).stringify(),
+///     content="{\"kind\":\"video\",\"id\":1,\"codec\":\"h264\",\"codec_id\":\"avc1\",\"title\":null,\"language\":null,\"duration\":null,\"playback_duration\":null,\"bitrate\":null,\"created\":1767225600,\"modified\":null,\"width\":320,\"height\":240,\"frame_rate\":null,\"bit_depth\":8,\"chroma_subsampling\":\"4:2:0\",\"color\":null,\"static_hdr\":null,\"rotation\":null,\"interlaced\":false,\"sampling\":null,\"profile\":\"Constrained Baseline\",\"level\":\"1.3\",\"tier\":null}",
+///   )
+/// }
+/// ```
 pub impl ToJson for VideoTrack with fn to_json(self) {
   json_object(
     json_track_common(
@@ -331,6 +379,8 @@ pub impl ToJson for VideoTrack with fn to_json(self) {
       self.duration,
       self.playback_duration,
       self.bitrate,
+      self.created,
+      self.modified,
     ) +
     [
       ("width", json_int32(self.width)),
@@ -344,6 +394,10 @@ pub impl ToJson for VideoTrack with fn to_json(self) {
       ("interlaced", json_opt(self.interlaced)),
       // mp4_timing1（0.5）：只增这一个可选键，放在视频对象末尾；缺证写 null
       ("sampling", json_opt(self.sampling)),
+      // 1.0：编码档位三键（profile / level / tier），缺证写 null
+      ("profile", json_opt(self.profile)),
+      ("level", json_opt(self.level)),
+      ("tier", json_opt(self.tier)),
     ],
   )
 }
@@ -354,6 +408,7 @@ pub extend VideoTrack with ToJson::{to_json}
 ///|
 /// 音频轨的 JSON（0.5 起）：末键 `samples` 是每声道源采样数（Int64 原样数字，2^53 以上不丢位；缺证 null，不填零）。
 /// 与视频轨的 `sampling` 同版共存、各归各轨：视频对象没有 `samples`，音频对象没有 `sampling`。
+/// 1.0 起公共键区多了 `created` / `modified`（紧随 `bitrate`，缺证 null）。
 ///
 /// ```mbt check
 /// test {
@@ -366,6 +421,8 @@ pub extend VideoTrack with ToJson::{to_json}
 ///     duration: None,
 ///     playback_duration: None,
 ///     bitrate: None,
+///     created: None,
+///     modified: None,
 ///     channels: Some(2),
 ///     sample_rate: Some(48000),
 ///     bit_depth: None,
@@ -373,12 +430,12 @@ pub extend VideoTrack with ToJson::{to_json}
 ///   }
 ///   inspect(
 ///     ToJson::to_json(a).stringify(),
-///     content="{\"kind\":\"audio\",\"id\":2,\"codec\":null,\"codec_id\":null,\"title\":null,\"language\":null,\"duration\":null,\"playback_duration\":null,\"bitrate\":null,\"channels\":2,\"sample_rate\":48000,\"bit_depth\":null,\"samples\":9007199254740993}",
+///     content="{\"kind\":\"audio\",\"id\":2,\"codec\":null,\"codec_id\":null,\"title\":null,\"language\":null,\"duration\":null,\"playback_duration\":null,\"bitrate\":null,\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":48000,\"bit_depth\":null,\"samples\":9007199254740993}",
 ///   )
 ///   let none : @moodiainfo.AudioTrack = { ..a, samples: None, }
 ///   inspect(
 ///     ToJson::to_json(none).stringify(),
-///     content="{\"kind\":\"audio\",\"id\":2,\"codec\":null,\"codec_id\":null,\"title\":null,\"language\":null,\"duration\":null,\"playback_duration\":null,\"bitrate\":null,\"channels\":2,\"sample_rate\":48000,\"bit_depth\":null,\"samples\":null}",
+///     content="{\"kind\":\"audio\",\"id\":2,\"codec\":null,\"codec_id\":null,\"title\":null,\"language\":null,\"duration\":null,\"playback_duration\":null,\"bitrate\":null,\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":48000,\"bit_depth\":null,\"samples\":null}",
 ///   )
 /// }
 /// ```
@@ -394,6 +451,8 @@ pub impl ToJson for AudioTrack with fn to_json(self) {
       self.duration,
       self.playback_duration,
       self.bitrate,
+      self.created,
+      self.modified,
     ) +
     [
       ("channels", json_opt(self.channels)),
@@ -421,6 +480,8 @@ pub impl ToJson for SubtitleTrack with fn to_json(self) {
       self.duration,
       self.playback_duration,
       self.bitrate,
+      self.created,
+      self.modified,
     ),
   )
 }
@@ -441,6 +502,8 @@ pub impl ToJson for DataTrack with fn to_json(self) {
       self.duration,
       self.playback_duration,
       self.bitrate,
+      self.created,
+      self.modified,
     ) +
     [("handler", json_opt(self.handler))],
   )
@@ -462,6 +525,8 @@ pub impl ToJson for TimecodeTrack with fn to_json(self) {
       self.duration,
       self.playback_duration,
       self.bitrate,
+      self.created,
+      self.modified,
     ) +
     [
       ("start_frame", json_opt(self.start_frame)),
@@ -518,6 +583,8 @@ pub impl ToJson for ChapterTrack with fn to_json(self) {
       self.duration,
       self.playback_duration,
       self.bitrate,
+      self.created,
+      self.modified,
     ),
   )
 }
@@ -526,7 +593,7 @@ pub impl ToJson for ChapterTrack with fn to_json(self) {
 pub extend ChapterTrack with ToJson::{to_json}
 
 ///|
-/// 所有轨道都有的字段，顺序固定。
+/// 所有轨道都有的字段，顺序固定；1.0 起 `bitrate` 之后是 `created` / `modified`（缺证 null）。
 fn json_track_common(
   kind : String,
   id : Int32,
@@ -537,6 +604,8 @@ fn json_track_common(
   duration : Duration?,
   playback_duration : Duration?,
   bitrate : Int64?,
+  created : Int64?,
+  modified : Int64?,
 ) -> Array[(String, @json.Json)] {
   [
     ("kind", @json.Json::string(kind)),
@@ -548,6 +617,8 @@ fn json_track_common(
     ("duration", json_opt(duration)),
     ("playback_duration", json_opt(playback_duration)),
     ("bitrate", json_opt_i64(bitrate)),
+    ("created", json_opt_i64(created)),
+    ("modified", json_opt_i64(modified)),
   ]
 }
 

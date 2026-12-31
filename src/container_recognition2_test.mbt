@@ -193,7 +193,7 @@ async test "probe·TrueHD 完整字段头 C/D/E/F：识别、各 1 轨（采样�
     let j = r.to_json_string(indent=0)
     assert_true(
       j.contains(
-        "\"codec\":\"truehd\",\"codec_id\":null,\"title\":null,\"language\":null,\"duration\":null,\"playback_duration\":null,\"bitrate\":null,\"channels\":2,\"sample_rate\":352800",
+        "\"codec\":\"truehd\",\"codec_id\":null,\"title\":null,\"language\":null,\"duration\":null,\"playback_duration\":null,\"bitrate\":null,\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":352800",
       ),
       msg=name,
     )

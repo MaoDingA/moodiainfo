@@ -647,6 +647,8 @@ fn caf_report(
               None
             },
             samples,
+            created: None,
+            modified: None,
           }),
         )
       }
@@ -665,5 +667,9 @@ fn caf_report(
     tags: layout.tags,
     tracks,
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }

@@ -279,11 +279,12 @@ fn ts_codec(stream_type : Int32) -> String? {
   match stream_type {
     0x01 => Some("mpeg1video")
     0x02 => Some("mpeg2video")
-    0x10 => Some("mpeg4video")
+    // 编码名与本库其它容器一致：MPEG-4 Visual 是 mpeg4、MPEG-1 / 2 Audio 是 mp1 / mp2（Layer 3 由帧头判为 mp3）
+    0x10 => Some("mpeg4")
     0x1B => Some("h264")
     0x24 => Some("hevc")
-    0x03 => Some("mpeg1audio")
-    0x04 => Some("mpeg2audio")
+    0x03 => Some("mp1")
+    0x04 => Some("mp2")
     0x0F => Some("aac")
     0x11 => Some("aac")
     _ => None
@@ -1422,9 +1423,22 @@ fn ts_track(s : TsStream) -> Track {
           Some(e) => ts_es_chroma(e.chroma)
           None => None
         },
-        // AVC 首个可信 SPS 的 VUI 色彩（原色 / 传递 / 矩阵 / 范围）随本质流一起写回、一起撤回；HEVC 恒 None
+        // AVC 首个可信 SPS 的 VUI 色彩（原色 / 传递 / 矩阵 / 范围）随本质流一起写回、一起撤回；HEVC 只在 VUI 写了 video_signal_type 时有
         color: match s.es {
           Some(e) => e.color
+          None => None
+        },
+        // 编码档位：与尺寸绑同一条 SPS（AVC 按 profile_idc / constraint 标志 / level_idc，HEVC 按 general_* 三个字段）
+        profile: match s.es {
+          Some(e) => e.profile
+          None => None
+        },
+        level: match s.es {
+          Some(e) => e.level
+          None => None
+        },
+        tier: match s.es {
+          Some(e) => e.tier
           None => None
         },
         // 静态 HDR：TS / M2TS 本段不读 SEI 与描述符里的母版信息，留 None 不推断
@@ -1436,6 +1450,8 @@ fn ts_track(s : TsStream) -> Track {
         },
         // mp4_timing1：0.5 起视频轨多一个可选键；TS 的计时事实走 ts_timing 标签，不进这个对象 → None
         sampling: None,
+        created: None,
+        modified: None,
       })
     1 =>
       Track::Audio({
@@ -1463,6 +1479,8 @@ fn ts_track(s : TsStream) -> Track {
         bit_depth: None,
         // 每声道源采样数：TS 不给（不推）
         samples: None,
+        created: None,
+        modified: None,
       })
     _ =>
       Track::Data({
@@ -1475,6 +1493,8 @@ fn ts_track(s : TsStream) -> Track {
         playback_duration: None,
         bitrate: None,
         handler: None,
+        created: None,
+        modified: None,
       })
   }
 }
@@ -1527,5 +1547,9 @@ fn ts_report(
     tags,
     tracks,
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }

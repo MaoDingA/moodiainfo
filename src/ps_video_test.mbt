@@ -264,7 +264,7 @@ fn psv_video(r : @moodiainfo.Report) -> @moodiainfo.VideoTrack raise {
 }
 
 ///|
-async test "ps_video 正例·VOB 形态（MPEG-2 PS、无 PSM、无终止码、首包 PTS+DTS）：出 1 条视频轨 id 0xE0 / mpeg2video / 320×240；帧率、位深、码率、时长、interlaced 全空；0xBD 不建轨；ps_scan 仍记 truncated + unmapped_pes；新标签 ps_video 记依据" {
+async test "ps_video 正例·VOB 形态（MPEG-2 PS、无 PSM、无终止码、首包 PTS+DTS）：出 1 条视频轨 id 0xE0 / mpeg2video / 320×240；序列头帧率 25/1、序列扩展给出 Main@Main、4:2:0、8 位、逐行；码率、时长仍空；0xBD 不建轨；ps_scan 仍记 truncated + unmapped_pes；新标签 ps_video 记依据" {
   let f = psv_vob(psv_seq_hdr(320, 240), psv_seq_ext())
   let rd = pst_reader(f)
   let r = @moodiainfo.probe(rd)
@@ -272,18 +272,16 @@ async test "ps_video 正例·VOB 形态（MPEG-2 PS、无 PSM、无终止码、�
   let v = psv_video(r)
   assert_eq((v.id, v.codec), (0xE0, Some("mpeg2video")))
   assert_eq((v.width, v.height), (320, 240))
-  assert_eq(
-    (
-      v.frame_rate,
-      v.bit_depth,
-      v.bitrate,
-      v.duration,
-      v.interlaced,
-      v.chroma_subsampling,
-      v.color,
-    ),
-    (None, None, None, None, None, None, None),
-  )
+  // 序列头 frame_rate_code 3 = 25/1（扩展 n / d 都 0）；序列扩展的事实（ISO/IEC 13818-2 6.2.2.3）：
+  // profile_and_level 0x48 = Main@Main、chroma_format 1 = 4:2:0、progressive_sequence 1 = 逐行；Main 档的 4:2:0 按规范是 8 位。
+  // 码率 / 时长 / 色彩不读 → 空
+  let fps25 = @moodiainfo.Rational::make(num=25, den=1).unwrap()
+  assert_eq(v.frame_rate, Some(fps25))
+  assert_eq((v.bitrate, v.duration, v.color), (None, None, None))
+  assert_eq(v.bit_depth, Some(8))
+  assert_eq(v.interlaced, Some(false))
+  assert_eq(v.chroma_subsampling, Some(@moodiainfo.ChromaFormat::Yuv420))
+  assert_eq((v.profile, v.level), (Some("Main"), Some("Main")))
   assert_true(v.codec_id is Some(_))
   // 0xE0 ×2 + 0xBD ×1 计 unmapped（0xBE 填充包无可选头不计）；文件尾无终止码仍按原口径记 truncated
   assert_eq(pst_tag(r, "ps_scan"), Some("truncated, unmapped_pes 3"))

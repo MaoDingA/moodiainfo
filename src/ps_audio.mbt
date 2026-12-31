@@ -475,6 +475,8 @@ fn ps_audio_track(a : PsAudio) -> Track {
     bit_depth: None,
     // 每声道源采样数：帧链完整闭合时按帧数 × 块数直接算（ps_audio_clock1）；前缀 / 不闭合不给
     samples,
+    created: None,
+    modified: None,
   })
 }
 

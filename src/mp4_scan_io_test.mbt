@@ -218,7 +218,7 @@ async test "mp4_avc_scan2 短读 · SPS 体内截断（cap 到 SPS NAL 起点 + 
 }
 
 ///|
-async test "mp4_avc_scan2 短读 · moov 末字节前（cap = moov 体长 − 1）：有 fiel 的文件 avcC 与 fiel 都读全 → fiel 存在不借、扫描空、位深 8 照借；无 fiel 的同文件 → 逐行（avcC 完整即完整）" {
+async test "mp4_avc_scan2 短读 · moov 末字节前（cap = moov 体长 − 1）：有 fiel（field_count 1）的文件 avcC 与 fiel 都读全 → 按 fiel 判逐行、位深 8 照借；无 fiel 的同文件 → 借 avcC 判逐行（avcC 完整即完整）" {
   let data = sio_file()
   let (body_at, body_len) = sio_moov_span(data)
   let cap = (body_len - 1L).to_int()
@@ -226,7 +226,7 @@ async test "mp4_avc_scan2 短读 · moov 末字节前（cap = moov 体长 − 1�
   let r = @moodiainfo.probe(rd)
   sio_check_cut(rd, "CUT3_tail-1_fiel", body_at, cap)
   let v = vc2_vc(r, 0)
-  assert_eq((v.interlaced, v.bit_depth), (None, Some(8)))
+  assert_eq((v.interlaced, v.bit_depth), (Some(false), Some(8)))
   let data2 = sc_file(sc_avcc())
   let (body_at2, body_len2) = sio_moov_span(data2)
   let cap2 = (body_len2 - 1L).to_int()

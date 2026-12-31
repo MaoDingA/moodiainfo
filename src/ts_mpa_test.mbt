@@ -135,13 +135,13 @@ fn tmp_audio(
 }
 
 ///|
-async test "ts_mpa1 正例 188：PMT 0x03 → PID 0x110，有界 PES 两帧 MPEG-1 Layer III 44100 立体声 → mpeg1audio / 44100 / 2；层 / 时长 / 码率 / 样本数不推" {
+async test "ts_mpa1 正例 188：PMT 0x03 → PID 0x110，有界 PES 两帧 MPEG-1 Layer III 44100 立体声 → mp1 / 44100 / 2；层 / 时长 / 码率 / 样本数不推" {
   let r = @moodiainfo.probe(
     tse_reader(
       tmp_file(tmp_pmt(), tmp_pes(tmp_payload(tmp_m1_l3_44_stereo(), 2))),
     ),
   )
-  assert_eq(tmp_audio(r), ("mpeg1audio", "44100", "2"))
+  assert_eq(tmp_audio(r), ("mp1", "44100", "2"))
   for t in r.tracks {
     match t {
       @moodiainfo.Track::Audio(a) => {
@@ -166,25 +166,25 @@ async test "ts_mpa1 正例 188：PMT 0x03 → PID 0x110，有界 PES 两帧 MPEG
 }
 
 ///|
-async test "ts_mpa1 不同层 / 采样率 / 声道 / 类型：Layer II 48000 立体声 → 48000/2；Layer III 32000 单声道 → 32000/1；0x04 + MPEG-2 Layer III 22050 立体声 → mpeg2audio / 22050 / 2" {
+async test "ts_mpa1 不同层 / 采样率 / 声道 / 类型：Layer II 48000 立体声 → 48000/2；Layer III 32000 单声道 → 32000/1；0x04 + MPEG-2 Layer III 22050 立体声 → mp2 / 22050 / 2" {
   let a = @moodiainfo.probe(
     tse_reader(
       tmp_file(tmp_pmt(), tmp_pes(tmp_payload(tmp_m1_l2_48_stereo(), 2))),
     ),
   )
-  assert_eq(tmp_audio(a), ("mpeg1audio", "48000", "2"))
+  assert_eq(tmp_audio(a), ("mp1", "48000", "2"))
   let b = @moodiainfo.probe(
     tse_reader(
       tmp_file(tmp_pmt(), tmp_pes(tmp_payload(tmp_m1_l3_32_mono(), 2))),
     ),
   )
-  assert_eq(tmp_audio(b), ("mpeg1audio", "32000", "1"))
+  assert_eq(tmp_audio(b), ("mp1", "32000", "1"))
   let c = @moodiainfo.probe(
     tse_reader(
       tmp_file(tmp_pmt(st=0x04), tmp_pes(tmp_payload(tmp_m2_l3_22_stereo(), 4))),
     ),
   )
-  assert_eq(tmp_audio(c), ("mpeg2audio", "22050", "2"))
+  assert_eq(tmp_audio(c), ("mp2", "22050", "2"))
 }
 
 ///|
@@ -198,7 +198,7 @@ async test "ts_mpa1 M2TS 192 与跨包：两帧 417 B 负载 → PES 848 B 跨 5
       ),
     ),
   )
-  assert_eq(tmp_audio(m), ("mpeg1audio", "44100", "2"))
+  assert_eq(tmp_audio(m), ("mp1", "44100", "2"))
   let pes = tmp_pes(tmp_payload(tmp_m1_l3_44_stereo(), 2))
   assert_eq(pes.length(), 848)
   for cuts in [[431], [433], [500], []] {
@@ -214,7 +214,7 @@ async test "ts_mpa1 M2TS 192 与跨包：两帧 417 B 负载 → PES 848 B 跨 5
       0 => "full_184"
       _ => "cut_" + cuts[0].to_string()
     }
-    assert_eq(tmp_audio(r), ("mpeg1audio", "44100", "2"), msg=name)
+    assert_eq(tmp_audio(r), ("mp1", "44100", "2"), msg=name)
   }
 }
 
@@ -247,7 +247,7 @@ async test "ts_mpa1 切点扫掠：同一份两帧 PES（848 B）在 PES 偏移 
     ]
     let r = @moodiainfo.probe(tse_reader(tse_cat(head) + tse_cat(pkts)))
     let got = tmp_audio(r)
-    if got != ("mpeg1audio", "44100", "2") {
+    if got != ("mp1", "44100", "2") {
       bad = bad + c.to_string() + "=" + got.1 + "/" + got.2 + " "
     }
   }
@@ -264,7 +264,7 @@ async test "ts_mpa1 PID 对照：同一份切 500 的包发到未映射的 0x102
   ]
   let (pk_wrong, _) = tz_split_at(pes, [500], cc0=3)
   let a = @moodiainfo.probe(tse_reader(tse_cat(head) + tse_cat(pk_wrong)))
-  assert_eq(tmp_audio(a), ("mpeg1audio", "none", "none"))
+  assert_eq(tmp_audio(a), ("mp1", "none", "none"))
   let mut ta = ""
   for t in a.tags {
     ta = ta + t.value + ";"
@@ -273,7 +273,7 @@ async test "ts_mpa1 PID 对照：同一份切 500 的包发到未映射的 0x102
   let (pkts, sizes) = tz_split_at(pes, [500], cc0=3, pid=0x110)
   tz_check_split(pes, pkts, sizes)
   let b = @moodiainfo.probe(tse_reader(tse_cat(head) + tse_cat(pkts)))
-  assert_eq(tmp_audio(b), ("mpeg1audio", "44100", "2"))
+  assert_eq(tmp_audio(b), ("mp1", "44100", "2"))
 }
 
 ///|
@@ -390,7 +390,7 @@ async test "ts_mpa1 混排：AVC + HEVC + MPEG 音频同在 → 三轨各有各�
     ),
   )
   assert_eq(r.tracks.length(), 3)
-  assert_eq(tmp_audio(r), ("mpeg1audio", "44100", "2"))
+  assert_eq(tmp_audio(r), ("mp1", "44100", "2"))
   let a = tse_video(r, 0x101)
   assert_eq((a.codec, a.width), (Some("h264"), 64))
   let h = tse_video(r, 0x102)
@@ -424,7 +424,7 @@ async test "ts_mpa1 槽位 (a)：16 条旧类已证占满（8 AAC + 4 AC-3 + 2 A
   s2.push((0x120, tmp_pes(tmp_payload(tmp_m1_l3_44_stereo(), 2))))
   let r = @moodiainfo.probe(tse_reader(ths_build(streams, s2)))
   assert_eq(r.tracks.length(), 17)
-  assert_eq(tmp_audio(r, pid=0x120), ("mpeg1audio", "none", "none"))
+  assert_eq(tmp_audio(r, pid=0x120), ("mp1", "none", "none"))
   let mut aac = 0
   for i in 0..<8 {
     if tad_sc(r, 0x110 + i) == "48000/2" {

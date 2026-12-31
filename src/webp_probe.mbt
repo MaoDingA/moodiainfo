@@ -184,5 +184,9 @@ async fn webp_make_report(
     tags: [],
     tracks,
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }

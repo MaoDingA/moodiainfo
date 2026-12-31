@@ -17,7 +17,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "profile",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -209,7 +209,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "IsStreamable",
-  "our_path": "-",
+  "our_path": "is_streamable",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -221,7 +221,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -233,7 +233,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -365,7 +365,7 @@
   "tier": "longtail",
   "mi_type": "Other",
   "mi_field": "TimeCode_Stripped",
-  "our_path": "track.flags",
+  "our_path": "track.frame_count",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -401,7 +401,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -413,7 +413,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -473,7 +473,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "track.profile",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -485,7 +485,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Level",
-  "our_path": "-",
+  "our_path": "track.level",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -497,7 +497,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Format_Tier",
-  "our_path": "-",
+  "our_path": "track.tier",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -605,7 +605,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Width",
-  "our_path": "-",
+  "our_path": "track.width",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -617,7 +617,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Height",
-  "our_path": "-",
+  "our_path": "track.height",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -665,7 +665,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameRate_Mode",
-  "our_path": "-",
+  "our_path": "track.sampling.constant_interval",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -857,7 +857,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -869,7 +869,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -1193,7 +1193,7 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "SamplingCount",
-  "our_path": "-",
+  "our_path": "track.samples",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -1289,7 +1289,7 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -1301,7 +1301,7 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -1553,7 +1553,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -1565,7 +1565,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -1577,7 +1577,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Application",
-  "our_path": "tags[tag:©too].value",
+  "our_path": "tags[tag:©too|©swr|WritingApp|vendor].value",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -1697,7 +1697,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -1709,7 +1709,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -1733,11 +1733,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "profile",
   "mi": "Base Media",
-  "ours": null,
-  "result": "missing",
-  "note": "MI 的容器 profile（Base Media 等），我们暂无字段"
+  "ours": "Base Media",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "hevc_mp4.mp4",
@@ -1925,11 +1925,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "IsStreamable",
-  "our_path": "-",
+  "our_path": "is_streamable",
   "mi": "No",
-  "ours": null,
-  "result": "missing",
-  "note": "客观布局属性：moov 在 mdat 前为 Yes（faststart），在后为 No；不是主观评估。暂无布局字段"
+  "ours": "No",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "hevc_mp4.mp4",
@@ -1937,11 +1937,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的创建时间；暂无时间类型字段（1904 纪元）"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "hevc_mp4.mp4",
@@ -1949,11 +1949,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "hevc_mp4.mp4",
@@ -2105,7 +2105,7 @@
   "tier": "longtail",
   "mi_type": "Other",
   "mi_field": "TimeCode_Stripped",
-  "our_path": "track.flags",
+  "our_path": "track.frame_count",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -2141,7 +2141,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -2153,7 +2153,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -2213,11 +2213,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "track.profile",
   "mi": "Main",
-  "ours": null,
-  "result": "missing",
-  "note": "profile（Constrained Baseline / Main / 422 …），暂无字段"
+  "ours": "Main",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "hevc_mp4.mp4",
@@ -2225,11 +2225,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Level",
-  "our_path": "-",
+  "our_path": "track.level",
   "mi": "2",
-  "ours": null,
-  "result": "missing",
-  "note": "level，暂无字段"
+  "ours": "2",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "hevc_mp4.mp4",
@@ -2237,11 +2237,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Format_Tier",
-  "our_path": "-",
+  "our_path": "track.tier",
   "mi": "Main",
-  "ours": null,
-  "result": "missing",
-  "note": "HEVC tier，暂无字段"
+  "ours": "Main",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "hevc_mp4.mp4",
@@ -2345,11 +2345,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Width",
-  "our_path": "-",
+  "our_path": "track.width",
   "mi": "320",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：本语料里和 Width 相同，clap（清 aperture）场景没样本；核过前按可见缺口计，不拿 width 冒充相等"
+  "ours": "320",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "hevc_mp4.mp4",
@@ -2357,11 +2357,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Height",
-  "our_path": "-",
+  "our_path": "track.height",
   "mi": "240",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：同上"
+  "ours": "240",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "hevc_mp4.mp4",
@@ -2405,11 +2405,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameRate_Mode",
-  "our_path": "-",
+  "our_path": "track.sampling.constant_interval",
   "mi": "CFR",
-  "ours": null,
-  "result": "missing",
-  "note": "CFR / VFR，要从 stts 判断，暂无字段"
+  "ours": "CFR",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "hevc_mp4.mp4",
@@ -2527,8 +2527,8 @@
   "mi_field": "ScanType",
   "our_path": "track.interlaced",
   "mi": "Progressive",
-  "ours": null,
-  "result": "missing",
+  "ours": "Progressive",
+  "result": "equal",
   "note": ""
  },
  {
@@ -2597,11 +2597,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "hevc_mp4.mp4",
@@ -2609,11 +2609,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "hevc_mp4.mp4",
@@ -2623,8 +2623,8 @@
   "mi_field": "colour_range",
   "our_path": "track.color.full_range",
   "mi": "Limited",
-  "ours": null,
-  "result": "missing",
+  "ours": "Limited",
+  "result": "equal",
   "note": ""
  },
  {
@@ -2671,8 +2671,8 @@
   "mi_field": "colour_description_present",
   "our_path": "track.color",
   "mi": null,
-  "ours": null,
-  "result": "na",
+  "ours": "Yes",
+  "result": "extra",
   "note": ""
  },
  {
@@ -2933,11 +2933,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "SamplingCount",
-  "our_path": "-",
+  "our_path": "track.samples",
   "mi": "88200",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（mdhd duration），暂无字段"
+  "ours": "88200",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "hevc_mp4.mp4",
@@ -3029,11 +3029,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "hevc_mp4.mp4",
@@ -3041,11 +3041,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "hevc_mp4.mp4",
@@ -3293,7 +3293,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -3305,7 +3305,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -3317,7 +3317,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Application",
-  "our_path": "tags[tag:©too].value",
+  "our_path": "tags[tag:©too|©swr|WritingApp|vendor].value",
   "mi": "Lavf63.1.102",
   "ours": "Lavf63.1.102",
   "result": "equal",
@@ -3437,7 +3437,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -3449,7 +3449,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -3473,11 +3473,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Format_Profile",
-  "our_path": "-",
-  "mi": "Apple audio with iTunes info",
-  "ours": null,
-  "result": "missing",
-  "note": "MI 的容器 profile（Base Media 等），我们暂无字段"
+  "our_path": "profile",
+  "mi": "M4A",
+  "ours": "M4A",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "audio_m4a.m4a",
@@ -3665,11 +3665,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "IsStreamable",
-  "our_path": "-",
+  "our_path": "is_streamable",
   "mi": "No",
-  "ours": null,
-  "result": "missing",
-  "note": "客观布局属性：moov 在 mdat 前为 Yes（faststart），在后为 No；不是主观评估。暂无布局字段"
+  "ours": "No",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "audio_m4a.m4a",
@@ -3677,11 +3677,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的创建时间；暂无时间类型字段（1904 纪元）"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "audio_m4a.m4a",
@@ -3689,11 +3689,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "audio_m4a.m4a",
@@ -3833,7 +3833,7 @@
   "tier": "longtail",
   "mi_type": "Other",
   "mi_field": "TimeCode_Stripped",
-  "our_path": "track.flags",
+  "our_path": "track.frame_count",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -3869,7 +3869,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -3881,7 +3881,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -3941,7 +3941,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "track.profile",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -3953,7 +3953,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Level",
-  "our_path": "-",
+  "our_path": "track.level",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -3965,7 +3965,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Format_Tier",
-  "our_path": "-",
+  "our_path": "track.tier",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -4073,7 +4073,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Width",
-  "our_path": "-",
+  "our_path": "track.width",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -4085,7 +4085,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Height",
-  "our_path": "-",
+  "our_path": "track.height",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -4133,7 +4133,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameRate_Mode",
-  "our_path": "-",
+  "our_path": "track.sampling.constant_interval",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -4325,7 +4325,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -4337,7 +4337,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -4661,11 +4661,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "SamplingCount",
-  "our_path": "-",
+  "our_path": "track.samples",
   "mi": "88200",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（mdhd duration），暂无字段"
+  "ours": "88200",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "audio_m4a.m4a",
@@ -4757,11 +4757,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "audio_m4a.m4a",
@@ -4769,11 +4769,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "audio_m4a.m4a",
@@ -5021,7 +5021,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -5033,7 +5033,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -5045,7 +5045,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Application",
-  "our_path": "tags[tag:©too].value",
+  "our_path": "tags[tag:©too|©swr|WritingApp|vendor].value",
   "mi": "Lavf63.1.102",
   "ours": "Lavf63.1.102",
   "result": "equal",
@@ -5165,7 +5165,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -5177,7 +5177,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -5201,11 +5201,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "profile",
   "mi": "Base Media",
-  "ours": null,
-  "result": "missing",
-  "note": "MI 的容器 profile（Base Media 等），我们暂无字段"
+  "ours": "Base Media",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_frag.mp4",
@@ -5393,11 +5393,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "IsStreamable",
-  "our_path": "-",
+  "our_path": "is_streamable",
   "mi": "Yes",
-  "ours": null,
-  "result": "missing",
-  "note": "客观布局属性：moov 在 mdat 前为 Yes（faststart），在后为 No；不是主观评估。暂无布局字段"
+  "ours": "Yes",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_frag.mp4",
@@ -5405,11 +5405,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的创建时间；暂无时间类型字段（1904 纪元）"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_frag.mp4",
@@ -5417,11 +5417,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_frag.mp4",
@@ -5573,7 +5573,7 @@
   "tier": "longtail",
   "mi_type": "Other",
   "mi_field": "TimeCode_Stripped",
-  "our_path": "track.flags",
+  "our_path": "track.frame_count",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -5609,7 +5609,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -5621,7 +5621,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -5681,11 +5681,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "track.profile",
   "mi": "Constrained Baseline",
-  "ours": null,
-  "result": "missing",
-  "note": "profile（Constrained Baseline / Main / 422 …），暂无字段"
+  "ours": "Constrained Baseline",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_frag.mp4",
@@ -5693,11 +5693,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Level",
-  "our_path": "-",
+  "our_path": "track.level",
   "mi": "1.3",
-  "ours": null,
-  "result": "missing",
-  "note": "level，暂无字段"
+  "ours": "1.3",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_frag.mp4",
@@ -5705,7 +5705,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Format_Tier",
-  "our_path": "-",
+  "our_path": "track.tier",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -5813,11 +5813,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Width",
-  "our_path": "-",
+  "our_path": "track.width",
   "mi": "320",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：本语料里和 Width 相同，clap（清 aperture）场景没样本；核过前按可见缺口计，不拿 width 冒充相等"
+  "ours": "320",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_frag.mp4",
@@ -5825,11 +5825,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Height",
-  "our_path": "-",
+  "our_path": "track.height",
   "mi": "240",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：同上"
+  "ours": "240",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_frag.mp4",
@@ -5873,11 +5873,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameRate_Mode",
-  "our_path": "-",
+  "our_path": "track.sampling.constant_interval",
   "mi": "VFR",
-  "ours": null,
-  "result": "missing",
-  "note": "CFR / VFR，要从 stts 判断，暂无字段"
+  "ours": "VFR",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_frag.mp4",
@@ -6065,11 +6065,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_frag.mp4",
@@ -6077,11 +6077,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_frag.mp4",
@@ -6401,11 +6401,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "SamplingCount",
-  "our_path": "-",
+  "our_path": "track.samples",
   "mi": "89214",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（mdhd duration），暂无字段"
+  "ours": "89224",
+  "result": "diff",
+  "note": "每声道采样数：ISO 音轨由可靠播放时长 × 采样率换算（MediaInfo 用毫秒截断后的 Duration 乘采样率，精确值与之差几采样时登记差异）；其它容器按容器证出的原始计数"
  },
  {
   "sample": "fmp4_frag.mp4",
@@ -6497,11 +6497,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_frag.mp4",
@@ -6509,11 +6509,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_frag.mp4",
@@ -6761,7 +6761,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -6773,7 +6773,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -6785,7 +6785,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Application",
-  "our_path": "tags[tag:©too].value",
+  "our_path": "tags[tag:©too|©swr|WritingApp|vendor].value",
   "mi": "Lavf63.1.102",
   "ours": "Lavf63.1.102",
   "result": "equal",
@@ -6905,7 +6905,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -6917,7 +6917,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -6941,7 +6941,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "profile",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -7133,7 +7133,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "IsStreamable",
-  "our_path": "-",
+  "our_path": "is_streamable",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -7145,7 +7145,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -7157,7 +7157,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -7289,7 +7289,7 @@
   "tier": "longtail",
   "mi_type": "Other",
   "mi_field": "TimeCode_Stripped",
-  "our_path": "track.flags",
+  "our_path": "track.frame_count",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -7325,7 +7325,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -7337,7 +7337,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -7397,7 +7397,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "track.profile",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -7409,7 +7409,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Level",
-  "our_path": "-",
+  "our_path": "track.level",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -7421,7 +7421,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Format_Tier",
-  "our_path": "-",
+  "our_path": "track.tier",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -7529,7 +7529,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Width",
-  "our_path": "-",
+  "our_path": "track.width",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -7541,7 +7541,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Height",
-  "our_path": "-",
+  "our_path": "track.height",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -7589,7 +7589,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameRate_Mode",
-  "our_path": "-",
+  "our_path": "track.sampling.constant_interval",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -7781,7 +7781,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -7793,7 +7793,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -8117,7 +8117,7 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "SamplingCount",
-  "our_path": "-",
+  "our_path": "track.samples",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -8213,7 +8213,7 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -8225,7 +8225,7 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -8477,7 +8477,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -8489,7 +8489,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -8501,7 +8501,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Application",
-  "our_path": "tags[tag:©too].value",
+  "our_path": "tags[tag:©too|©swr|WritingApp|vendor].value",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -8621,7 +8621,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -8633,7 +8633,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -8657,7 +8657,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "profile",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -8849,11 +8849,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "IsStreamable",
-  "our_path": "-",
+  "our_path": "is_streamable",
   "mi": "No",
-  "ours": null,
-  "result": "missing",
-  "note": "客观布局属性：moov 在 mdat 前为 Yes（faststart），在后为 No；不是主观评估。暂无布局字段"
+  "ours": "No",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "dnxhd_mov_qt.mov",
@@ -8861,11 +8861,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的创建时间；暂无时间类型字段（1904 纪元）"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "dnxhd_mov_qt.mov",
@@ -8873,11 +8873,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "dnxhd_mov_qt.mov",
@@ -9029,7 +9029,7 @@
   "tier": "longtail",
   "mi_type": "Other",
   "mi_field": "TimeCode_Stripped",
-  "our_path": "track.flags",
+  "our_path": "track.frame_count",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -9065,7 +9065,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -9077,7 +9077,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -9137,11 +9137,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "track.profile",
   "mi": "HD",
-  "ours": null,
-  "result": "missing",
-  "note": "profile（Constrained Baseline / Main / 422 …），暂无字段"
+  "ours": "HD",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "dnxhd_mov_qt.mov",
@@ -9149,11 +9149,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Level",
-  "our_path": "-",
+  "our_path": "track.level",
   "mi": "HQ",
-  "ours": null,
-  "result": "missing",
-  "note": "level，暂无字段"
+  "ours": "HQ",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "dnxhd_mov_qt.mov",
@@ -9161,7 +9161,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Format_Tier",
-  "our_path": "-",
+  "our_path": "track.tier",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -9269,10 +9269,10 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Width",
-  "our_path": "-",
+  "our_path": "track.width",
   "mi": null,
-  "ours": null,
-  "result": "na",
+  "ours": "1280",
+  "result": "extra",
   "note": ""
  },
  {
@@ -9281,10 +9281,10 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Height",
-  "our_path": "-",
+  "our_path": "track.height",
   "mi": null,
-  "ours": null,
-  "result": "na",
+  "ours": "720",
+  "result": "extra",
   "note": ""
  },
  {
@@ -9329,11 +9329,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameRate_Mode",
-  "our_path": "-",
+  "our_path": "track.sampling.constant_interval",
   "mi": "CFR",
-  "ours": null,
-  "result": "missing",
-  "note": "CFR / VFR，要从 stts 判断，暂无字段"
+  "ours": "CFR",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "dnxhd_mov_qt.mov",
@@ -9427,8 +9427,8 @@
   "mi_field": "ChromaSubsampling",
   "our_path": "track.chroma_subsampling",
   "mi": "4:2:2",
-  "ours": null,
-  "result": "missing",
+  "ours": "4:2:2",
+  "result": "equal",
   "note": ""
  },
  {
@@ -9439,8 +9439,8 @@
   "mi_field": "BitDepth",
   "our_path": "track.bit_depth",
   "mi": "8",
-  "ours": null,
-  "result": "missing",
+  "ours": "8",
+  "result": "equal",
   "note": ""
  },
  {
@@ -9451,8 +9451,8 @@
   "mi_field": "ScanType",
   "our_path": "track.interlaced",
   "mi": "Progressive",
-  "ours": null,
-  "result": "missing",
+  "ours": "Progressive",
+  "result": "equal",
   "note": ""
  },
  {
@@ -9521,11 +9521,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "dnxhd_mov_qt.mov",
@@ -9533,11 +9533,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "dnxhd_mov_qt.mov",
@@ -9857,11 +9857,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "SamplingCount",
-  "our_path": "-",
+  "our_path": "track.samples",
   "mi": "88200",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（mdhd duration），暂无字段"
+  "ours": "88200",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "dnxhd_mov_qt.mov",
@@ -9953,11 +9953,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "dnxhd_mov_qt.mov",
@@ -9965,11 +9965,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "dnxhd_mov_qt.mov",
@@ -10217,7 +10217,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -10229,7 +10229,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -10241,10 +10241,10 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Application",
-  "our_path": "tags[tag:©too].value",
+  "our_path": "tags[tag:©too|©swr|WritingApp|vendor].value",
   "mi": "Lavf63.1.102",
-  "ours": null,
-  "result": "missing",
+  "ours": "Lavf63.1.102",
+  "result": "equal",
   "note": ""
  },
  {
@@ -10361,7 +10361,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -10373,7 +10373,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -10397,11 +10397,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "profile",
   "mi": "Base Media",
-  "ours": null,
-  "result": "missing",
-  "note": "MI 的容器 profile（Base Media 等），我们暂无字段"
+  "ours": "Base Media",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_sep_moof.mp4",
@@ -10589,11 +10589,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "IsStreamable",
-  "our_path": "-",
+  "our_path": "is_streamable",
   "mi": "Yes",
-  "ours": null,
-  "result": "missing",
-  "note": "客观布局属性：moov 在 mdat 前为 Yes（faststart），在后为 No；不是主观评估。暂无布局字段"
+  "ours": "Yes",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_sep_moof.mp4",
@@ -10601,11 +10601,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的创建时间；暂无时间类型字段（1904 纪元）"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_sep_moof.mp4",
@@ -10613,11 +10613,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_sep_moof.mp4",
@@ -10769,7 +10769,7 @@
   "tier": "longtail",
   "mi_type": "Other",
   "mi_field": "TimeCode_Stripped",
-  "our_path": "track.flags",
+  "our_path": "track.frame_count",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -10805,7 +10805,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -10817,7 +10817,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -10877,11 +10877,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "track.profile",
   "mi": "Constrained Baseline",
-  "ours": null,
-  "result": "missing",
-  "note": "profile（Constrained Baseline / Main / 422 …），暂无字段"
+  "ours": "Constrained Baseline",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_sep_moof.mp4",
@@ -10889,11 +10889,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Level",
-  "our_path": "-",
+  "our_path": "track.level",
   "mi": "1.3",
-  "ours": null,
-  "result": "missing",
-  "note": "level，暂无字段"
+  "ours": "1.3",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_sep_moof.mp4",
@@ -10901,7 +10901,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Format_Tier",
-  "our_path": "-",
+  "our_path": "track.tier",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -11009,11 +11009,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Width",
-  "our_path": "-",
+  "our_path": "track.width",
   "mi": "320",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：本语料里和 Width 相同，clap（清 aperture）场景没样本；核过前按可见缺口计，不拿 width 冒充相等"
+  "ours": "320",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_sep_moof.mp4",
@@ -11021,11 +11021,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Height",
-  "our_path": "-",
+  "our_path": "track.height",
   "mi": "240",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：同上"
+  "ours": "240",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_sep_moof.mp4",
@@ -11069,11 +11069,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameRate_Mode",
-  "our_path": "-",
+  "our_path": "track.sampling.constant_interval",
   "mi": "VFR",
-  "ours": null,
-  "result": "missing",
-  "note": "CFR / VFR，要从 stts 判断，暂无字段"
+  "ours": "VFR",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_sep_moof.mp4",
@@ -11261,11 +11261,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_sep_moof.mp4",
@@ -11273,11 +11273,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_sep_moof.mp4",
@@ -11597,11 +11597,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "SamplingCount",
-  "our_path": "-",
+  "our_path": "track.samples",
   "mi": "89214",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（mdhd duration），暂无字段"
+  "ours": "89224",
+  "result": "diff",
+  "note": "每声道采样数：ISO 音轨由可靠播放时长 × 采样率换算（MediaInfo 用毫秒截断后的 Duration 乘采样率，精确值与之差几采样时登记差异）；其它容器按容器证出的原始计数"
  },
  {
   "sample": "fmp4_sep_moof.mp4",
@@ -11693,11 +11693,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_sep_moof.mp4",
@@ -11705,11 +11705,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "fmp4_sep_moof.mp4",
@@ -11957,7 +11957,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -11969,7 +11969,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -11981,7 +11981,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Application",
-  "our_path": "tags[tag:©too].value",
+  "our_path": "tags[tag:©too|©swr|WritingApp|vendor].value",
   "mi": "Lavf63.1.102",
   "ours": "Lavf63.1.102",
   "result": "equal",
@@ -12101,7 +12101,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -12113,7 +12113,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -12137,7 +12137,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "profile",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -12329,11 +12329,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "IsStreamable",
-  "our_path": "-",
+  "our_path": "is_streamable",
   "mi": "No",
-  "ours": null,
-  "result": "missing",
-  "note": "客观布局属性：moov 在 mdat 前为 Yes（faststart），在后为 No；不是主观评估。暂无布局字段"
+  "ours": "No",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "prores_mov_qt.mov",
@@ -12341,11 +12341,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的创建时间；暂无时间类型字段（1904 纪元）"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "prores_mov_qt.mov",
@@ -12353,11 +12353,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "prores_mov_qt.mov",
@@ -12509,7 +12509,7 @@
   "tier": "longtail",
   "mi_type": "Other",
   "mi_field": "TimeCode_Stripped",
-  "our_path": "track.flags",
+  "our_path": "track.frame_count",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -12545,7 +12545,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -12557,7 +12557,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -12617,11 +12617,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "track.profile",
   "mi": "422",
-  "ours": null,
-  "result": "missing",
-  "note": "profile（Constrained Baseline / Main / 422 …），暂无字段"
+  "ours": "422",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "prores_mov_qt.mov",
@@ -12629,7 +12629,7 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Level",
-  "our_path": "-",
+  "our_path": "track.level",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -12641,7 +12641,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Format_Tier",
-  "our_path": "-",
+  "our_path": "track.tier",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -12749,11 +12749,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Width",
-  "our_path": "-",
+  "our_path": "track.width",
   "mi": "320",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：本语料里和 Width 相同，clap（清 aperture）场景没样本；核过前按可见缺口计，不拿 width 冒充相等"
+  "ours": "320",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "prores_mov_qt.mov",
@@ -12761,11 +12761,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Height",
-  "our_path": "-",
+  "our_path": "track.height",
   "mi": "240",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：同上"
+  "ours": "240",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "prores_mov_qt.mov",
@@ -12809,11 +12809,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameRate_Mode",
-  "our_path": "-",
+  "our_path": "track.sampling.constant_interval",
   "mi": "CFR",
-  "ours": null,
-  "result": "missing",
-  "note": "CFR / VFR，要从 stts 判断，暂无字段"
+  "ours": "CFR",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "prores_mov_qt.mov",
@@ -12907,8 +12907,8 @@
   "mi_field": "ChromaSubsampling",
   "our_path": "track.chroma_subsampling",
   "mi": "4:2:2",
-  "ours": null,
-  "result": "missing",
+  "ours": "4:2:2",
+  "result": "equal",
   "note": ""
  },
  {
@@ -12919,8 +12919,8 @@
   "mi_field": "BitDepth",
   "our_path": "track.bit_depth",
   "mi": null,
-  "ours": null,
-  "result": "na",
+  "ours": "12",
+  "result": "extra",
   "note": ""
  },
  {
@@ -12931,8 +12931,8 @@
   "mi_field": "ScanType",
   "our_path": "track.interlaced",
   "mi": "Progressive",
-  "ours": null,
-  "result": "missing",
+  "ours": "Progressive",
+  "result": "equal",
   "note": ""
  },
  {
@@ -13001,11 +13001,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "prores_mov_qt.mov",
@@ -13013,11 +13013,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "prores_mov_qt.mov",
@@ -13337,11 +13337,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "SamplingCount",
-  "our_path": "-",
+  "our_path": "track.samples",
   "mi": "88200",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（mdhd duration），暂无字段"
+  "ours": "88200",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "prores_mov_qt.mov",
@@ -13433,11 +13433,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "prores_mov_qt.mov",
@@ -13445,11 +13445,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "prores_mov_qt.mov",
@@ -13697,7 +13697,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -13709,7 +13709,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -13721,10 +13721,10 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Application",
-  "our_path": "tags[tag:©too].value",
+  "our_path": "tags[tag:©too|©swr|WritingApp|vendor].value",
   "mi": "Lavf63.1.102",
-  "ours": null,
-  "result": "missing",
+  "ours": "Lavf63.1.102",
+  "result": "equal",
   "note": ""
  },
  {
@@ -13841,7 +13841,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -13853,7 +13853,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -13877,7 +13877,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "profile",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -14069,11 +14069,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "IsStreamable",
-  "our_path": "-",
+  "our_path": "is_streamable",
   "mi": "No",
-  "ours": null,
-  "result": "missing",
-  "note": "客观布局属性：moov 在 mdat 前为 Yes（faststart），在后为 No；不是主观评估。暂无布局字段"
+  "ours": "No",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -14081,11 +14081,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的创建时间；暂无时间类型字段（1904 纪元）"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -14093,11 +14093,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -14261,11 +14261,11 @@
   "tier": "longtail",
   "mi_type": "Other",
   "mi_field": "TimeCode_Stripped",
-  "our_path": "track.flags",
+  "our_path": "track.frame_count",
   "mi": "Yes",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：tmcd 标志位含义（Apple 规范）没核清；核过前按可见缺口计，不给相等、不算无样本"
+  "ours": "Yes",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -14274,9 +14274,9 @@
   "mi_type": "Other",
   "mi_field": "Language",
   "our_path": "track.language",
-  "mi": "en",
-  "ours": null,
-  "result": "missing",
+  "mi": "eng",
+  "ours": "eng",
+  "result": "equal",
   "note": ""
  },
  {
@@ -14297,11 +14297,11 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "时间码轨 tkhd 的创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -14309,11 +14309,11 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "时间码轨 tkhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -14369,11 +14369,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "track.profile",
   "mi": "Constrained Baseline",
-  "ours": null,
-  "result": "missing",
-  "note": "profile（Constrained Baseline / Main / 422 …），暂无字段"
+  "ours": "Constrained Baseline",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -14381,11 +14381,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Level",
-  "our_path": "-",
+  "our_path": "track.level",
   "mi": "1.3",
-  "ours": null,
-  "result": "missing",
-  "note": "level，暂无字段"
+  "ours": "1.3",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -14393,7 +14393,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Format_Tier",
-  "our_path": "-",
+  "our_path": "track.tier",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -14501,11 +14501,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Width",
-  "our_path": "-",
+  "our_path": "track.width",
   "mi": "320",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：本语料里和 Width 相同，clap（清 aperture）场景没样本；核过前按可见缺口计，不拿 width 冒充相等"
+  "ours": "320",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -14513,11 +14513,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Height",
-  "our_path": "-",
+  "our_path": "track.height",
   "mi": "240",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：同上"
+  "ours": "240",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -14561,11 +14561,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameRate_Mode",
-  "our_path": "-",
+  "our_path": "track.sampling.constant_interval",
   "mi": "CFR",
-  "ours": null,
-  "result": "missing",
-  "note": "CFR / VFR，要从 stts 判断，暂无字段"
+  "ours": "CFR",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -14753,11 +14753,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -14765,11 +14765,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -15089,11 +15089,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "SamplingCount",
-  "our_path": "-",
+  "our_path": "track.samples",
   "mi": "88200",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（mdhd duration），暂无字段"
+  "ours": "88200",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -15185,11 +15185,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -15197,11 +15197,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "timecode_mov_qt.mov",
@@ -15449,7 +15449,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -15461,7 +15461,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -15473,10 +15473,10 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Application",
-  "our_path": "tags[tag:©too].value",
+  "our_path": "tags[tag:©too|©swr|WritingApp|vendor].value",
   "mi": "Lavf63.1.102",
-  "ours": null,
-  "result": "missing",
+  "ours": "Lavf63.1.102",
+  "result": "equal",
   "note": ""
  },
  {
@@ -15593,7 +15593,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -15605,7 +15605,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -15629,11 +15629,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "profile",
   "mi": "Base Media",
-  "ours": null,
-  "result": "missing",
-  "note": "MI 的容器 profile（Base Media 等），我们暂无字段"
+  "ours": "Base Media",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -15821,11 +15821,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "IsStreamable",
-  "our_path": "-",
+  "our_path": "is_streamable",
   "mi": "No",
-  "ours": null,
-  "result": "missing",
-  "note": "客观布局属性：moov 在 mdat 前为 Yes（faststart），在后为 No；不是主观评估。暂无布局字段"
+  "ours": "No",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -15833,11 +15833,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的创建时间；暂无时间类型字段（1904 纪元）"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -15845,11 +15845,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -16013,7 +16013,7 @@
   "tier": "longtail",
   "mi_type": "Other",
   "mi_field": "TimeCode_Stripped",
-  "our_path": "track.flags",
+  "our_path": "track.frame_count",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -16049,7 +16049,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -16061,7 +16061,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -16121,11 +16121,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "track.profile",
   "mi": "Constrained Baseline",
-  "ours": null,
-  "result": "missing",
-  "note": "profile（Constrained Baseline / Main / 422 …），暂无字段"
+  "ours": "Constrained Baseline",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -16133,11 +16133,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Level",
-  "our_path": "-",
+  "our_path": "track.level",
   "mi": "1.3",
-  "ours": null,
-  "result": "missing",
-  "note": "level，暂无字段"
+  "ours": "1.3",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -16145,7 +16145,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Format_Tier",
-  "our_path": "-",
+  "our_path": "track.tier",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -16253,11 +16253,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Width",
-  "our_path": "-",
+  "our_path": "track.width",
   "mi": "320",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：本语料里和 Width 相同，clap（清 aperture）场景没样本；核过前按可见缺口计，不拿 width 冒充相等"
+  "ours": "320",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -16265,11 +16265,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Height",
-  "our_path": "-",
+  "our_path": "track.height",
   "mi": "240",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：同上"
+  "ours": "240",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -16313,11 +16313,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameRate_Mode",
-  "our_path": "-",
+  "our_path": "track.sampling.constant_interval",
   "mi": "CFR",
-  "ours": null,
-  "result": "missing",
-  "note": "CFR / VFR，要从 stts 判断，暂无字段"
+  "ours": "CFR",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -16505,11 +16505,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -16517,11 +16517,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -16841,11 +16841,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "SamplingCount",
-  "our_path": "-",
+  "our_path": "track.samples",
   "mi": "88200",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（mdhd duration），暂无字段"
+  "ours": "88200",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -16937,11 +16937,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -16949,11 +16949,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -17201,11 +17201,11 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -17213,11 +17213,11 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "subs_mov_text_mp4.mp4",
@@ -17225,7 +17225,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Application",
-  "our_path": "tags[tag:©too].value",
+  "our_path": "tags[tag:©too|©swr|WritingApp|vendor].value",
   "mi": "Lavf63.1.102",
   "ours": "Lavf63.1.102",
   "result": "equal",
@@ -17345,7 +17345,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -17357,7 +17357,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -17381,11 +17381,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "profile",
   "mi": "Base Media",
-  "ours": null,
-  "result": "missing",
-  "note": "MI 的容器 profile（Base Media 等），我们暂无字段"
+  "ours": "Base Media",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_mdat_last_byte.mp4",
@@ -17573,11 +17573,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "IsStreamable",
-  "our_path": "-",
+  "our_path": "is_streamable",
   "mi": "Yes",
-  "ours": null,
-  "result": "missing",
-  "note": "客观布局属性：moov 在 mdat 前为 Yes（faststart），在后为 No；不是主观评估。暂无布局字段"
+  "ours": "Yes",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_mdat_last_byte.mp4",
@@ -17585,11 +17585,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的创建时间；暂无时间类型字段（1904 纪元）"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_mdat_last_byte.mp4",
@@ -17597,11 +17597,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_mdat_last_byte.mp4",
@@ -17753,7 +17753,7 @@
   "tier": "longtail",
   "mi_type": "Other",
   "mi_field": "TimeCode_Stripped",
-  "our_path": "track.flags",
+  "our_path": "track.frame_count",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -17789,7 +17789,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -17801,7 +17801,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -17861,11 +17861,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "track.profile",
   "mi": "Constrained Baseline",
-  "ours": null,
-  "result": "missing",
-  "note": "profile（Constrained Baseline / Main / 422 …），暂无字段"
+  "ours": "Constrained Baseline",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_mdat_last_byte.mp4",
@@ -17873,11 +17873,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Level",
-  "our_path": "-",
+  "our_path": "track.level",
   "mi": "1.3",
-  "ours": null,
-  "result": "missing",
-  "note": "level，暂无字段"
+  "ours": "1.3",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_mdat_last_byte.mp4",
@@ -17885,7 +17885,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Format_Tier",
-  "our_path": "-",
+  "our_path": "track.tier",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -17993,11 +17993,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Width",
-  "our_path": "-",
+  "our_path": "track.width",
   "mi": "320",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：本语料里和 Width 相同，clap（清 aperture）场景没样本；核过前按可见缺口计，不拿 width 冒充相等"
+  "ours": "320",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_mdat_last_byte.mp4",
@@ -18005,11 +18005,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Height",
-  "our_path": "-",
+  "our_path": "track.height",
   "mi": "240",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：同上"
+  "ours": "240",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_mdat_last_byte.mp4",
@@ -18053,11 +18053,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameRate_Mode",
-  "our_path": "-",
+  "our_path": "track.sampling.constant_interval",
   "mi": "CFR",
-  "ours": null,
-  "result": "missing",
-  "note": "CFR / VFR，要从 stts 判断，暂无字段"
+  "ours": "CFR",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_mdat_last_byte.mp4",
@@ -18245,11 +18245,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_mdat_last_byte.mp4",
@@ -18257,11 +18257,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_mdat_last_byte.mp4",
@@ -18581,11 +18581,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "SamplingCount",
-  "our_path": "-",
+  "our_path": "track.samples",
   "mi": "88200",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（mdhd duration），暂无字段"
+  "ours": "88200",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_mdat_last_byte.mp4",
@@ -18677,11 +18677,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_mdat_last_byte.mp4",
@@ -18689,11 +18689,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_mdat_last_byte.mp4",
@@ -18941,7 +18941,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -18953,7 +18953,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -18965,7 +18965,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Application",
-  "our_path": "tags[tag:©too].value",
+  "our_path": "tags[tag:©too|©swr|WritingApp|vendor].value",
   "mi": "Lavf63.1.102",
   "ours": "Lavf63.1.102",
   "result": "equal",
@@ -19085,7 +19085,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -19097,7 +19097,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -19121,11 +19121,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "profile",
   "mi": "Base Media",
-  "ours": null,
-  "result": "missing",
-  "note": "MI 的容器 profile（Base Media 等），我们暂无字段"
+  "ours": "Base Media",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_moov_last_byte.mp4",
@@ -19313,11 +19313,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "IsStreamable",
-  "our_path": "-",
+  "our_path": "is_streamable",
   "mi": "No",
-  "ours": null,
-  "result": "missing",
-  "note": "客观布局属性：moov 在 mdat 前为 Yes（faststart），在后为 No；不是主观评估。暂无布局字段"
+  "ours": "No",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_moov_last_byte.mp4",
@@ -19325,11 +19325,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的创建时间；暂无时间类型字段（1904 纪元）"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_moov_last_byte.mp4",
@@ -19337,11 +19337,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_moov_last_byte.mp4",
@@ -19493,7 +19493,7 @@
   "tier": "longtail",
   "mi_type": "Other",
   "mi_field": "TimeCode_Stripped",
-  "our_path": "track.flags",
+  "our_path": "track.frame_count",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -19529,7 +19529,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -19541,7 +19541,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -19601,11 +19601,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "track.profile",
   "mi": "Constrained Baseline",
-  "ours": null,
-  "result": "missing",
-  "note": "profile（Constrained Baseline / Main / 422 …），暂无字段"
+  "ours": "Constrained Baseline",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_moov_last_byte.mp4",
@@ -19613,11 +19613,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Level",
-  "our_path": "-",
+  "our_path": "track.level",
   "mi": "1.3",
-  "ours": null,
-  "result": "missing",
-  "note": "level，暂无字段"
+  "ours": "1.3",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_moov_last_byte.mp4",
@@ -19625,7 +19625,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Format_Tier",
-  "our_path": "-",
+  "our_path": "track.tier",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -19733,11 +19733,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Width",
-  "our_path": "-",
+  "our_path": "track.width",
   "mi": "320",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：本语料里和 Width 相同，clap（清 aperture）场景没样本；核过前按可见缺口计，不拿 width 冒充相等"
+  "ours": "320",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_moov_last_byte.mp4",
@@ -19745,11 +19745,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Height",
-  "our_path": "-",
+  "our_path": "track.height",
   "mi": "240",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：同上"
+  "ours": "240",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_moov_last_byte.mp4",
@@ -19793,11 +19793,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameRate_Mode",
-  "our_path": "-",
+  "our_path": "track.sampling.constant_interval",
   "mi": "CFR",
-  "ours": null,
-  "result": "missing",
-  "note": "CFR / VFR，要从 stts 判断，暂无字段"
+  "ours": "CFR",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_moov_last_byte.mp4",
@@ -19985,11 +19985,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_moov_last_byte.mp4",
@@ -19997,11 +19997,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_moov_last_byte.mp4",
@@ -20321,11 +20321,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "SamplingCount",
-  "our_path": "-",
+  "our_path": "track.samples",
   "mi": "88200",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（mdhd duration），暂无字段"
+  "ours": "88200",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_moov_last_byte.mp4",
@@ -20417,11 +20417,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_moov_last_byte.mp4",
@@ -20429,11 +20429,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "trunc_moov_last_byte.mp4",
@@ -20681,7 +20681,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -20693,7 +20693,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -20705,7 +20705,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Application",
-  "our_path": "tags[tag:©too].value",
+  "our_path": "tags[tag:©too|©swr|WritingApp|vendor].value",
   "mi": "Lavf63.1.10",
   "ours": null,
   "result": "missing",
@@ -20825,7 +20825,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -20837,7 +20837,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -20861,11 +20861,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "profile",
   "mi": "Base Media",
-  "ours": null,
-  "result": "missing",
-  "note": "MI 的容器 profile（Base Media 等），我们暂无字段"
+  "ours": "Base Media",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_faststart.mp4",
@@ -21053,11 +21053,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "IsStreamable",
-  "our_path": "-",
+  "our_path": "is_streamable",
   "mi": "Yes",
-  "ours": null,
-  "result": "missing",
-  "note": "客观布局属性：moov 在 mdat 前为 Yes（faststart），在后为 No；不是主观评估。暂无布局字段"
+  "ours": "Yes",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_faststart.mp4",
@@ -21065,11 +21065,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的创建时间；暂无时间类型字段（1904 纪元）"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_faststart.mp4",
@@ -21077,11 +21077,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_faststart.mp4",
@@ -21233,7 +21233,7 @@
   "tier": "longtail",
   "mi_type": "Other",
   "mi_field": "TimeCode_Stripped",
-  "our_path": "track.flags",
+  "our_path": "track.frame_count",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -21269,7 +21269,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -21281,7 +21281,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -21341,11 +21341,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "track.profile",
   "mi": "Constrained Baseline",
-  "ours": null,
-  "result": "missing",
-  "note": "profile（Constrained Baseline / Main / 422 …），暂无字段"
+  "ours": "Constrained Baseline",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_faststart.mp4",
@@ -21353,11 +21353,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Level",
-  "our_path": "-",
+  "our_path": "track.level",
   "mi": "1.3",
-  "ours": null,
-  "result": "missing",
-  "note": "level，暂无字段"
+  "ours": "1.3",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_faststart.mp4",
@@ -21365,7 +21365,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Format_Tier",
-  "our_path": "-",
+  "our_path": "track.tier",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -21473,11 +21473,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Width",
-  "our_path": "-",
+  "our_path": "track.width",
   "mi": "320",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：本语料里和 Width 相同，clap（清 aperture）场景没样本；核过前按可见缺口计，不拿 width 冒充相等"
+  "ours": "320",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_faststart.mp4",
@@ -21485,11 +21485,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Height",
-  "our_path": "-",
+  "our_path": "track.height",
   "mi": "240",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：同上"
+  "ours": "240",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_faststart.mp4",
@@ -21533,11 +21533,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameRate_Mode",
-  "our_path": "-",
+  "our_path": "track.sampling.constant_interval",
   "mi": "CFR",
-  "ours": null,
-  "result": "missing",
-  "note": "CFR / VFR，要从 stts 判断，暂无字段"
+  "ours": "CFR",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_faststart.mp4",
@@ -21725,11 +21725,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_faststart.mp4",
@@ -21737,11 +21737,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_faststart.mp4",
@@ -22061,11 +22061,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "SamplingCount",
-  "our_path": "-",
+  "our_path": "track.samples",
   "mi": "88200",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（mdhd duration），暂无字段"
+  "ours": "88200",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_faststart.mp4",
@@ -22157,11 +22157,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_faststart.mp4",
@@ -22169,11 +22169,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_faststart.mp4",
@@ -22421,7 +22421,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -22433,7 +22433,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -22445,7 +22445,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Application",
-  "our_path": "tags[tag:©too].value",
+  "our_path": "tags[tag:©too|©swr|WritingApp|vendor].value",
   "mi": "Lavf63.1.102",
   "ours": "Lavf63.1.102",
   "result": "equal",
@@ -22565,7 +22565,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -22577,7 +22577,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -22601,11 +22601,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "profile",
   "mi": "Base Media",
-  "ours": null,
-  "result": "missing",
-  "note": "MI 的容器 profile（Base Media 等），我们暂无字段"
+  "ours": "Base Media",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_tail_moov.mp4",
@@ -22793,11 +22793,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "IsStreamable",
-  "our_path": "-",
+  "our_path": "is_streamable",
   "mi": "No",
-  "ours": null,
-  "result": "missing",
-  "note": "客观布局属性：moov 在 mdat 前为 Yes（faststart），在后为 No；不是主观评估。暂无布局字段"
+  "ours": "No",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_tail_moov.mp4",
@@ -22805,11 +22805,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的创建时间；暂无时间类型字段（1904 纪元）"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_tail_moov.mp4",
@@ -22817,11 +22817,11 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "mvhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_tail_moov.mp4",
@@ -22973,7 +22973,7 @@
   "tier": "longtail",
   "mi_type": "Other",
   "mi_field": "TimeCode_Stripped",
-  "our_path": "track.flags",
+  "our_path": "track.frame_count",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -23009,7 +23009,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -23021,7 +23021,7 @@
   "tier": "core",
   "mi_type": "Other",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -23081,11 +23081,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Profile",
-  "our_path": "-",
+  "our_path": "track.profile",
   "mi": "Constrained Baseline",
-  "ours": null,
-  "result": "missing",
-  "note": "profile（Constrained Baseline / Main / 422 …），暂无字段"
+  "ours": "Constrained Baseline",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_tail_moov.mp4",
@@ -23093,11 +23093,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Format_Level",
-  "our_path": "-",
+  "our_path": "track.level",
   "mi": "1.3",
-  "ours": null,
-  "result": "missing",
-  "note": "level，暂无字段"
+  "ours": "1.3",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_tail_moov.mp4",
@@ -23105,7 +23105,7 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Format_Tier",
-  "our_path": "-",
+  "our_path": "track.tier",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -23213,11 +23213,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Width",
-  "our_path": "-",
+  "our_path": "track.width",
   "mi": "320",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：本语料里和 Width 相同，clap（清 aperture）场景没样本；核过前按可见缺口计，不拿 width 冒充相等"
+  "ours": "320",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_tail_moov.mp4",
@@ -23225,11 +23225,11 @@
   "tier": "longtail",
   "mi_type": "Video",
   "mi_field": "Sampled_Height",
-  "our_path": "-",
+  "our_path": "track.height",
   "mi": "240",
-  "ours": null,
-  "result": "pending",
-  "note": "待核：同上"
+  "ours": "240",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_tail_moov.mp4",
@@ -23273,11 +23273,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "FrameRate_Mode",
-  "our_path": "-",
+  "our_path": "track.sampling.constant_interval",
   "mi": "CFR",
-  "ours": null,
-  "result": "missing",
-  "note": "CFR / VFR，要从 stts 判断，暂无字段"
+  "ours": "CFR",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_tail_moov.mp4",
@@ -23465,11 +23465,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_tail_moov.mp4",
@@ -23477,11 +23477,11 @@
   "tier": "core",
   "mi_type": "Video",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 的修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_tail_moov.mp4",
@@ -23801,11 +23801,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "SamplingCount",
-  "our_path": "-",
+  "our_path": "track.samples",
   "mi": "88200",
-  "ours": null,
-  "result": "missing",
-  "note": "采样数（mdhd duration），暂无字段"
+  "ours": "88200",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_tail_moov.mp4",
@@ -23897,11 +23897,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 创建时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_tail_moov.mp4",
@@ -23909,11 +23909,11 @@
   "tier": "core",
   "mi_type": "Audio",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": "2026-01-01 00:00:00 UTC",
-  "ours": null,
-  "result": "missing",
-  "note": "tkhd 修改时间；暂无时间类型字段"
+  "ours": "2026-01-01 00:00:00 UTC",
+  "result": "equal",
+  "note": ""
  },
  {
   "sample": "h264_aac_mp4_tail_moov.mp4",
@@ -24161,7 +24161,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -24173,7 +24173,7 @@
   "tier": "core",
   "mi_type": "Text",
   "mi_field": "Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -24185,7 +24185,7 @@
   "tier": "core",
   "mi_type": "General",
   "mi_field": "Encoded_Application",
-  "our_path": "tags[tag:©too].value",
+  "our_path": "tags[tag:©too|©swr|WritingApp|vendor].value",
   "mi": "Lavf63.1.102",
   "ours": "Lavf63.1.102",
   "result": "equal",
@@ -24305,7 +24305,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Encoded_Date",
-  "our_path": "-",
+  "our_path": "track.created",
   "mi": null,
   "ours": null,
   "result": "na",
@@ -24317,7 +24317,7 @@
   "tier": "core",
   "mi_type": "Menu",
   "mi_field": "extra.Tagged_Date",
-  "our_path": "-",
+  "our_path": "track.modified",
   "mi": null,
   "ours": null,
   "result": "na",

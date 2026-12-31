@@ -1,0 +1,67 @@
+# 与 MediaInfo 26.12 的有意差异登记
+
+本文件只登记 `tier=core` 行里**两边都有值但口径不同**（`diff`）与**我方按完整性原则留空**（`missing`）的格子。每条给出样片、双方值、依据与结论。长尾行与 `na`（MediaInfo 没报）不在此列；`pending` 为零（原三行已核清并转 `map`）。
+
+口径原则（`report.mbt` 与各解析器注释同口径）：我方只报**文件里写明的、可完整核实的事实**；MediaInfo 由启发式、毫秒截断或对截断文件的宽松读取得出的值，不作为我方口径，差异在此登记而不是对齐。
+
+## 一、默认语料 14 份（`tests/corpus/samples`，全为 ISO BMFF）
+
+### diff（19 格）
+
+| 样片 | MediaInfo 轨.字段 | MediaInfo | 我方 | 依据与结论 |
+|---|---|---|---|---|
+| audio_m4a.m4a | General.Format | MP4 | M4A | ftyp 主品牌 `M4A `（ISO/IEC 14496-14 音频品牌）。我方 `container.label` 按品牌给 M4A；MediaInfo 对整个 isom 家族统一写 MP4。容器名口径不同，不对齐。 |
+| hevc_mp4 / fmp4_frag / fmp4_sep_moof / timecode_mov_qt / subs_mov_text / trunc_mdat / trunc_moov / h264_faststart / h264_tail（10 格） | Audio.CodecID | mp4a-40-2 | mp4a | `stsd` 采样条目的类型是 `mp4a`；`-40-2` 是 `esds` 里 DecoderConfig 的 objectTypeIndication 与 AudioSpecificConfig 的音频对象类型。我方 `codec_id` 只放采样描述类型，另两个数字是编码参数，不并入标识。 |
+| fmp4_frag / fmp4_sep_moof（2 格） | General.OverallBitRate | 388504 / 388757 | 388450 / 388703 | MediaInfo 按 FileSize ÷ Duration（毫秒截断）算；我方按文件字节 × 8 ÷ 精确有理数时长算。差值来自毫秒截断。 |
+| fmp4_frag / fmp4_sep_moof（2 格） | Video.BitRate | 308437 | 308441 | 同上：MediaInfo 用流大小 ÷ 截断时长，我方用样本载荷 × 8 ÷ 精确源时长。 |
+| fmp4_frag / fmp4_sep_moof（2 格） | Audio.BitRate | 69000 | 69734 | MediaInfo 对分片 AAC 报 69000（流大小 ÷ 截断时长），我方按分片 `trun` 逐样本尺寸求和 × 8 ÷ 源时长得 69734。实测值不取声明值。 |
+| fmp4_frag / fmp4_sep_moof（2 格） | Video.FrameRate | 24.712 | 25.000 | 分片轨的 `trun` 显式逐样本时长不全恒定（50 个样本中有短样本），MediaInfo 取平均 24.712；我方 `frame_rate` 给常见增量 25（`sampling.constant_interval=false` 另报 VFR）。两种说法都有依据：平均帧率 vs 名义帧率，不对齐。 |
+| fmp4_frag / fmp4_sep_moof（2 格） | Audio.SamplingCount | 89214 | 89224 | MediaInfo 用毫秒截断后的播放时长 2.023 s × 44100 = 89214.3；我方按精确播放时长 89224/44100 × 44100 = 89224。差 10 个采样来自截断。非分片文件两者一致（88200）。 |
+
+### missing（2 格，我方留空）
+
+| 样片 | MediaInfo 轨.字段 | MediaInfo | 我方 | 依据与结论 |
+|---|---|---|---|---|
+| trunc_mdat_last_byte.mp4 | Audio.BitRate | 69734 | null | `mdat` 末字节被截，最后一个音频样本不完整。我方轨码率要求全部样本载荷可证（`iso_stbl_payload`），任一样本越界即留空，不按声明尺寸求和冒充实测。MediaInfo 按 `stsz` 声明算。完整性优先，保持留空。 |
+| trunc_moov_last_byte.mp4 | General.Encoded_Application | Lavf63.1.10 | null | `moov` 末字节被截，`ilst` 的 `©too` 值 `Lavf63.1.102` 缺最后一个字符。我方不报不完整的字符串；MediaInfo 原样报截断值。保持留空。 |
+
+## 二、扩展语料 37 份（非 ISO 容器，不入库）
+
+### diff（核心表）
+
+| 样片 | MediaInfo 轨.字段 | MediaInfo | 我方 | 依据与结论 |
+|---|---|---|---|---|
+| mp3_cbr / mp3_vbr | General.Duration、Audio.Duration | 1.000 | 1.045 | 我方时长含 LAME 标签的编码器延迟 / 填充（Xing/Info 帧：40 × 1152 = 46080 采样 = 1.045 s）；MediaInfo 只算 1.000 s。`samples=46080` 是帧数 × 每帧样本的精确计数。 |
+| mp3_cbr / mp3_vbr、aac_lc.adts、ac3_44k1_192k.ac3 | Audio.SamplingCount | 44100 / 46084 / 89082 | 46080 / 46080 / 89088 | 我方按帧链精确计数（帧数 × 每帧样本）；MediaInfo 用毫秒截断时长 × 采样率。精确计数优先。 |
+| caf_f32be / caf_s16le | General.Duration、Audio.Duration、SamplingCount、OverallBitRate | 0.340 s / 16320 / 4520682 … | 1.000 s / 48000 / 1537032 … | 两份 CAF 的 `pakt` 帧表覆盖的采样数与 `data` 块长度不一致（ffprobe 同样报 1.000 s）：我方按 `data` ÷ 每包字节给整秒，MediaInfo 按 `pakt` 给 0.340 / 0.370 s。两种读取都有结构依据，该样本本身自相矛盾，不对齐。 |
+| caf_f32be、aifc_f32be、caf_s16le、gxf、mxf 的 PCM（5 格） | Audio.Format | PCM | pcm_f32be / pcm_s16le / pcm | 我方 `codec` 对 PCM 按字节序 / 符号 / 位深拼名（`pcm_s16le` 这种），对 MXF 的 PCM 描述符无字节序 / 位深字段时只写 `pcm`；MediaInfo 对 CAF / AIFF / MXF / GXF 只写 PCM，对 WAV 才按 Endianness / Sign / BitDepth 拼。 |
+| mpeg2_ac3_ps / mpeg2_ac3_vob | Audio.ID | 189-128 | 189 | PS 的私有流 `0xBD` 子流号 128 与 AC-3 流号 189：MediaInfo 把两者拼成 `189-128`；我方 `id` 只放 PES stream_id 对应的 189，子流号在 `codec_id` 文本里。 |
+| h264_ac3_ts / h264_ac3_m2ts | Video.CodecID、Audio.CodecID | 27 / 129 | stream_type 0x1B / stream_type 0x81, registration AC-3 | 我方 `codec_id` 写 `stream_type 0x..`（AC-3 另带注册描述符）；MediaInfo 写十进制 stream_type。格式不同，内容一致。 |
+| mpeg2_pcm_op1a.mxf | Video.CodecID | 0D01030102046001-… | 06.0E.2B.34.04.01.01.03.04.01.02.02.01.01.11.00 | 同一 16 字节 Essence Coding UL 的两种写法（MediaInfo 每 4 字节加连字符的十六进制，我方点分十六进制）。 |
+| mpeg2_pcm_op1a.mxf | Audio.CodecID | 0D01030102060300 | 06.0E.2B.34.04.01.01.0A.04.02.02.01.01.00.00.00 | 同上。 |
+| testsrc2_720x576_mpeg2_pal.gxf | Video.CodecID | 12 | media_type 12 | 同上（GXF 的 media_type 十进制 vs 带前缀文本）。 |
+| mpeg2_pcm_op1a.mxf | General.OtherCount | 3 | 2 | MediaInfo 把 Preface 关联的 GPI 时间码（SMPTE TC）也算一条 Other 轨；我方只从包的轨道建轨，该文件有两条 MXF TC 轨，GPI 轨不建。 |
+| mpeg2_pcm_op1a.mxf | Other.ID（2 格） | 1-Material / 1-Source | 1 / 1 | 材料包与源包各有一条轨号 1 的时间码轨。我方 `id` 是包内轨号；MediaInfo 拼成「轨号-包角色」区分。 |
+| testsrc2_720x576_mpeg2_pal.gxf | Video.Width、Video.ScanType | 720 / Progressive | 0 / Interlaced | GXF 的媒体字段只给行数（nl16×36 = 576）与场标记；宽度要读 UMF 或码流，我方未读 → 0。ScanType 的 Interlaced 来自 GXF 场标记的解码器口径，与 MediaInfo 从 MPEG-2 序列扩展 progressive_sequence=1 判 Progressive 不同：我方 GXF 线未读序列扩展，登记为待补（读 UMF / 码流后对齐）。 |
+| testsrc2_720x576_mpeg2_pal.gxf | Video.BitRate | 4360466 | 4000000 | GXF 媒体字段声明的 4 Mbps；MediaInfo 按 GPB 包实测算。我方 GXF 线按声明值报，实测需读包载荷，登记。 |
+| aac_lc.adts、aac_id3.adts、vp9_opus.webm、h264_ac3_chapters.mkv | General.OverallBitRate | 116295 / 5719 / 39786 / 556912 | 116306 / 5718 / 39785 / 556911 | ±11 以内：毫秒截断口径差。 |
+
+### missing（核心表，按原因归类）
+
+| 原因 | 涉及样片 | MediaInfo 字段 | 我方 |
+|---|---|---|---|
+| Matroska 线不读 Cluster（本版只读 Segment 头部的 Info / Tracks / Tags / Chapters，不扫 Block 时间戳与尺寸） | av1_* / vp9_* / avc_*（13 份 MKV / WebM）、h264_ac3_chapters.mkv | Video.Duration、Video.FrameCount、Video.FrameRate_Mode、Video.BitRate、Audio.Duration、Audio.SamplingCount、Audio.BitRate、Menu.*（章节表轨） | 全部 null |
+| VP9 的档位 / 位深 / 色度在首 Block 的帧头里（CodecPrivate 为空） | vp9_pc / vp9_tv / vp9_opus.webm | Video.Format_Profile、BitDepth、ChromaSubsampling | null（依赖读 Cluster） |
+| TS / PS / M2TS / GXF / Y4M 没有总时长与总码率的声明（流式 / 裸流），我方不扫全文件推算 | h264_ac3_ts.ts、h264_ac3_m2ts.m2ts、mpeg2_ac3_ps.mpg、mpeg2_ac3_vob.vob、y4m、gxf | General.Duration、OverallBitRate | null |
+| TS / PS / MXF / GXF 的轨级时长、码率、采样数需逐 PES / 包累计（本版未做） | 同上 + mpeg2_pcm_op1a.mxf | Audio.Duration、Audio.BitRate、Audio.SamplingCount、Video.BitRate、Video.Duration、Video.FrameCount | null |
+| MXF / GXF 的 MPEG-2 档位在 essence 的序列扩展里（描述符只给编码标签，不给 profile / level）；MXF CDCI 描述符没有全范围标志 | mpeg2_pcm_op1a.mxf、gxf | Video.Format_Profile、Format_Level、colour_range | null |
+| MXF 的 GPI 时间码轨（SMPTE TC）与 GXF 的时间码轨本版不建轨；MXF 时间码轨的帧率 / 首帧 / 帧数由 `mxf` 子对象承载，工装尚未从子对象换算 | mpeg2_pcm_op1a.mxf、gxf | Other.Type、Format、ID、FrameRate(_Num/Den)、FrameCount、TimeCode_FirstFrame | null |
+| TS 的节目级 Menu 轨（MediaInfo 对 TS 建一条合成轨列出节目流） | h264_ac3_ts.ts、h264_ac3_m2ts.m2ts | Menu.ID、Format、Duration | 无此轨（我方不建节目级合成轨） |
+| ADTS 裸流没有 stream_id / stream_type 标识 | aac_lc.adts、aac_id3.adts | Audio.CodecID | null |
+| WAV 的 LIST/INFO 与 FLAC 的 STREAMINFO 码率未解析 | wav_pcm16.wav、flac.flac | Encoded_Application、Audio.BitRate | null |
+| Opus 的每帧样本数可变，不由时长推算 | vp9_opus.webm | Audio.SamplingCount | null |
+
+## 三、已对齐（原待核三项）
+
+- `Other.TimeCode_Stripped`：MediaInfo 源码（`File_Mpeg4_TimeCode.cpp`）定义为「全部时间码样本解析、没有一帧多个样本、没有跨多帧的样本」。我方用 `tmcd` 轨事实等价判定：`mdhd` 时长 = 样本数 × 每帧 tick ⇔ 每样本恰覆盖一帧 → Yes。语料 1 相等。
+- `Video.Sampled_Width / Sampled_Height`：ISO BMFF 的 Width / Height 来自视觉条目（清 aperture 之前的编码尺寸），与 Sampled_Width 同源；窄门只在 ISO 容器接，非 ISO 不借 PixelWidth。语料 10 相等。

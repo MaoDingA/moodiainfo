@@ -46,6 +46,9 @@ fn m12_facts(head : Bytes) -> VideoTrack? {
   let mut ext_n = 0
   let mut ext_d = 0
   let mut br_ext = -1
+  let mut profile : String? = None
+  let mut level : String? = None
+  let mut bit_depth : Int32? = None
   // 序列扩展：紧随矩阵之后的起始码是 B5
   let sc = next_start_code(head, from=after, limit=n)
   if sc + 4 <= n && start_code_at(head, at=sc, n~) == 0xB5 {
@@ -54,6 +57,12 @@ fn m12_facts(head : Bytes) -> VideoTrack? {
       let ident = bits_be(head, bit=b, n=4)
       if ident == 1 {
         codec = "mpeg2video"
+        // profile_and_level_indication：identifier 之后的 8 位（ISO/IEC 13818-2 6.2.2.3）；档位名见 mpeg2_profile_level
+        let pal = bits_be(head, bit=b + 4, n=8).to_int()
+        let (pn, ln) = mpeg2_profile_level(pal)
+        profile = pn
+        level = ln
+        bit_depth = mpeg2_bit_depth(pal, chroma_of_ext(head, b))
         let progressive = bits_be(head, bit=b + 12, n=1)
         chroma_fmt = bits_be(head, bit=b + 13, n=2)
         width = hs | (bits_be(head, bit=b + 15, n=2) << 12)
@@ -85,22 +94,71 @@ fn m12_facts(head : Bytes) -> VideoTrack? {
   } else {
     None
   }
-  Some(
-    cf_video(
-      id=1,
-      codec~,
-      width~,
-      height~,
-      frame_rate~,
-      bitrate~,
-      interlaced~,
-      chroma_subsampling=if chroma_fmt < 0 {
-        None
-      } else {
-        cf_chroma(chroma_fmt)
-      },
-    ),
+  let track = cf_video(
+    id=1,
+    codec~,
+    width~,
+    height~,
+    frame_rate~,
+    bitrate~,
+    interlaced~,
+    bit_depth~,
+    chroma_subsampling=if chroma_fmt < 0 { None } else { cf_chroma(chroma_fmt) },
   )
+  Some({ ..track, profile, level, tier: None, })
+}
+
+///|
+/// 序列扩展正文里的 chroma_format（identifier 4 + profile_and_level 8 之后的 1 位 progressive 再 2 位）：bit b+13 起 2 位。
+fn chroma_of_ext(head : Bytes, b : Int32) -> Int32 {
+  bits_be(head, bit=b + 13, n=2).to_int()
+}
+
+///|
+/// MPEG-2 Video 的 (档位, 级别) 规范名（ISO/IEC 13818-2 表 8-2）：profile_and_level_indication 高 4 位是档位
+/// （0001 High / 0010 Spatially Scalable / 0011 SNR Scalable / 0100 Main / 0101 Simple / 1000 4:2:2），
+/// 低 4 位是级别（0100 High / 0110 High 1440 / 1000 Main / 1010 Low）；4:2:2 档（Amendment 3）的级别另编码
+/// （0010 High / 0101 Main）。escape（任一半字节为 0000）与表外值 → None。
+fn mpeg2_profile_level(pal : Int32) -> (String?, String?) {
+  let hi = (pal >> 4) & 0xF
+  let lo = pal & 0xF
+  let profile = match hi {
+    1 => Some("High")
+    2 => Some("Spatially Scalable")
+    3 => Some("SNR Scalable")
+    4 => Some("Main")
+    5 => Some("Simple")
+    8 => Some("4:2:2")
+    _ => None
+  }
+  let level = if hi == 8 {
+    match lo {
+      2 => Some("High")
+      5 => Some("Main")
+      _ => None
+    }
+  } else {
+    match lo {
+      4 => Some("High")
+      6 => Some("High 1440")
+      8 => Some("Main")
+      10 => Some("Low")
+      _ => None
+    }
+  }
+  (profile, level)
+}
+
+///|
+/// MPEG-2 Video 的位深：Simple / Main / High 档（ISO/IEC 13818-2 6.x）与 4:2:2 档的 4:2:0 内容都只定义 8 位样本；
+/// 4:2:2 / 空间 / 信噪比可分级档不按档位定（序列扩展没有位深字段）→ None。
+fn mpeg2_bit_depth(pal : Int32, chroma_fmt : Int32) -> Int32? {
+  let hi = (pal >> 4) & 0xF
+  if chroma_fmt == 1 && (hi == 1 || hi == 4 || hi == 5 || hi == 8) {
+    Some(8)
+  } else {
+    None
+  }
 }
 
 ///|
@@ -200,6 +258,10 @@ fn m4_make_report(head : Bytes, size : Int64) -> Report {
     tags: [],
     tracks,
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }
 
@@ -222,5 +284,9 @@ fn m12_make_report(head : Bytes, size : Int64) -> Report {
     tags: [],
     tracks,
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }

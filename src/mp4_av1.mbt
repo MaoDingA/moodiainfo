@@ -13,6 +13,10 @@ fn iso_apply_av1c(info : MdiaInfo, cp_bytes : Bytes) -> Unit {
     Some(a) => {
       info.vc_bit_depth = a.bit_depth
       info.vc_chroma = a.chroma
+      // 编码档位原值（av1C 固定头；mp4_facts.mbt 换规范名）
+      info.vc_profile = a.profile
+      info.vc_level = a.level
+      info.vc_tier = a.tier
       // 序列头 color_description_present_flag = 1 → av1.mbt 给显式代码原值（含 2 = unspecified，原样进报告，与 report.mbt「原样存」一致）；
       // 没写 → -1。没写描述但 color_range 已知（full_range 为 Some）也算「明确写了范围」
       if a.primaries >= 0 || a.full_range is Some(_) {

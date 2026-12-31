@@ -234,6 +234,8 @@ fn adts_report(
             sample_rate: Some(first.sample_rate.to_int()),
             bit_depth: None,
             samples,
+            created: None,
+            modified: None,
           }),
         )
       }
@@ -247,5 +249,9 @@ fn adts_report(
     tags,
     tracks,
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }

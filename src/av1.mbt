@@ -21,6 +21,10 @@ priv struct Av1Info {
   matrix : Int32
   /// 序列头 color_range；没有可解析的序列头 → None
   full_range : Bool?
+  /// av1C 固定头的 seq_profile（0..2）、seq_level_idx_0（0..31）、seq_tier_0（只在 level > 7 时有意义）
+  profile : Int32
+  level : Int32
+  tier : Int32
 }
 
 ///|
@@ -146,6 +150,9 @@ fn av1_parse_config(cp : Bytes) -> Av1Info? {
           -1
         },
         full_range: Some(s.full_range),
+        profile,
+        level,
+        tier,
       })
     }
     // 没有 configOBUs（Absent）/ 序列头自身不全（Truncated，确实没读到、也没有矛盾）：记录里的固定头仍是容器声明，
@@ -159,6 +166,9 @@ fn av1_parse_config(cp : Bytes) -> Av1Info? {
           transfer: -1,
           matrix: -1,
           full_range: None,
+          profile,
+          level,
+          tier,
         })
       } else {
         None
@@ -171,6 +181,15 @@ fn av1_parse_config(cp : Bytes) -> Av1Info? {
 ///|
 /// 把配置记录事实补进 MKV 轨的缺值槽：轨里写了的（Colour > BitsPerChannel、色彩三件、Range）一律优先。
 fn av1_apply(t : MkvTrack, info : Av1Info) -> Unit {
+  if t.grade is None {
+    t.grade = Some({
+      profile: info.profile,
+      constraints: -1,
+      level: info.level,
+      tier: info.tier,
+      compat_rext: false,
+    })
+  }
   if t.bits_per_channel < 1 && t.cp_bit_depth < 1 {
     t.cp_bit_depth = info.bit_depth
   }

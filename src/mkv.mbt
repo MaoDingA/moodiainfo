@@ -619,6 +619,45 @@ priv struct MkvInfo {
   /// Info > SegmentUID（16 字节二进制的副本）：ChapterSegmentUID 要和它比才知道章是不是本段的。
   /// 没写、或不是完整的 16 字节就是 None。
   mut seg_uid : Bytes?
+  /// Info > DateUTC 的原值（有符号 64 位大端，纳秒，自 2001-01-01T00:00:00Z）；只认完整的 8 字节，否则 None。
+  mut date_utc_ns : Int64?
+}
+
+///|
+/// Info > DateUTC（Matroska 规范 §7.2.4：有符号 64 位整数，纳秒，起点 2001-01-01T00:00:00Z）。
+let mkv_id_date_utc : Int32 = 0x4461
+
+///|
+/// 2001-01-01T00:00:00Z 的 Unix 秒（DateUTC 的原点换算到 Unix）。
+let mkv_date_utc_epoch : Int64 = 978307200L
+
+///|
+/// DateUTC 原值 → Unix 秒：按纳秒向负无穷取整（负原值时先减去余数再除），原点偏移 978307200；换算放不进 Int64 → None。
+fn mkv_date_utc_unix(ns : Int64) -> Int64? {
+  let secs = if ns < 0L && ns % 1000000000L != 0L {
+    ns / 1000000000L - 1L
+  } else {
+    ns / 1000000000L
+  }
+  if secs > 9223372036854775807L - mkv_date_utc_epoch ||
+    secs < -9223372036854775807L - 1L + mkv_date_utc_epoch {
+    None
+  } else {
+    Some(secs + mkv_date_utc_epoch)
+  }
+}
+
+///|
+/// 恰 8 字节的有符号大端整数（DateUTC 专用；mkv_uint 对 ≥ 2^63 的 8 字节值会拒，这里按位模式当 Int64 读）。
+fn mkv_date_utc_ns(data : Bytes, start : Int32, end : Int32) -> Int64? {
+  if end - start != 8 || start < 0 || end > data.length() {
+    return None
+  }
+  let mut v : Int64 = 0L
+  for i = start; i < end; i = i + 1 {
+    v = (v << 8) | mkv_byte(data, at=i).to_int64()
+  }
+  Some(v)
 }
 
 ///|
@@ -670,6 +709,12 @@ fn mkv_parse_info(
           Some(f) => if f > 0.0 { info.ticks = Some(f) }
           None => ()
         }
+      }
+    } else if id == mkv_id_date_utc && be > bs && ok && be - bs == 8 {
+      // DateUTC：只认完整的 8 字节有符号整数；截断 / 其它长度当没写
+      match mkv_date_utc_ns(data, bs, be) {
+        Some(ns) => info.date_utc_ns = Some(ns)
+        None => ()
       }
     } else if id == mkv_id_title && be > bs && ok && info.title is None {
       // 只认第一个非空 Title；控制字符原样保留（输出层负责转义）；记它在 Info 体内的偏移供报告按位置排。
@@ -795,6 +840,20 @@ priv struct MkvTrack {
   mut frame_rate_blocked : Bool
   /// FlagInterlaced 重复出现且语义不同（1 后 2 / 2 后 1）：分不清帧还是场，interlaced 留 None、帧率也不给（mkv_timing3）。
   mut interlaced_conflict : Bool
+  /// CodecPrivate 里可证的编码档位原值（AVC / HEVC 的 SPS、AV1 的序列头）；没有 → None。装报告时按 codec_id 换规范名
+  mut grade : MkvGrade?
+}
+
+///|
+/// CodecPrivate 里读到的编码档位原值（私有）：profile 是 AVC / HEVC 的 profile_idc、AV1 的 seq_profile；
+/// constraints 是 AVC 的 constraint_set 标志；level 是 AVC / HEVC 的 level_idc、AV1 的 seq_level_idx；
+/// tier 是 HEVC 的 general_tier_flag / AV1 的 seq_tier（-1 = 没有）；compat_rext 是 HEVC 的兼容标志 flag[4]。
+priv struct MkvGrade {
+  profile : Int32
+  constraints : Int32
+  level : Int32
+  tier : Int32
+  compat_rext : Bool
 }
 
 ///|
@@ -850,6 +909,7 @@ fn mkv_track_default() -> MkvTrack {
     frame_rate: None,
     frame_rate_blocked: false,
     interlaced_conflict: false,
+    grade: None,
   }
 }
 
@@ -1405,6 +1465,7 @@ fn mkv_plan_new(file_size : Int64) -> MkvPlan {
       muxing: None,
       writing: None,
       seg_uid: None,
+      date_utc_ns: None,
     },
     have_info: false,
     tracks: [],
@@ -3097,6 +3158,50 @@ fn mkv_track_bps_lookup(
 }
 
 ///|
+/// MKV 视频轨的编码档位 (profile, level, tier)：只按这条轨的 CodecID 用对应编码的规范名函数换算，
+/// CodecPrivate 没证出档位原值（grade 为 None）→ 全 None；VP9 的档位在首 Block 的帧头里，本段不读 → None。
+fn mkv_grade_names(t : MkvTrack) -> (String?, String?, String?) {
+  let g = match t.grade {
+    None => return (None, None, None)
+    Some(g) => g
+  }
+  match t.codec_id {
+    Some("V_MPEG4/ISO/AVC") =>
+      (
+        avc_profile_name(g.profile, g.constraints),
+        avc_level_name(g.level, g.constraints),
+        None,
+      )
+    Some("V_MPEGH/ISO/HEVC") =>
+      (
+        hevc_profile_name(g.profile, g.compat_rext),
+        hevc_level_name(g.level),
+        if g.tier >= 0 {
+          Some(hevc_tier_name(g.tier == 1))
+        } else {
+          None
+        },
+      )
+    Some("V_AV1") =>
+      (
+        match g.profile {
+          0 => Some("Main")
+          1 => Some("High")
+          2 => Some("Professional")
+          _ => None
+        },
+        av1_level_name(g.level),
+        if g.level > 7 && g.tier >= 0 {
+          Some(if g.tier == 1 { "High" } else { "Main" })
+        } else {
+          None
+        },
+      )
+    _ => (None, None, None)
+  }
+}
+
+///|
 /// 把 TrackEntry 的事实按类型装成轨道。轨号无效的不进报告；类型认不出的装成数据轨。
 fn mkv_make_tracks(
   ts : Array[MkvTrack],
@@ -3147,6 +3252,12 @@ fn mkv_make_tracks(
           interlaced: t.interlaced,
           // mp4_timing1：0.5 起视频轨多一个可选键；MKV 本段不读时间戳表 → None
           sampling: None,
+          // 编码档位：CodecPrivate 里 SPS / 序列头的原值换规范名（mkv_grade_names）
+          profile: mkv_grade_names(t).0,
+          level: mkv_grade_names(t).1,
+          tier: mkv_grade_names(t).2,
+          created: None,
+          modified: None,
         }),
       )
     } else if t.track_type == 2 {
@@ -3173,6 +3284,8 @@ fn mkv_make_tracks(
           bit_depth,
           // 每声道源采样数：MKV 不给（容器时基 ≠ 采样计数，不推）
           samples: None,
+          created: None,
+          modified: None,
         }),
       )
     } else if t.track_type == 17 {
@@ -3186,6 +3299,8 @@ fn mkv_make_tracks(
           duration: None,
           playback_duration: None,
           bitrate: mkv_track_bitrate(t, all=ts, bps_decls~, tags_truncated~),
+          created: None,
+          modified: None,
         }),
       )
     } else {
@@ -3200,6 +3315,8 @@ fn mkv_make_tracks(
           playback_duration: None,
           bitrate: mkv_track_bitrate(t, all=ts, bps_decls~, tags_truncated~),
           handler: mkv_type_name(t.track_type),
+          created: None,
+          modified: None,
         }),
       )
     }
@@ -3345,9 +3462,23 @@ fn mkv_report(p : MkvPlan, container : Container, file_size : Int64) -> Report {
     file_size,
     duration,
     bitrate: mkv_total_bitrate(file_size, duration, tracks),
+    // Matroska / WebM 的元数据（EBML 头 / Info / Tracks）在 Segment 头部、媒体数据（Cluster）在后：找到 Segment 就是流式布局；
+    // 连 Segment 头都没读到（截断到只剩 EBML 头）→ None
+    is_streamable: if p.seg_start >= 0L {
+      Some(true)
+    } else {
+      None
+    },
+    // Info > DateUTC（纳秒，2001 纪元）换 Unix 秒；没写 → None
+    created: match p.info.date_utc_ns {
+      None => None
+      Some(ns) => mkv_date_utc_unix(ns)
+    },
     tags,
     tracks,
     chapters,
+    profile: None,
+    modified: None,
   }
 }
 

@@ -343,6 +343,10 @@ async fn read_report_m5(
             tags: [],
             tracks: [],
             chapters: [],
+            profile: None,
+            is_streamable: None,
+            created: None,
+            modified: None,
           })
         } else if s < 1.0 {
           let base : &@moodiainfo.Reader = reader

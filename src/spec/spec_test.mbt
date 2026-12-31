@@ -46,6 +46,11 @@ fn tr_video(
     rotation: None,
     interlaced: Some(false),
     sampling: None,
+    profile: None,
+    level: None,
+    tier: None,
+    created: None,
+    modified: None,
   })
 }
 
@@ -69,6 +74,8 @@ fn tr_audio(
     sample_rate: Some(rate),
     bit_depth: Some(depth),
     samples: Some(48000L),
+    created: None,
+    modified: None,
   })
 }
 
@@ -101,6 +108,8 @@ fn tr_timecode(
         { start_frame: 25L, base: 25, drop_frame, duration_units: 25L, },
       ],
     }),
+    created: None,
+    modified: None,
   })
 }
 
@@ -114,6 +123,10 @@ fn tr_report(
     file_size: 123456789L,
     duration: Some(tr_dur(24000L, 1001L)),
     bitrate: Some(52000000L),
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
     tags: [],
     tracks,
     chapters: [],
@@ -640,7 +653,7 @@ test "sp-7）MXF 时间码：drop_frame 全段一致才判；edit_rate 精确；
 }
 
 ///|
-test "sp-8）to_json 契约：schema_version=报告 0.5、spec_version、actual null、passed 布尔" {
+test "sp-8）to_json 契约：schema_version=报告 1.0、spec_version、actual null、passed 布尔" {
   let s = @spec.parse_spec(
     tr_base_spec() +
     ",\"track_counts\":{\"video\":{\"min\":1}},\"video\":{\"width\":{\"min\":1}}}",
@@ -651,7 +664,7 @@ test "sp-8）to_json 契约：schema_version=报告 0.5、spec_version、actual 
     path="p.mov",
   )
   let j = r.to_json_string()
-  assert_true(j.contains("\"schema_version\": \"0.5\""))
+  assert_true(j.contains("\"schema_version\": \"1.0\""))
   assert_true(j.contains("\"spec_version\": \"1.0.0\""))
   assert_true(j.contains("\"spec_id\": \"t\""))
   assert_true(j.contains("\"path\": \"p.mov\""))

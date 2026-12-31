@@ -32,6 +32,12 @@ priv struct PsVideo {
   mut state : Int32
   mut width : Int32
   mut height : Int32
+  /// sequence_extension 的 profile_and_level_indication / chroma_format / progressive_sequence 原值（0 / -1 / -1 = 没读到）
+  mut pal : Int32
+  mut chroma : Int32
+  mut progressive : Int32
+  /// 帧率（表值 × (n+1)/(d+1)，精确有理数；只在序列头有 frame_rate_code 时有）
+  mut frame_rate : Rational?
   /// 放弃原因（诊断）
   mut reject : String?
   /// 其它视频流 ID 的 PES 数
@@ -49,6 +55,10 @@ fn ps_video_default() -> PsVideo {
     state: 0,
     width: 0,
     height: 0,
+    pal: 0,
+    chroma: -1,
+    progressive: -1,
+    frame_rate: None,
     reject: None,
     others: 0L,
     extra_reads: 0,
@@ -67,6 +77,16 @@ priv struct PsVideoParsed {
   status : Int32
   width : Int32
   height : Int32
+  /// sequence_extension 的 profile_and_level_indication 原值（0 = 没读到）
+  pal : Int32
+  /// sequence_extension 的 chroma_format 原值（-1 = 没读到）
+  chroma : Int32
+  /// progressive_sequence 原值（-1 = 没读到；1 逐行 / 0 隔行）
+  progressive : Int32
+  /// 序列头的 frame_rate_code（ISO/IEC 13818-2 表 6-4；0 = 没读到）与序列扩展的 frame_rate_extension_n / d
+  fps_code : Int32
+  ext_n : Int32
+  ext_d : Int32
   reason : String
 }
 
@@ -75,17 +95,50 @@ priv struct PsVideoParsed {
 fn ps_video_parse(b : Bytes) -> PsVideoParsed {
   let need_hdr = 12
   if b.length() < need_hdr {
-    return { status: 0, width: 0, height: 0, reason: "", }
+    return {
+      status: 0,
+      width: 0,
+      height: 0,
+      pal: 0,
+      chroma: -1,
+      progressive: -1,
+      fps_code: 0,
+      ext_n: 0,
+      ext_d: 0,
+      reason: "",
+    }
   }
   if b[0].to_int() != 0 ||
     b[1].to_int() != 0 ||
     b[2].to_int() != 1 ||
     b[3].to_int() != 0xB3 {
-    return { status: 2, width: 0, height: 0, reason: "no_sequence_header", }
+    return {
+      status: 2,
+      width: 0,
+      height: 0,
+      pal: 0,
+      chroma: -1,
+      progressive: -1,
+      fps_code: 0,
+      ext_n: 0,
+      ext_d: 0,
+      reason: "no_sequence_header",
+    }
   }
   // 序列头 marker（正文第 6 字节 bit 5）
   if (b[10].to_int() & 0x20) == 0 {
-    return { status: 2, width: 0, height: 0, reason: "sequence_header_marker", }
+    return {
+      status: 2,
+      width: 0,
+      height: 0,
+      pal: 0,
+      chroma: -1,
+      progressive: -1,
+      fps_code: 0,
+      ext_n: 0,
+      ext_d: 0,
+      reason: "sequence_header_marker",
+    }
   }
   let hs = ((b[4].to_int() << 4) | (b[5].to_int() >> 4)) & 0xFFF
   let vs = (((b[5].to_int() & 0xF) << 8) | b[6].to_int()) & 0xFFF
@@ -99,7 +152,18 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
   let mut ext_at = 12
   if load_intra == 1 {
     if b.length() < 76 {
-      return { status: 0, width: 0, height: 0, reason: "", }
+      return {
+        status: 0,
+        width: 0,
+        height: 0,
+        pal: 0,
+        chroma: -1,
+        progressive: -1,
+        fps_code: 0,
+        ext_n: 0,
+        ext_d: 0,
+        reason: "",
+      }
     }
     let load_non_after = b[75].to_int() & 1
     ext_at = if load_non_after == 1 { 140 } else { 76 }
@@ -108,17 +172,50 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
     ext_at = if load_non == 1 { 76 } else { 12 }
   }
   if b.length() < ext_at + 10 {
-    return { status: 0, width: 0, height: 0, reason: "", }
+    return {
+      status: 0,
+      width: 0,
+      height: 0,
+      pal: 0,
+      chroma: -1,
+      progressive: -1,
+      fps_code: 0,
+      ext_n: 0,
+      ext_d: 0,
+      reason: "",
+    }
   }
   if b[ext_at].to_int() != 0 ||
     b[ext_at + 1].to_int() != 0 ||
     b[ext_at + 2].to_int() != 1 ||
     b[ext_at + 3].to_int() != 0xB5 {
-    return { status: 2, width: 0, height: 0, reason: "no_sequence_extension", }
+    return {
+      status: 2,
+      width: 0,
+      height: 0,
+      pal: 0,
+      chroma: -1,
+      progressive: -1,
+      fps_code: 0,
+      ext_n: 0,
+      ext_d: 0,
+      reason: "no_sequence_extension",
+    }
   }
   // identifier 0001 才是 sequence_extension（也是 MPEG-2 的依据）
   if b[ext_at + 4].to_int() >> 4 != 1 {
-    return { status: 2, width: 0, height: 0, reason: "no_sequence_extension", }
+    return {
+      status: 2,
+      width: 0,
+      height: 0,
+      pal: 0,
+      chroma: -1,
+      progressive: -1,
+      fps_code: 0,
+      ext_n: 0,
+      ext_d: 0,
+      reason: "no_sequence_extension",
+    }
   }
   // 扩展 marker（正文第 3 字节 bit 0）
   if (b[ext_at + 7].to_int() & 0x01) == 0 {
@@ -126,19 +223,57 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       status: 2,
       width: 0,
       height: 0,
+      pal: 0,
+      chroma: -1,
+      progressive: -1,
+      fps_code: 0,
+      ext_n: 0,
+      ext_d: 0,
       reason: "sequence_extension_marker",
     }
   }
+  // 序列头：horizontal 12 / vertical 12 / aspect 4 / frame_rate_code 4 位 → 从 00 00 01 B3 起第 60 位 = b[7] 低 4 位
+  let fps_code = b[7].to_int() & 0x0F
   let b1 = b[ext_at + 5].to_int()
   let b2 = b[ext_at + 6].to_int()
+  // profile_and_level_indication：b[ext_at+4] 低 4 位是高半字节、b1 高 4 位是低半字节；
+  // progressive_sequence 是 b1 bit 3、chroma_format 是 b1 bit 2..1（ISO/IEC 13818-2 6.2.2.3）
+  let pal = ((b[ext_at + 4].to_int() & 0x0F) << 4) | (b1 >> 4)
+  let progressive = (b1 >> 3) & 0x01
+  let chroma_fmt = (b1 >> 1) & 0x03
   let h_ext = ((b1 & 0x01) << 1) | (b2 >> 7)
   let v_ext = (b2 >> 5) & 0x03
+  // 扩展的帧率倍数：marker 1 / vbv 8 / low_delay 1 之后 n 2 位、d 5 位 → body[5] 的 bit 6..5 与 bit 4..0
+  let ext_n = (b[ext_at + 9].to_int() >> 5) & 0x03
+  let ext_d = b[ext_at + 9].to_int() & 0x1F
   let w = hs | (h_ext << 12)
   let h = vs | (v_ext << 12)
   if w == 0 || h == 0 {
-    return { status: 2, width: 0, height: 0, reason: "zero_size", }
+    return {
+      status: 2,
+      width: 0,
+      height: 0,
+      pal: 0,
+      chroma: -1,
+      progressive: -1,
+      fps_code: 0,
+      ext_n: 0,
+      ext_d: 0,
+      reason: "zero_size",
+    }
   }
-  { status: 1, width: w, height: h, reason: "", }
+  {
+    status: 1,
+    width: w,
+    height: h,
+    pal,
+    chroma: chroma_fmt,
+    progressive,
+    fps_code,
+    ext_n,
+    ext_d,
+    reason: "",
+  }
 }
 
 ///|
@@ -206,6 +341,18 @@ async fn ps_video_feed(
   let p = ps_video_parse(v.buf)
   if p.status == 1 {
     v.state = 1
+    v.pal = p.pal
+    v.chroma = p.chroma
+    v.progressive = p.progressive
+    // 帧率：序列头表值 × 扩展倍数（与裸流 m12_facts 同一口径）
+    v.frame_rate = match m12_frame_rate(p.fps_code) {
+      Some((num, den)) =>
+        cf_rate(
+          num * (p.ext_n.to_int64() + 1L),
+          den=den * (p.ext_d.to_int64() + 1L),
+        )
+      None => None
+    }
     v.width = p.width
     v.height = p.height
   } else if p.status == 2 {
@@ -334,16 +481,43 @@ fn ps_video_track(v : PsVideo) -> Track {
     bitrate: None,
     width: v.width,
     height: v.height,
-    frame_rate: None,
-    bit_depth: None,
-    chroma_subsampling: None,
+    frame_rate: v.frame_rate,
+    // 序列扩展里的事实：Simple / Main / High 档的 4:2:0 是 8 位（规范定义）；档位名见 mpeg2_profile_level
+    bit_depth: if v.pal > 0 {
+      mpeg2_bit_depth(v.pal, v.chroma)
+    } else {
+      None
+    },
+    chroma_subsampling: if v.chroma < 0 {
+      None
+    } else {
+      cf_chroma(v.chroma)
+    },
     color: None,
     // 静态 HDR：PS 本段不读 SEI 与描述符里的母版信息，留 None 不推断
     static_hdr: None,
     rotation: None,
-    interlaced: None,
+    // progressive_sequence：1 逐行 / 0 隔行（ISO/IEC 13818-2 6.2.2.3）
+    interlaced: if v.progressive < 0 {
+      None
+    } else {
+      Some(v.progressive == 0)
+    },
     // mp4_timing1：0.5 起视频轨多一个可选键；PS 没有采样表 → None
     sampling: None,
+    profile: if v.pal > 0 {
+      mpeg2_profile_level(v.pal).0
+    } else {
+      None
+    },
+    level: if v.pal > 0 {
+      mpeg2_profile_level(v.pal).1
+    } else {
+      None
+    },
+    tier: None,
+    created: None,
+    modified: None,
   })
 }
 

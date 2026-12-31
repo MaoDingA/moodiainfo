@@ -556,7 +556,7 @@ async test "tc 公开·真实头：音视频之后追加 2 条时间码轨——
 }
 
 ///|
-async test "tc 公开·JSON：schema 0.5（audio_samples1 升版，时间码结构不变）；时间码轨 kind timecode 带 mxf 子对象（分数编辑率、段数组）；整数走无损数字字面——起始帧 2^53+1 与 −1 原样" {
+async test "tc 公开·JSON：schema 1.0（时间码结构不变，公共键多了 created / modified）；时间码轨 kind timecode 带 mxf 子对象（分数编辑率、段数组）；整数走无损数字字面——起始帧 2^53+1 与 −1 原样" {
   let big = 9007199254740993L
   let o = mta_opts()
   o.starts = [(80, big), (81, -1L)]
@@ -564,7 +564,7 @@ async test "tc 公开·JSON：schema 0.5（audio_samples1 升版，时间码结�
   let r = mta_probe(mta_file(o))
   let text = r.to_json_string()
   assert_true(
-    text.contains("\"schema_version\": \"0.5\""),
+    text.contains("\"schema_version\": \"1.0\""),
     msg="schema 候选 0.5",
   )
   assert_true(
@@ -830,9 +830,11 @@ test "tc 公开·MP4 tmcd 原例：mxf 为 None → JSON 不出现 mxf 键，既
     frame_count: Some(150),
     flags: Some(0),
     mxf: None,
+    created: None,
+    modified: None,
   }
   let json = ToJson::to_json(t).stringify(indent=0)
   assert_eq(
-    json, "{\"kind\":\"timecode\",\"id\":5,\"codec\":\"tmcd\",\"codec_id\":\"tmcd\",\"title\":null,\"language\":null,\"duration\":null,\"playback_duration\":null,\"bitrate\":null,\"start_frame\":0,\"timescale\":30000,\"frame_duration\":1001,\"frame_count\":150,\"flags\":0}",
+    json, "{\"kind\":\"timecode\",\"id\":5,\"codec\":\"tmcd\",\"codec_id\":\"tmcd\",\"title\":null,\"language\":null,\"duration\":null,\"playback_duration\":null,\"bitrate\":null,\"created\":null,\"modified\":null,\"start_frame\":0,\"timescale\":30000,\"frame_duration\":1001,\"frame_count\":150,\"flags\":0}",
   )
 }

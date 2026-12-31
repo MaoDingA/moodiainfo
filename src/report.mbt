@@ -1,9 +1,12 @@
 ///|
 /// 自家输出格式的 schema 版本。0.x 不稳，改了就升；1.0 冻结，之后改格式走大版本。
+/// 1.0（冻结）：新增 `Report.is_streamable`（流式布局）、`Report.created` / `Report.modified` 与各轨的 `created` / `modified`（Unix 秒）、
+/// `Report.profile`（容器 profile）、视频轨 `profile` / `level` / `tier`（编码档位），全部缺省 null；
+/// 0.5 的 `AudioTrack.samples`、`VideoTrack.sampling`、0.4 的 `static_hdr` 等键名与语义一字不变。
 /// 0.5（audio_samples1 + mp4_timing1 同版合流）：音频轨新增 `samples`（每声道源采样数，Int64，缺省 null）；
 /// 视频轨新增可选嵌套对象 `sampling`（解码样本数 / 解码间隔是否固定 / 最后一个解码采样的 stts 间隔；三项各自缺证各自 null，都没有时整个是 null）。
 /// 0.4（mkv_hdr_joint1）：视频轨新增 `static_hdr`（MKV 的 MaxCLL / MaxFALL / MasteringMetadata 原值，缺省 null）；0.3 的时间码结构与其它键不变。
-pub let schema_version : String = "0.5"
+pub let schema_version : String = "1.0"
 
 ///|
 /// 一个文件的读取结果：容器、文件级的事实、标签、轨道、章节。
@@ -20,6 +23,18 @@ pub(all) struct Report {
   duration : Duration?
   /// 容器层声明的总码率，bit/s。文件里没写就是 `None`。
   bitrate : Int64?
+  /// 容器 profile：ISO BMFF 按主品牌（`isom` / `iso2` … 系列为 `Base Media`、`M4A ` 为 `M4A`、`qt  ` 为 `QuickTime`），
+  /// MXF 为 Operational Pattern（`OP-1a` 这种规范名）。容器没有这个概念就是 `None`。
+  profile : String?
+  /// 流式布局：索引区在前、媒体数据在后（可以边下边播）为 `Some(true)`，反之为 `Some(false)`。
+  /// ISO BMFF 按 `moov` 与首个 `mdat` 的先后判；Matroska / WebM 的元数据在 Segment 头部，恒为 `Some(true)`；
+  /// 没有这种头尾布局语义的容器（TS / PS / MXF / 裸流）是 `None`。
+  is_streamable : Bool?
+  /// 容器写的创建时间，Unix 秒（UTC）。ISO BMFF 取 `mvhd` 的 creation_time（1904 纪元换算，原值 0 视为未写）；
+  /// Matroska 取 Info > DateUTC（2001 纪元纳秒换算）；MXF 取 Identification / Preface 的时间戳。没写就是 `None`。
+  created : Int64?
+  /// 容器写的修改时间，Unix 秒（UTC）。ISO BMFF 取 `mvhd` 的 modification_time；没写就是 `None`。
+  modified : Int64?
   /// 容器层的标签，按文件里的顺序。
   tags : Array[Tag]
   /// 轨道，按文件里的顺序。
@@ -130,6 +145,22 @@ pub(all) struct VideoTrack {
   interlaced : Bool?
   /// 采样计时事实（解码样本数 / 解码间隔是否固定 / 末解码采样间隔）；没有可证项时是 `None`。见 `VideoSampling`。
   sampling : VideoSampling?
+  /// 编码档位（profile），规范名：AVC 的 `Baseline` / `Constrained Baseline` / `Main` / `High` / `High 10` / `High 4:2:2` /
+  /// `High 4:4:4 Predictive`（含 `Intra` 变体），HEVC 的 `Main` / `Main 10` / `Main Still Picture` / `Range Extensions`，
+  /// ProRes 的 `422 Proxy` / `422 LT` / `422` / `422 HQ` / `4444` / `4444 XQ`，DNxHD 的 `HD` / `HR` / `LB`，
+  /// MPEG-1/2 Video 的 `Simple` / `Main` / `High` / `4:2:2`，VP9 的 `Profile 0` … `Profile 3`，AV1 的 `Main` / `High` / `Professional`。
+  /// 只从码流 / 采样描述里写明的事实取；认不出是 `None`。
+  profile : String?
+  /// 编码档位的级别（level），规范名：AVC 的 `1` / `1b` / `1.1` / `1.3` / `3.1` / `4` …（`level_idc`），
+  /// HEVC 的 `2` / `3.1` / `5.1` …（`general_level_idc` ÷ 30），AV1 的 `2.0` / `3.1` …（`seq_level_idx`），
+  /// DNxHD 的 `SQ` / `HQ` / `HQX` / `LB`，MPEG-1/2 Video 的 `Low` / `Main` / `High` / `High 1440`。认不出是 `None`。
+  level : String?
+  /// 编码档位的层级（tier）：HEVC 的 `Main` / `High`（`general_tier_flag`）。没有这个概念的编码是 `None`。
+  tier : String?
+  /// 这条轨的创建时间，Unix 秒（UTC）：ISO BMFF 取 `tkhd` 的 creation_time（1904 纪元换算，原值 0 视为未写）。没写是 `None`。
+  created : Int64?
+  /// 这条轨的修改时间，Unix 秒（UTC）：ISO BMFF 取 `tkhd` 的 modification_time。没写是 `None`。
+  modified : Int64?
 }
 
 ///|
@@ -161,6 +192,10 @@ pub(all) struct AudioTrack {
   /// ADTS / AC-3 帧链 Σ 块数 × 每块采样、AIFF COMM、CAF pakt 有效帧 / lpcm data ÷ 每包字节）；
   /// 缺 / 坏 / 截断 / 冲突 / 短读一律 `None`，不填零、不由 `duration` 或时长 × 采样率推算。
   samples : Int64?
+  /// 这条轨的创建时间，Unix 秒（UTC）：ISO BMFF 取 `tkhd` 的 creation_time（1904 纪元换算，原值 0 视为未写）。没写是 `None`。
+  created : Int64?
+  /// 这条轨的修改时间，Unix 秒（UTC）：ISO BMFF 取 `tkhd` 的 modification_time。没写是 `None`。
+  modified : Int64?
 }
 
 ///|
@@ -179,6 +214,10 @@ pub(all) struct SubtitleTrack {
   /// 序列化层不拿 `duration` 顶替，`None` 就写 `null`。总时长（`Report.duration`）和轨码率的定义不变。
   playback_duration : Duration?
   bitrate : Int64?
+  /// 这条轨的创建时间，Unix 秒（UTC）：ISO BMFF 取 `tkhd` 的 creation_time（1904 纪元换算，原值 0 视为未写）。没写是 `None`。
+  created : Int64?
+  /// 这条轨的修改时间，Unix 秒（UTC）：ISO BMFF 取 `tkhd` 的 modification_time。没写是 `None`。
+  modified : Int64?
 }
 
 ///|
@@ -198,6 +237,10 @@ pub(all) struct DataTrack {
   playback_duration : Duration?
   bitrate : Int64?
   handler : String?
+  /// 这条轨的创建时间，Unix 秒（UTC）：ISO BMFF 取 `tkhd` 的 creation_time（1904 纪元换算，原值 0 视为未写）。没写是 `None`。
+  created : Int64?
+  /// 这条轨的修改时间，Unix 秒（UTC）：ISO BMFF 取 `tkhd` 的 modification_time。没写是 `None`。
+  modified : Int64?
 }
 
 ///|
@@ -261,6 +304,10 @@ pub(all) struct TimecodeTrack {
   flags : Int32?
   /// MXF 头内时间码轨的已证事实；MP4 为 `None`（JSON 里不出现这个键）。
   mxf : MxfTimecode?
+  /// 这条轨的创建时间，Unix 秒（UTC）：ISO BMFF 取 `tkhd` 的 creation_time（1904 纪元换算，原值 0 视为未写）。没写是 `None`。
+  created : Int64?
+  /// 这条轨的修改时间，Unix 秒（UTC）：ISO BMFF 取 `tkhd` 的 modification_time。没写是 `None`。
+  modified : Int64?
 }
 
 ///|
@@ -279,6 +326,10 @@ pub(all) struct ChapterTrack {
   /// 序列化层不拿 `duration` 顶替，`None` 就写 `null`。总时长（`Report.duration`）和轨码率的定义不变。
   playback_duration : Duration?
   bitrate : Int64?
+  /// 这条轨的创建时间，Unix 秒（UTC）：ISO BMFF 取 `tkhd` 的 creation_time（1904 纪元换算，原值 0 视为未写）。没写是 `None`。
+  created : Int64?
+  /// 这条轨的修改时间，Unix 秒（UTC）：ISO BMFF 取 `tkhd` 的 modification_time。没写是 `None`。
+  modified : Int64?
 }
 
 ///|

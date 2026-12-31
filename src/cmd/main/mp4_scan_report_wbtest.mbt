@@ -127,7 +127,7 @@ async test "mp4_avc_scan1 文本 / JSON 整件导出（扫描 S1 avc1+avcC / S2 
 }
 
 ///|
-async test "mp4_avc_scan1 CLI 文本：avc1 + avcC（frame-only SPS）→ 视频轨段出「扫描：逐行」、JSON \"interlaced\":false；avc3 / fiel 不出扫描行、JSON null；采样计时行等其它行不受影响" {
+async test "mp4_avc_scan1 CLI 文本：avc1 + avcC（frame-only SPS）→ 视频轨段出「扫描：逐行」、JSON \"interlaced\":false；avc3 不出扫描行、JSON null；avc1 + fiel（field_count 2）出「扫描：隔行」、JSON true；采样计时行等其它行不受影响" {
   let f = msc_file(b"avc1", msc_avcc())
   let r = @moodiainfo.probe(@moodiainfo.memory_reader(f))
   let t = text_report("scan.mp4", r)
@@ -137,19 +137,25 @@ async test "mp4_avc_scan1 CLI 文本：avc1 + avcC（frame-only SPS）→ 视频
   assert_false(mac_has(t, s, e, "扫描：隔行"), msg=t)
   let j = r.to_json_string(indent=0)
   assert_true(j.contains("\"interlaced\":false"), msg=j)
-  for
-    bad in [
-      msc_file(b"avc3", msc_avcc()),
-      msc_file(b"avc1", msc_avcc() + stc_box(b"fiel", b"\x01\x00")),
-    ] {
-    let rb = @moodiainfo.probe(@moodiainfo.memory_reader(bad))
-    let tb = text_report("scan.mp4", rb)
-    let (sb, eb) = mac_block(tb, "视频轨 #")
-    assert_true(sb >= 0, msg=tb)
-    assert_false(mac_has(tb, sb, eb, "扫描："), msg=tb)
-    assert_true(
-      rb.to_json_string(indent=0).contains("\"interlaced\":null"),
-      msg=rb.to_json_string(indent=0),
-    )
-  }
+  // avc3 允许带内变化：不借 avcC，也不猜
+  let bad = msc_file(b"avc3", msc_avcc())
+  let rb = @moodiainfo.probe(@moodiainfo.memory_reader(bad))
+  let tb = text_report("scan.mp4", rb)
+  let (sb, eb) = mac_block(tb, "视频轨 #")
+  assert_true(sb >= 0, msg=tb)
+  assert_false(mac_has(tb, sb, eb, "扫描："), msg=tb)
+  assert_true(
+    rb.to_json_string(indent=0).contains("\"interlaced\":null"),
+    msg=rb.to_json_string(indent=0),
+  )
+  // 视觉条目里的 fiel 是容器自己的场声明，优先于 SPS：field_count 2 → 隔行
+  let with_fiel = msc_file(b"avc1", msc_avcc() + stc_box(b"fiel", b"\x02\x0B"))
+  let rf = @moodiainfo.probe(@moodiainfo.memory_reader(with_fiel))
+  let tf = text_report("scan.mp4", rf)
+  let (sf, ef) = mac_block(tf, "视频轨 #")
+  assert_true(mac_has(tf, sf, ef, "扫描：隔行"), msg=tf)
+  assert_true(
+    rf.to_json_string(indent=0).contains("\"interlaced\":true"),
+    msg=rf.to_json_string(indent=0),
+  )
 }

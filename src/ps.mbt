@@ -1335,6 +1335,11 @@ fn ps_track(s : PsStream, layout : PsLayout) -> Track? {
         interlaced: None,
         // mp4_timing1：0.5 起视频轨多一个可选键；PS 没有采样表 → None
         sampling: None,
+        profile: None,
+        level: None,
+        tier: None,
+        created: None,
+        modified: None,
       }),
     )
   } else {
@@ -1353,6 +1358,8 @@ fn ps_track(s : PsStream, layout : PsLayout) -> Track? {
         bit_depth: None,
         // 每声道源采样数：PS 不给（不推）
         samples: None,
+        created: None,
+        modified: None,
       }),
     )
   }
@@ -1527,5 +1534,9 @@ fn ps_report(
     tags,
     tracks,
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }

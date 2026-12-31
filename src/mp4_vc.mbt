@@ -40,10 +40,7 @@ fn iso_parse_entry_vc(
     let is_vc = (want == 1 && typ == "avcC") ||
       (want == 2 && typ == "hvcC") ||
       (want == 3 && typ == "av1C")
-    // 独立场声明 fiel（mp4_avc_scan1）：条目里有它就不借 avcC 判扫描类型（不猜它的值）
-    if typ == "fiel" {
-      info.vc_fiel_seen = true
-    }
+    // 独立场声明 fiel：这里只用于子盒链走查（field_count 由 iso_parse_entry_fiel 对所有视觉条目读，mp4_vc.mbt）
     let mut stop = false
     match iso_box_header(data, cp, length=end64) {
       None => {
@@ -64,6 +61,13 @@ fn iso_parse_entry_vc(
           stop = true
         } else {
           let cend = cp.to_int64() + sz
+          if typ == "fiel" {
+            // fiel 体 2 字节：field_count、detail；体不足 2 字节不读
+            let fb = cp + hdr.to_int()
+            if fb + 2 <= cend.to_int() {
+              info.fiel_fields = data[fb].to_int()
+            }
+          }
           if is_vc {
             let declared_len = sz
             if info.vc_seen {
@@ -87,6 +91,10 @@ fn iso_parse_entry_vc(
                       info.vc_chroma = a.chroma
                       info.vc_width = a.width
                       info.vc_height = a.height
+                      // 编码档位原值（mp4_facts.mbt 换规范名）
+                      info.vc_profile = a.profile_idc
+                      info.vc_constraints = a.constraint_flags
+                      info.vc_level = a.level_idc
                       // 扫描类型（mp4_avc_scan1）：同一可信 avcC 的 SPS frame_mbs_only_flag=1 才记「只含帧」；=0 可能 MBAFF / PAFF 不记
                       if a.frame_only is Some(true) {
                         info.vc_frame_only = true
@@ -121,6 +129,38 @@ fn iso_parse_entry_vc(
                       info.vc_chroma = h.chroma
                       info.vc_width = h.width
                       info.vc_height = h.height
+                      // 编码档位原值（mp4_facts.mbt 换规范名）
+                      info.vc_profile = h.profile_idc
+                      info.vc_level = h.level_idc
+                      info.vc_tier = if h.tier { 1 } else { 0 }
+                      info.vc_compat_rext = h.compat_rext
+                      // VUI 的 field_seq_flag = 0 是逐行（与 avcC 分支的 frame_mbs_only_flag 同口径，组装处只认 hvc1 / hev1 + 首条目 + 可信）
+                      if h.field_seq is Some(false) {
+                        info.vc_frame_only = true
+                      }
+                      // VUI 明确写了 video_signal_type（与 avcC 分支同口径：范围必有，三个代码只在描述存在时给）
+                      match h.vui {
+                        None => ()
+                        Some(v) => {
+                          info.vc_vui = true
+                          info.vc_primaries = if v.primaries >= 0 {
+                            v.primaries
+                          } else {
+                            -1
+                          }
+                          info.vc_transfer = if v.transfer >= 0 {
+                            v.transfer
+                          } else {
+                            -1
+                          }
+                          info.vc_matrix = if v.matrix >= 0 {
+                            v.matrix
+                          } else {
+                            -1
+                          }
+                          info.vc_full_range = Some(v.full_range)
+                        }
+                      }
                     }
                     None => ()
                   }
@@ -140,6 +180,37 @@ fn iso_parse_entry_vc(
   // 子盒链须恰好走到条目尾（尾随不足 8 字节的残段 = 走不完；mp4_avc_scan1 只用于扫描类型，不影响其它字段的既有借用）
   if cp != end {
     info.vc_chain_bad = true
+  }
+}
+
+///|
+/// 视觉条目子盒区里的 fiel 盒（QuickTime 的独立场声明）：体 2 字节 = field_count、detail；field_count 1 逐行 / 2 隔行。
+/// 只记第一个 fiel 的 field_count（体不足 2 字节不读）；组装处按它优先于 SPS 给扫描类型。子盒头非法 / 声明越过条目尾就停。
+fn iso_parse_entry_fiel(
+  data : Bytes,
+  start : Int32,
+  end : Int32,
+  info : MdiaInfo,
+) -> Unit {
+  let end64 = end.to_int64()
+  let mut cp = start
+  while cp + 8 <= end {
+    match iso_box_header(data, cp, length=end64) {
+      None => return
+      Some((hdr, sz)) => {
+        if sz < hdr || cp.to_int64() + sz > end64 {
+          return
+        }
+        if iso_fourcc(data, cp + 4) == "fiel" {
+          let fb = cp + hdr.to_int()
+          if (fb + 2).to_int64() <= cp.to_int64() + sz {
+            info.fiel_fields = data[fb].to_int()
+            return
+          }
+        }
+        cp = (cp.to_int64() + sz).to_int()
+      }
+    }
   }
 }
 

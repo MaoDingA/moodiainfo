@@ -8,7 +8,7 @@
 // MPEG-1/2 形混合回归（pmv_psm / pmv_facts）、PS 夹具（pst_pack / pst_sys / pst_sys_entries_a / pst_hex）、PS 视频夹具（psv_pes_e0）。
 
 ///|
-/// 五种视频类型（ts_codec 表：01 mpeg1video / 02 mpeg2video / 10 mpeg4video / 1B h264 / 24 hevc）
+/// 五种视频类型（ts_codec 表：01 mpeg1video / 02 mpeg2video / 10 mpeg4 / 1B h264 / 24 hevc）
 fn si_types() -> Array[Int32] {
   [0x01, 0x02, 0x10, 0x1B, 0x24]
 }
@@ -18,7 +18,7 @@ fn si_name(t : Int32) -> String {
   match t {
     0x01 => "mpeg1video"
     0x02 => "mpeg2video"
-    0x10 => "mpeg4video"
+    0x10 => "mpeg4"
     0x1B => "h264"
     0x24 => "hevc"
     _ => "other"
@@ -218,7 +218,7 @@ async test "si-neg-02）T=02 mpeg2video：中间改成 01 / 10 / 1B / 24 或撤�
 }
 
 ///|
-async test "si-neg-10）T=10 mpeg4video：中间改成 01 / 02 / 1B / 24 或撤列 → 单轨 mpeg4video 0x0、来源 0x10" {
+async test "si-neg-10）T=10 mpeg4video：中间改成 01 / 02 / 1B / 24 或撤列 → 单轨 mpeg4 0x0、来源 0x10" {
   let bad = si_neg_matrix(0x10)
   assert_eq(bad, "", msg="T=10 阴性矩阵失配：" + bad)
 }

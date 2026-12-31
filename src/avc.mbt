@@ -29,6 +29,11 @@ priv struct AvcInfo {
   /// VUI timing：只在 fixed_frame_rate_flag=1、frame_mbs_only_flag=1、num_units_in_tick 与 time_scale 都 > 0 时
   /// = time_scale / (2 × num_units_in_tick)（精确有理数）；其余 None。是编码层声明的时钟，不是测量值
   frame_rate : Rational?
+  /// profile_idc 与 constraint_set0..5 标志（SPS 第 2、3 字节原值）；档位名由 `avc_profile_name` 给
+  profile_idc : Int32
+  constraint_flags : Int32
+  /// level_idc（SPS 第 4 字节原值）；级别名由 `avc_level_name` 给
+  level_idc : Int32
 }
 
 ///|
@@ -207,8 +212,14 @@ fn avc_parse_sps(nal : Bytes) -> AvcInfo? {
     Some(p) => p
     None => return None
   }
-  guard br.u8() is Some(_) else { return None } // constraint_set flags
-  guard br.u8() is Some(_) else { return None } // level_idc
+  let constraints = match br.u8() {
+    Some(c) => c
+    None => return None
+  }
+  let level_idc = match br.u8() {
+    Some(l) => l
+    None => return None
+  }
   let sps_id = match br.ue() {
     Some(v) => v
     None => return None
@@ -504,7 +515,65 @@ fn avc_parse_sps(nal : Bytes) -> AvcInfo? {
     },
     chroma_bit_depth: bd_chroma,
     frame_rate,
+    profile_idc: profile,
+    constraint_flags: constraints,
+    level_idc,
   })
+}
+
+///|
+/// AVC 的档位规范名（ITU-T H.264 Annex A）：按 profile_idc 与 constraint 标志。
+/// 66 且 constraint_set1（或 set2）置位是 `Constrained Baseline`，否则 `Baseline`；
+/// 110 / 122 / 244 / 44 在 constraint_set3 置位时是各自的 Intra 档；认不出的 profile_idc → None。
+fn avc_profile_name(profile_idc : Int32, constraint_flags : Int32) -> String? {
+  let set1 = (constraint_flags & 0x40) != 0
+  let set2 = (constraint_flags & 0x20) != 0
+  let set3 = (constraint_flags & 0x10) != 0
+  match profile_idc {
+    44 => Some(if set3 { "CAVLC 4:4:4 Intra" } else { "CAVLC 4:4:4" })
+    66 => Some(if set1 || set2 { "Constrained Baseline" } else { "Baseline" })
+    77 => Some("Main")
+    83 => Some("Scalable Baseline")
+    86 => Some("Scalable High")
+    88 => Some("Extended")
+    100 => Some("High")
+    110 => Some(if set3 { "High 10 Intra" } else { "High 10" })
+    118 => Some("Multiview High")
+    122 => Some(if set3 { "High 4:2:2 Intra" } else { "High 4:2:2" })
+    128 => Some("Stereo High")
+    138 => Some("Multiview Depth High")
+    244 => Some(if set3 { "High 4:4:4 Intra" } else { "High 4:4:4 Predictive" })
+    _ => None
+  }
+}
+
+///|
+/// AVC 的级别规范名（ITU-T H.264 Table A-1）：level_idc 10 → `1`，11 → `1b`（constraint_set3 置位）或 `1.1`，
+/// 12 → `1.2`，13 → `1.3`，20 → `2`，21 → `2.1` … 62 → `6.2`（十位是主级，个位 0 省略）；表外的值 → None。
+fn avc_level_name(level_idc : Int32, constraint_flags : Int32) -> String? {
+  let set3 = (constraint_flags & 0x10) != 0
+  match level_idc {
+    10 => Some("1")
+    11 => Some(if set3 { "1b" } else { "1.1" })
+    12 => Some("1.2")
+    13 => Some("1.3")
+    20 => Some("2")
+    21 => Some("2.1")
+    22 => Some("2.2")
+    30 => Some("3")
+    31 => Some("3.1")
+    32 => Some("3.2")
+    40 => Some("4")
+    41 => Some("4.1")
+    42 => Some("4.2")
+    50 => Some("5")
+    51 => Some("5.1")
+    52 => Some("5.2")
+    60 => Some("6")
+    61 => Some("6.1")
+    62 => Some("6.2")
+    _ => None
+  }
 }
 
 ///|
@@ -526,7 +595,10 @@ fn avc_same(a : AvcInfo, b : AvcInfo) -> Bool {
   a.full_range == b.full_range &&
   a.frame_only == b.frame_only &&
   a.chroma_bit_depth == b.chroma_bit_depth &&
-  a.frame_rate == b.frame_rate
+  a.frame_rate == b.frame_rate &&
+  a.profile_idc == b.profile_idc &&
+  a.constraint_flags == b.constraint_flags &&
+  a.level_idc == b.level_idc
 }
 
 ///|
@@ -670,6 +742,15 @@ fn avc_parse_config(cp : Bytes) -> AvcInfo? {
 /// 矩阵 / Range、FlagInterlaced）一律优先；-2（未定义）和 None 不互相覆盖。
 /// frame_mbs_only_flag=1 是「只含帧」= 逐行，所以 interlaced 填 Some(false)；=0 时可能 MBAFF / PAFF，不猜。
 fn avc_apply(t : MkvTrack, info : AvcInfo) -> Unit {
+  if t.grade is None {
+    t.grade = Some({
+      profile: info.profile_idc,
+      constraints: info.constraint_flags,
+      level: info.level_idc,
+      tier: -1,
+      compat_rext: false,
+    })
+  }
   if t.width == 0 {
     t.width = info.width
   }

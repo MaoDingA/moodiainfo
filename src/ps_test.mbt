@@ -291,7 +291,7 @@ fn pst_track_summary(
 }
 
 ///|
-async test "PS 合法双轨多 pack（速率第 12 字节非零）：容器 MpegPs、视频 0xE0 mpeg2video / 音频 0xC0 mpeg1audio 按 PSM 映射出轨；时长码率 None；标签记系统头与 PSM 版本；无 ps_scan；读取只有头窗两次、不读载荷" {
+async test "PS 合法双轨多 pack（速率第 12 字节非零）：容器 MpegPs、视频 0xE0 mpeg2video / 音频 0xC0 mp1 按 PSM 映射出轨；时长码率 None；标签记系统头与 PSM 版本；无 ps_scan；读取只有头窗两次、不读载荷" {
   let f = pst_file_basic()
   let rd = pst_reader(f)
   let r = @moodiainfo.probe(rd)
@@ -306,7 +306,7 @@ async test "PS 合法双轨多 pack（速率第 12 字节非零）：容器 Mpeg
   )
   assert_eq(
     pst_track_summary(r.tracks[1]),
-    ("audio", 0xC0, Some("mpeg1audio"), Some("stream_type 0x03"), None),
+    ("audio", 0xC0, Some("mp1"), Some("stream_type 0x03"), None),
   )
   assert_eq(r.chapters.length(), 0)
   assert_eq(
@@ -714,7 +714,7 @@ async test "PS JSON：kind mpeg_ps / label MPEG-PS / file_size / duration null /
   )
   assert_true(
     j.contains(
-      "\"kind\":\"audio\",\"id\":192,\"codec\":\"mpeg1audio\",\"codec_id\":\"stream_type 0x03\"",
+      "\"kind\":\"audio\",\"id\":192,\"codec\":\"mp1\",\"codec_id\":\"stream_type 0x03\"",
     ),
   )
   assert_true(
@@ -823,7 +823,7 @@ async test "同版冲突后不套旧表（补充 2）：冲突前的 E0 照报�
   assert_eq(rg.tracks.length(), 2)
   assert_eq(
     pst_track_summary(rg.tracks[1]),
-    ("audio", 0xC0, Some("mpeg2audio"), Some("stream_type 0x04"), None),
+    ("audio", 0xC0, Some("mp2"), Some("stream_type 0x04"), None),
   )
   assert_eq(pst_tag(rg, "ps_scan"), Some("psm_conflict 1, unmapped_pes 1"))
   assert_eq(pst_tag(rg, "program_stream_map_version"), Some("1"))
@@ -1009,7 +1009,7 @@ async test "版本回绕（补充 4，4736–4740 +1 mod 32）：v0 冲突后重
   assert_eq(r.tracks.length(), 2)
   assert_eq(
     pst_track_summary(r.tracks[1]),
-    ("audio", 0xC0, Some("mpeg2audio"), Some("stream_type 0x04"), None),
+    ("audio", 0xC0, Some("mp2"), Some("stream_type 0x04"), None),
   )
   assert_eq(pst_tag(r, "program_stream_map_version"), Some("0"))
   assert_eq(pst_tag(r, "ps_scan"), Some("psm_conflict 2, psm_switches 31"))
@@ -1029,7 +1029,7 @@ async test "描述符矛盾（补充 4）：表内同 ID 同类型两条语言 e
   assert_eq(r1.tracks.length(), 1)
   assert_eq(
     pst_track_summary(r1.tracks[0]),
-    ("audio", 0xC0, Some("mpeg1audio"), Some("stream_type 0x03"), None),
+    ("audio", 0xC0, Some("mp1"), Some("stream_type 0x03"), None),
   )
   assert_eq(pst_tag(r1, "ps_scan"), Some("desc_conflict 1"))
   let r2 = @moodiainfo.probe(

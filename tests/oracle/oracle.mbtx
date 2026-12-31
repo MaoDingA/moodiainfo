@@ -90,7 +90,9 @@ let container_format_map : Map[String, String] = {
     k in [
       "MP4", "QuickTime", "Matroska", "WebM", "AVI", "Wave", "BWF", "MPEG-PS", "MPEG-TS",
       "M2TS", "Ogg", "FLAC", "MPEG Audio", "AIFF", "CAF", "MXF", "Windows Media",
-      "RealMedia", "FLV", "DPX", "IVF",
+      "RealMedia", "FLV", "DPX", "IVF", "MPEG-4", "BDAV", "YUV4MPEG2", "DTS", "MLP FBA",
+      "MPEG Video", "MPEG-4 Visual", "Blu-ray", "DVD-Video", "WTV", "Au", "LXF", "WebP",
+      "M4A", "TrueHD", "E-AC-3", "AC-3", "ADTS",
     ] {
     m[k] = if k == "Wave" || k == "BWF" {
       "WAV"
@@ -98,6 +100,15 @@ let container_format_map : Map[String, String] = {
       "MP3"
     } else if k == "Windows Media" {
       "ASF"
+    } else if k == "MPEG-4" {
+      // MediaInfo 对 isom 品牌的纯音频文件叫 MPEG-4，我们按品牌叫 M4A；与 MP4 一样按 label 对照
+      "M4A"
+    } else if k == "BDAV" {
+      "M2TS"
+    } else if k == "YUV4MPEG2" {
+      "Y4M"
+    } else if k == "Au" {
+      "AU"
     } else {
       k
     }
@@ -133,6 +144,7 @@ let video_codec_map : Map[String, String] = {
   "Theora": "theora",
   "VC-1": "vc1",
   "VVC": "vvc",
+  "YUV": "rawvideo",
 }
 
 ///|
@@ -174,13 +186,77 @@ let subtitle_codec_map : Map[String, String] = {
   "QuickTime Text": "quicktext",
 }
 
+// 容器 profile：MediaInfo 的文案 → 我们的规范名（方向：把 MI 的值翻过来比）
+
+///|
+let container_profile_map : Map[String, String] = {
+  "Apple audio with iTunes info": "M4A",
+  "Base Media": "Base Media",
+  "OP-1a": "OP-1a",
+  "OP-1b": "OP-1b",
+  "OP-Atom": "OP-Atom",
+}
+
+// 语言：MediaInfo 报 ISO 639-1 两位，我们存 ISO 639-2/T 三字母（只列最常见的）
+
+///|
+let lang_639_1_map : Map[String, String] = {
+  "en": "eng", "fr": "fre", "de": "ger", "es": "spa", "it": "ita", "ja": "jpn",
+  "zh": "chi", "ko": "kor", "ru": "rus", "pt": "por", "nl": "dut", "sv": "swe",
+  "da": "dan", "fi": "fin", "no": "nor", "ar": "ara", "he": "heb", "hi": "hin",
+  "th": "tha", "tr": "tur", "pl": "pol", "cs": "cze", "el": "gre", "hu": "hun",
+  "ro": "rum", "uk": "ukr", "vi": "vie", "id": "ind", "ms": "may", "fa": "per",
+  "bn": "ben", "ta": "tam", "te": "tel", "mr": "mar", "gu": "guj", "kn": "kan",
+  "ml": "mal", "ur": "urd", "sw": "swa", "af": "afr", "ca": "cat", "eu": "baq",
+  "gl": "glg", "is": "ice", "ga": "gle", "cy": "wel", "lt": "lit", "lv": "lav",
+  "et": "est", "sk": "slo", "sl": "slv", "sr": "srp", "hr": "hrv", "bg": "bul",
+  "mk": "mac", "sq": "alb", "bs": "bos",
+}
+
+// 色彩：Matroska 的 Colour 元素按名字报（BT.709 这类），ISO 容器按 H.273 代码报；我们把名字翻成代码比。
+// 只列最常见的几个（ITU-T H.273 / CEA-861.3 的名称），其它名字不在表内就按原样比（会记 diff，不猜）
+
+///|
+let h273_name_map : Map[String, String] = {
+  "BT.709": "1",
+  "BT.2020-10": "9",
+  "BT.2020-12": "10",
+  "Smpte170M": "6",
+  "BT.470M B/G": "5",
+  "BT.601-7": "6",
+  "PQ": "16",
+  "HLG": "18",
+  "BT.2020-NCL": "9",
+  "BT.2020-CL": "10",
+  "Smpte240M": "7",
+  "BT.1361": "8",
+  "linear": "8",
+  "sRGB": "13",
+  "xvycc": "14",
+  "ICTCP": "14",
+}
+
+// 视频档位：VP9 的 MediaInfo 报数字 0–3，我们的规范名是 Profile 0–3；其余档位名两边同写法
+
+///|
+let video_profile_map : Map[String, String] = {
+  "0": "Profile 0",
+  "1": "Profile 1",
+  "2": "Profile 2",
+  "3": "Profile 3",
+}
+
 ///|
 fn text_map(name : String, v : String) -> String {
   let m = match name {
     "container_format" => Some(container_format_map)
+    "container_profile" => Some(container_profile_map)
+    "lang_639_1" => Some(lang_639_1_map)
+    "video_profile" => Some(video_profile_map)
     "track_kind" => Some(track_kind_map)
     "tc_type" => Some({ "Time code": "timecode" })
-    "timecode_codec" => Some({ "QuickTime TC": "tmcd" })
+    "timecode_codec" => Some({ "QuickTime TC": "tmcd", "MXF TC": "mxf_tc" })
+    "h273_name" => Some(h273_name_map)
     "video_codec" => Some(video_codec_map)
     "audio_codec" => Some(audio_codec_map)
     "subtitle_codec" => Some(subtitle_codec_map)
@@ -875,6 +951,10 @@ struct Ctx {
   mut ours_cmd : String
   mut ours_json : String?
   corpus_label : String?
+  /// 整表报告的写出位置（--out / --json-out；None = 仓库默认的 tests/oracle/report.md 与 report.json）。
+  /// 只影响写哪里，不影响任何比对；路径本身不进报告。
+  out_md : String?
+  out_json : String?
   rows : Array[Rule]
 }
 
@@ -1458,6 +1538,25 @@ fn iso_playback_duration(track : Json?) -> Json? {
 //   · 容器 isobmff ∧ 轨 kind=video —— 「ISO 视频轨」（ISO BMFF 视频轨一个 sample 就是一帧，规范定义；MKV/MXF 的 sampling 语义不在此列）。
 
 ///|
+///|
+/// 我们是不是 MXF 容器（General 的日期格式按 MediaInfo 对 MXF 的写法比：YYYY-MM-DD HH:MM:SS.mmm，无 UTC）。
+fn mxf_container(report : Json) -> Bool {
+  match get_path(report, "container.kind") {
+    Some(Json::String("mxf")) => true
+    _ => false
+  }
+}
+
+///|
+/// 我们是不是 Matroska / WebM 容器（色彩三件按名字翻成代码比）。
+fn mkv_container(report : Json) -> Bool {
+  match get_path(report, "container.kind") {
+    Some(Json::String("matroska")) => true
+    _ => false
+  }
+}
+
+///|
 fn iso_container(report : Json) -> Bool {
   match get_path(report, "container.kind") {
     Some(Json::String(s)) => s == "isobmff"
@@ -1568,13 +1667,16 @@ fn lookup_ours(report : Json, track : Json?, path : String) -> (Bool, Json?) {
   }
   if starts_with(path, "tags[tag:") {
     let rest = path[9:path.length()].to_owned()
-    let key = split_str(rest, "]")[0]
+    // 键可以用 "|" 并列几个候选（如 ©too|©swr|WritingApp）：按先后找第一个出现的标签
+    let keys = split_str(split_str(rest, "]")[0], "|")
     match jobj(report, "tags") {
       Some(Json::Array(tags)) =>
-        for tag in tags {
-          if jstr(jobj(tag, "key")) == Some(key) {
-            let v = jobj(tag, "value")
-            return (true, v)
+        for key in keys {
+          for tag in tags {
+            if jstr(jobj(tag, "key")) == Some(key) {
+              let v = jobj(tag, "value")
+              return (true, v)
+            }
           }
         }
       _ => ()
@@ -2133,8 +2235,136 @@ fn convert_ours(
   if starts_with(convert, "text_map:") {
     return ConvText(py_str(v))
   }
-  // tc_stripped / ratio / duration：没有可比的字段，留 None
+  if convert == "yes_no" {
+    return match v {
+      Json::True => ConvText("Yes")
+      Json::False => ConvText("No")
+      _ => ConvNone
+    }
+  }
+  if convert == "frame_rate_mode" {
+    return match v {
+      Json::True => ConvText("CFR")
+      Json::False => ConvText("VFR")
+      _ => ConvNone
+    }
+  }
+  if convert == "unix_date_utc" || convert == "unix_date_mxf" {
+    // Int64 Unix 秒 → "YYYY-MM-DD HH:MM:SS UTC"（MXF 容器按 MediaInfo 对 MXF 的写法：无 UTC、带毫秒 .000）
+    return match jint(Some(v)) {
+      Some(sec) =>
+        if convert == "unix_date_mxf" {
+          ConvText(unix_to_utc_text(sec).replace(old=" UTC", new=".000"))
+        } else {
+          ConvText(unix_to_utc_text(sec))
+        }
+      None => ConvNone
+    }
+  }
+  if convert == "tc_stripped" {
+    // 时间码样本表无冗余、无间断：轨时长（mdhd，duration 的时间基）恰等于样本数 × 每帧 tick（timescale 时间基）
+    // ⇔ 每个时间码样本恰覆盖一帧；两个时间基不同时按有理数同基比较
+    let v_frame_count = jint(Some(v))
+    let frame_dur = match track {
+      Some(t) => jint(jobj(t, "frame_duration"))
+      None => None
+    }
+    let units = match track {
+      Some(t) =>
+        match jobj(t, "duration") {
+          Some(d) => jint(jobj(d, "units"))
+          None => None
+        }
+      None => None
+    }
+    let dur_ts = match track {
+      Some(t) =>
+        match jobj(t, "duration") {
+          Some(d) => jint(jobj(d, "timescale"))
+          None => None
+        }
+      None => None
+    }
+    let ts = match track {
+      Some(t) => jint(jobj(t, "timescale"))
+      None => None
+    }
+    return match (v_frame_count, frame_dur, units, dur_ts, ts) {
+      (Some(n), Some(fd), Some(u), Some(dts), Some(tts)) =>
+        if n > 0L && fd > 0L && dts > 0L && tts > 0L {
+          let same = fr_make(u, dts).num == fr_make(n * fd, tts).num &&
+            fr_make(u, dts).den == fr_make(n * fd, tts).den
+          ConvText(if same { "Yes" } else { "No" })
+        } else {
+          ConvNone
+        }
+      _ => ConvNone
+    }
+  }
+  // ratio / duration：没有可比的字段，留 None
   ConvNone
+}
+
+///|
+/// Unix 秒 → "YYYY-MM-DD HH:MM:SS UTC"：按 Howard Hinnant 的 days_from_civil 逆运算做纯整数换算，
+/// 向负无穷取整的日数 → (年, 月, 日)；负数（1970 年前）同样成立。
+fn unix_to_utc_text(sec : Int64) -> String {
+  let days = if sec < 0L && sec % 86400L != 0L {
+    sec / 86400L - 1L
+  } else {
+    sec / 86400L
+  }
+  let rem = sec - days * 86400L
+  let h = rem / 3600L
+  let mi = rem % 3600L / 60L
+  let sc = rem % 60L
+  // civil_from_days
+  let z = days + 719468L
+  let era = (if z >= 0L { z } else { z - 146096L }) / 146097L
+  let doe = z - era * 146097L
+  let yoe = (doe - doe / 1460L + doe / 36524L - doe / 146096L) / 365L
+  let y = yoe + era * 400L
+  let doy = doe - (365L * yoe + yoe / 4L - yoe / 100L)
+  let mp = (5L * doy + 2L) / 153L
+  let d = doy - (153L * mp + 2L) / 5L + 1L
+  let m = if mp < 10L { mp + 3L } else { mp - 9L }
+  let year = if m <= 2L { y + 1L } else { y }
+  pad4(year) + "-" + pad2(m) + "-" + pad2(d) + " " + pad2(h) + ":" + pad2(mi) + ":" +
+  pad2(sc) + " UTC"
+}
+
+///|
+/// 年份补到 4 位（负数带负号）。
+fn pad4(n : Int64) -> String {
+  if n < 0L {
+    "-" + pad4(-n)
+  } else if n < 10L {
+    "000\{n}"
+  } else if n < 100L {
+    "00\{n}"
+  } else if n < 1000L {
+    "0\{n}"
+  } else {
+    n.to_string()
+  }
+}
+
+///|
+/// ISO 音轨的每声道采样数：可靠播放时长（媒体时间基 units / timescale）× 采样率，先约分再乘、四舍六入五取偶到整数；
+/// 采样率缺 / 非正 → None。
+fn iso_samples_from_playback(pd : Json, track : Json?) -> Int64? {
+  let ts = jint(jobj(pd, "timescale")).unwrap_or(0L)
+  let u = jint(jobj(pd, "units")).unwrap_or(0L)
+  let rate = match track {
+    Some(t) => jint(jobj(t, "sample_rate")).unwrap_or(0L)
+    None => 0L
+  }
+  if ts <= 0L || u < 0L || rate <= 0L {
+    return None
+  }
+  let g = gcd(rate, ts)
+  let fr = fr_make(u * (rate / g), ts / g)
+  Some(round_half_even(fr))
 }
 
 ///|
@@ -2207,6 +2437,20 @@ fn convert_mi(convert : String, mi_value : Json, mi_track : Json) -> String? {
     }
     if name == "track_kind" {
       return Some(mi_kind(mi_track))
+    }
+    if name == "audio_codec" && v == "MPEG Audio" {
+      // MPEG Audio 按 Format_Profile 分层：Layer 3 是 mp3、Layer 2 是 mp2、Layer 1 是 mp1（我们的编码名）
+      return Some(
+        match jstr(jobj(mi_track, "Format_Profile")) {
+          Some("Layer 1") => "mp1"
+          Some("Layer 2") => "mp2"
+          Some("Layer 3") => "mp3"
+          _ => text_map(name, v)
+        },
+      )
+    }
+    if name == "h273_name" {
+      return Some(text_map(name, v))
     }
     if name == "subtitle_codec" && v == "Timed Text" {
       // 3GPP 定时文本（tx3g）和 QuickTime text 采样描述 MediaInfo 都叫 Timed Text，按 CodecID 分
@@ -2364,6 +2608,43 @@ fn compare_row(
   let tmcd_ok = iso_tmcd_track(ours.unwrap(), our_t)
   let fr_bad = frame_rate_status(our_t) is Bad
   let (present, raw, conv_kind, force_uncertain) = if rule.mi_type == "Video" &&
+    (rule.mi_field == "colour_primaries" ||
+      rule.mi_field == "transfer_characteristics" ||
+      rule.mi_field == "matrix_coefficients") &&
+    mkv_container(ours.unwrap()) {
+    // Matroska：MediaInfo 把 Colour 的名字（BT.709 等）写进这三个字段，翻成 H.273 代码再比我们的整数
+    (present0, raw0, "text_map:h273_name", false)
+  } else if rule.mi_type == "General" &&
+    rule.mi_field == "Encoded_Date" &&
+    mxf_container(ours.unwrap()) {
+    // MXF：MediaInfo 的 Encoded_Date 取 Preface 的 Last Modified Date（我方 modified），写 YYYY-MM-DD HH:MM:SS.mmm（无 UTC）
+    let m = get_path(ours.unwrap(), "modified")
+    (m is Some(_), m, "unix_date_mxf", false)
+  } else if rule.mi_type == "General" &&
+    rule.convert == "unix_date_utc" &&
+    mxf_container(ours.unwrap()) {
+    (present0, raw0, "unix_date_mxf", false)
+  } else if rule.mi_type == "Audio" &&
+    rule.mi_field == "SamplingCount" {
+    // 仅可靠 ISO 音轨（容器 isobmff ∧ 轨 audio ∧ 播放时长可分辨）：MediaInfo 的 SamplingCount 是毫秒截断后的 Duration × 采样率，
+    // 我们用精确播放时长 × 采样率 ÷ 时间基换算后比对；换不出（采样率缺）→ 漏报，非 ISO 轨走根原路径（track.samples）
+    if is_iso_audio && iso_playback_duration(our_t) is Some(pd) {
+      match iso_samples_from_playback(pd, our_t) {
+        Some(n) => (true, Some(Json::number(n.to_double())), "int", false)
+        None => (false, None, conv_kind, false)
+      }
+    } else {
+      (present, raw, conv_kind, false)
+    }
+  } else if rule.mi_type == "Video" &&
+    (rule.mi_field == "Sampled_Width" || rule.mi_field == "Sampled_Height") {
+    // 采样宽高只认 ISO 容器的视觉条目尺寸（清 aperture 之前的编码尺寸，与 Width 同源）；非 ISO 容器不借 PixelWidth
+    if iso_container(ours.unwrap()) && track_kind_is(our_t, "video") {
+      (present, raw, conv_kind, false)
+    } else {
+      (false, None, conv_kind, false)
+    }
+  } else if rule.mi_type == "Video" &&
     rule.mi_field == "FrameCount" {
     if iso_container(ours.unwrap()) && track_kind_is(our_t, "video") {
       (present, raw, conv_kind, false)
@@ -2444,9 +2725,15 @@ fn compare_row(
     ConvText(s) => Some(s)
     _ => None
   }
+  // MI 侧的翻译：窄门改写了 conv_kind 且改写的是翻译名（Matroska 色彩名字 → H.273 代码）时用改写后的名字，其余用规则原名
+  let mi_conv = if starts_with(conv_kind, "text_map:") &&
+    conv_kind != rule.convert {
+    conv_kind
+  } else {
+    rule.convert
+  }
   let mi_txt = match mi_value {
-    Some(mv) =>
-      convert_mi(rule.convert, mv, mi_t.unwrap_or(Json::empty_object()))
+    Some(mv) => convert_mi(mi_conv, mv, mi_t.unwrap_or(Json::empty_object()))
     None => None
   }
   if mi_txt is None && ours_txt is None {
@@ -3374,12 +3661,21 @@ async fn write_report(
   let text = out.join("\n") +
     "\n" +
     explain_text(ctx, results, observed_keys_of_docs(docs))
-  @fs.write_text(here_dir + "/report.md", text)
-  @fs.write_text(here_dir + "/report.json", report_json(rows))
+  // 写到哪里：默认仓库内 tests/oracle/report.md 与 report.json；--out / --json-out 各自只改自己的那一份
+  let md_path = match ctx.out_md {
+    Some(p) => p
+    None => here_dir + "/report.md"
+  }
+  let json_path = match ctx.out_json {
+    Some(p) => p
+    None => here_dir + "/report.json"
+  }
+  @fs.write_text(md_path, text)
+  @fs.write_text(json_path, report_json(rows))
   let marker = "\n## 未接通 / 命令失败"
   let idx = text.find_or_empty(marker)
   println(if idx >= 0 { text[0:idx].to_owned() } else { text })
-  println("→ \{here_dir}/report.md")
+  println("→ \{md_path}")
 }
 
 // 报告里的记录：Python json.dumps(..., ensure_ascii=False, indent=1) 的同一组键
@@ -3720,9 +4016,13 @@ async fn explain_text(
       )
     }
   }
-  out.push(
-    "\n小计 \{npend} 次。以前按「未验证」单列、不进分母，会让满分虚高；现在是可见缺口。（之前报的 23 次多算了 2 次：旧逻辑在 MediaInfo 没报这个字段的样本上也记了一次未验证，现在只在它真报了时记待核。）\n",
-  )
+  if npend == 0 {
+    out.push(
+      "\n小计 0 次：mapping.tsv 里没有 status=pending 的行——原来待核的三行（时间码样本表是否无冗余、采样宽度 / 高度）含义核清后都已转 map，按各自字段比对。\n",
+    )
+  } else {
+    out.push("\n小计 \{npend} 次：已报但含义没核清，进分母、不给相等。\n")
+  }
   out.push(
     "### 历史基线与当前分母（同一批 14 个样本；前两行仅为历史）\n",
   )
@@ -3735,7 +4035,7 @@ async fn explain_text(
     "| 历史：官方全表守门（无 JSON 输出） | 语料出现未登记的键按漏报计，补 4 个键；章节键改正 | 0/522 | 0/318 | 0/840 |",
   )
   out.push(
-    "| 当前口径分母 | 口径校正：\{reclassified_in.length()} 项技术事实回归分母、3 项改待核进分母、未映射键层级「未定」 | \{sc} | \{sl} | \{total_n} |",
+    "| 当前口径分母 | 口径校正：\{reclassified_in.length()} 项技术事实回归分母、原 3 项待核核清后转 map、未映射键层级「未定」 | \{sc} | \{sl} | \{total_n} |",
   )
   out.push(
     "\n旧基线记录保留不改，数字只增不减：每次口径变化都把之前被排除的事实请回分母，所以覆盖率不会因为改口径而变高。\n",
@@ -4645,7 +4945,7 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
   )
   checks.push(
     (
-      "G9 G3 里 pending 恰 1 行（就是 Duration），其它行与 G1 逐行同",
+      "G9 G3 里 pending 恰 1 行（就是 Duration），其它行与 G1 逐行同（SamplingCount 随播放时长换算，同属排除集）",
       count_pending_except_duration(g3) == 0 &&
       rows_equal_outside_duration(g1, g3),
     ),
@@ -4882,10 +5182,10 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
       })(),
     ),
   )
-  // P13 其他行不变：P1/P1b/P2/P5/P7 与 G1 逐行同（除 Audio Duration / Source_Duration 两行）
+  // P13 其他行不变：P1/P1b/P2/P5/P7 与 G1 逐行同（除 Audio Duration / Source_Duration / SamplingCount 三行，都随播放时长走）
   checks.push(
     (
-      "P13 P1/P1b/P2/P5/P7 除音频两行外逐行同（视频/字幕/章节/容器行不变）",
+      "P13 P1/P1b/P2/P5/P7 除音频时长 / 采样数三行外逐行同（视频/字幕/章节/容器行不变）",
       rows_equal_outside_duration(g1, n1) &&
       rows_equal_outside_duration(g1, n1b) &&
       rows_equal_outside_duration(g1, n2) &&
@@ -5788,7 +6088,7 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
     #|   "FrameRate": "25.000", "FrameRate_Num": "25", "FrameRate_Den": "1", "FrameCount": "50"}]}}
   let mi_h = pj(mi_h_s)
   let ours_h_s =
-    #|{"schema_version": "0.5", "container": {"kind": "isobmff", "label": "MOV", "brands": ["qt  "]},
+    #|{"schema_version": "1.0", "container": {"kind": "isobmff", "label": "MOV", "brands": ["qt  "]},
     #| "file_size": 10, "duration": null, "bitrate": null, "tags": [], "chapters": [], "tracks": [
     #|  {"kind": "video", "id": 1, "codec": "prores", "codec_id": "apcn", "duration": {"units": 2, "timescale": 1},
     #|   "frame_rate": {"num": 25, "den": 1}, "sampling": {"samples": 50, "constant_interval": true, "last_interval": {"units": 512, "timescale": 12800}}},
@@ -5993,6 +6293,8 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
         }
         let is_h = is_extra ||
           (ra.rule.mi_type == "Video" && ra.rule.mi_field == "FrameCount") ||
+          // FrameRate_Mode 与 FrameCount 同喂 sampling（constant_interval）：变体删 sampling 时它也确变
+          (ra.rule.mi_type == "Video" && ra.rule.mi_field == "FrameRate_Mode") ||
           (
           // 后续修订：Other.FrameRate_Num / Den 纳入窄门（显式 frame_rate 同源），与 Format / FrameRate 同级排除
             ra.rule.mi_type == "Other" &&
@@ -6015,7 +6317,9 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
                   ra.rule.mi_field == "FrameRate_Num" ||
                   ra.rule.mi_field == "FrameRate_Den" ||
                   ra.rule.mi_field == "TimeCode_FirstFrame" ||
-                  ra.rule.mi_field == "TimeCode_LastFrame"
+                  ra.rule.mi_field == "TimeCode_LastFrame" ||
+                  // TimeCode_Stripped 按 timescale 时间基同基换算：变体直接改 timescale 时它也确变
+                  ra.rule.mi_field == "TimeCode_Stripped"
                 )
               )
             )
@@ -6037,30 +6341,30 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
     rows_equal_outside_h_extra(a, b, skip_num, [])
   }
 
-  // H8 非目标零变化：每个反例里，除本单四行（Video.FrameCount / Other.Format / Other.FrameRate / Text.BitRate）
+  // H8 非目标零变化：每个反例里，除这四行（Video.FrameCount / Other.Format / Other.FrameRate / Text.BitRate）与同喂 sampling 的 Video.FrameRate_Mode
   //    **以及该变体直接触碰的键所喂的行**（H5 改 tmcd timescale → Other.FrameRate_Num 的输入，是变体本身改的事实，不是映射引起的）外，
   //    逐行 result+ours 与 h0 同；逐变体点名。
   checks.push(
     (
-      "H8 H2 缺 sampling：除本单四行外逐行同",
+      "H8 H2 缺 sampling：除这四行外逐行同",
       rows_equal_outside_h(h0, h2, false),
     ),
   )
   checks.push(
     (
-      "H8 H3 计数 49：除本单四行外逐行同",
+      "H8 H3 计数 49：除这四行外逐行同",
       rows_equal_outside_h(h0, h3, false),
     ),
   )
   checks.push(
     (
-      "H8 H4 轨错位：除本单四行外逐行同",
+      "H8 H4 轨错位：除这四行外逐行同",
       rows_equal_outside_h(h0, h4, false),
     ),
   )
   checks.push(
     (
-      "H8 H5 timescale 0：除本单四行 + Num/FirstFrame/LastFrame（变体直接改其输入 timescale）外逐行同；这三行本身确变",
+      "H8 H5 timescale 0：除这四行 + Num/FirstFrame/LastFrame/TimeCode_Stripped（变体直接改其输入 timescale）外逐行同；这几行本身确变",
       rows_equal_outside_h(h0, h5, true) &&
       h_row(h5, "Other", "FrameRate_Num").result == "missing" &&
       h_row(h5, "Other", "TimeCode_FirstFrame").result !=
@@ -6071,14 +6375,14 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
   )
   checks.push(
     (
-      "H8 H6 codec_id null / xxxx：除本单四行外逐行同",
+      "H8 H6 codec_id null / xxxx：除这四行外逐行同",
       rows_equal_outside_h(h0, h6, false) &&
       rows_equal_outside_h(h0, h6b, false),
     ),
   )
   checks.push(
     (
-      "H8 H7 bitrate null / 128：除本单四行外逐行同",
+      "H8 H7 bitrate null / 128：除这四行外逐行同",
       rows_equal_outside_h(h0, h7, false) &&
       rows_equal_outside_h(h0, h7b, false),
     ),
@@ -6294,10 +6598,10 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
       h_row(k7, "Text", "BitRate").result == "missing",
     ),
   )
-  // K8 非目标零变化：K1–K7 各变体里，除本单四行（+ H5 已登记的 Num/Den/First/Last 连带）外逐行与 h0 同
+  // K8 非目标零变化：K1–K7 各变体里，除这四行（+ H5 已登记的 Num/Den/First/Last 连带）外逐行与 h0 同
   checks.push(
     (
-      "K8 K1/K1b/K1c/K2/K3/K3b/K4b/K6/K7 除本单四行外逐行与 h0 同",
+      "K8 K1/K1b/K1c/K2/K3/K3b/K4b/K6/K7 除这四行外逐行与 h0 同",
       rows_equal_outside_h(h0, k1, false) &&
       rows_equal_outside_h(h0, k1b, false) &&
       rows_equal_outside_h(h0, k1c, false) &&
@@ -6327,12 +6631,17 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
       h_row(k4, "Other", "FrameCount").result == "missing" &&
       h_row(h0, "Other", "ID").result == "equal" &&
       h_row(h0, "Other", "Duration").result == "equal" &&
-      rows_equal_outside_h_extra(h0, k4, true, ["ID", "Duration", "FrameCount"]),
+      rows_equal_outside_h_extra(
+        h0,
+        k4,
+        true,
+        ["ID", "Duration", "FrameCount", "Language", "TimeCode_Stripped", "extra.Encoded_Date", "extra.Tagged_Date"],
+      ),
     ),
   )
   checks.push(
     (
-      "K8c K5 timescale=0：除本单四行 + Num/Den/First/Last（变体直改 timescale）外逐行同；Num 确变 missing",
+      "K8c K5 timescale=0：除这四行 + Num/Den/First/Last（变体直改 timescale）外逐行同；Num 确变 missing",
       rows_equal_outside_h(h0, k5, true) &&
       h_row(k5, "Other", "FrameRate_Num").result == "missing",
     ),
@@ -6618,11 +6927,11 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
       h_row(l8c, "Other", "Format").result == "equal",
     ),
   )
-  // L9 影响范围：L1/L2/L3/L5/L6/L6b/L7/L8/L8b 里，除本单四行 + Num/Den（本单纳入窄门、各例已单独精确断言）外逐行与 h0 同
+  // L9 影响范围：L1/L2/L3/L5/L6/L6b/L7/L8/L8b 里，除这四行 + Num/Den（已纳入窄门、各例已单独精确断言）外逐行与 h0 同
   //    （音频播放/源时长、视频、字幕、章节不变）
   checks.push(
     (
-      "L9 L1/L2/L3/L5/L5b/L6/L6b/L7/L8/L8b 除本单四行 + Num/Den 外逐行与 h0 同（音频/视频/字幕/时长不变）",
+      "L9 L1/L2/L3/L5/L5b/L6/L6b/L7/L8/L8b 除这四行 + Num/Den 外逐行与 h0 同（音频/视频/字幕/时长不变）",
       rows_equal_outside_h(h0, l1, true) &&
       rows_equal_outside_h(h0, l2, true) &&
       rows_equal_outside_h(h0, l3, true) &&
@@ -6943,21 +7252,23 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
   )
   checks.push(
     (
-      "F5 Sampled_Width/Height、TimeCode_Stripped 记 pending，不拿 width 冒充相等",
-      find(resF5, "Sampled_Width")[0].result == "pending" &&
-      find(resF5, "Sampled_Height")[0].result == "pending" &&
-      find(resF5, "TimeCode_Stripped")[0].result == "pending",
+      "F5 Sampled_Width/Height 只在 ISO 容器接视觉条目宽高（本夹具无容器 → missing，不借 width）；TimeCode_Stripped 按样本表同基换算 → equal（含义已核清，不再记 pending）",
+      find(resF5, "Sampled_Width")[0].result == "missing" &&
+      find(resF5, "Sampled_Height")[0].result == "missing" &&
+      find(resF5, "TimeCode_Stripped")[0].result == "equal" &&
+      find(resF5, "TimeCode_Stripped")[0].ours == Some("Yes"),
     ),
   )
   let sF5 = summarize(resF5)
   let cF5 = sF5.c
   let covF5 = sF5.cov
-  checks.push(("F5 pending 进分母：cov < 1", covF5 > 0.0 && covF5 < 1.0))
+  checks.push(("F5 覆盖率按结果算出（0 < cov ≤ 1）", covF5 > 0.0 && covF5 <= 1.0))
   let resF6 = compare_sample(ctx, mi_tc, None, "没有 JSON")
   checks.push(
     (
-      "F6 无 JSON 时 pending 行仍记 pending（可见缺口）、其余 unavailable",
-      find(resF6, "Sampled_Width")[0].result == "pending" &&
+      "F6 无 JSON 时原待核行与其它行一样记 unavailable（pending 已清零）",
+      find(resF6, "Sampled_Width")[0].result == "unavailable" &&
+      find(resF6, "TimeCode_Stripped")[0].result == "unavailable" &&
       find(resF6, "Width")[0].result == "unavailable",
     ),
   )
@@ -7760,6 +8071,8 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
     ours_cmd: ctx.ours_cmd,
     ours_json: None,
     corpus_label: None,
+    out_md: None,
+    out_json: None,
     rows: ctx.rows,
   }
   let (doc_ok, why_ok) = load_expected(ctx2, "ok.mp4")
@@ -7987,7 +8300,9 @@ fn count_pending_except_duration(res : Array[RowResult]) -> Int32 {
   let mut n = 0
   for r in res {
     let is_dur_rule = r.rule.category == "audio" &&
-      (r.rule.mi_field == "Duration" || r.rule.mi_field == "Source_Duration")
+      (r.rule.mi_field == "Duration" ||
+        r.rule.mi_field == "Source_Duration" ||
+        r.rule.mi_field == "SamplingCount")
     if r.result == "pending" && !is_dur_rule {
       n = n + 1
     }
@@ -7996,7 +8311,8 @@ fn count_pending_except_duration(res : Array[RowResult]) -> Int32 {
 }
 
 ///|
-// G 组辅助：两份结果在「除两条时长规则外」逐行（按规则序 + 出现次序）result 与 ours 相同；行数不等直接 false
+// G 组辅助：两份结果在「除依赖播放时长的三条 ISO 音轨规则（Duration / Source_Duration / SamplingCount）外」逐行
+// （按规则序 + 出现次序）result 与 ours 相同；行数不等直接 false
 fn rows_equal_outside_duration(
   a : Array[RowResult],
   b : Array[RowResult],
@@ -8010,7 +8326,8 @@ fn rows_equal_outside_duration(
       let is_dur_rule = ra.rule.category == "audio" &&
         (
           ra.rule.mi_field == "Duration" ||
-          ra.rule.mi_field == "Source_Duration"
+          ra.rule.mi_field == "Source_Duration" ||
+          ra.rule.mi_field == "SamplingCount"
         )
       if !is_dur_rule && (ra.result != rb.result || ra.ours != rb.ours) {
         ok = false
@@ -8056,7 +8373,7 @@ fn main {
   let argv = @env.args()
   if argv.length() < 2 {
     die(
-      "用法：moonx tests/oracle/oracle.mbtx <dump|diff|official|selftest|explain> [--corpus DIR] [--mediainfo BIN] [--expected DIR] [--ours-cmd CMD] [--ours-json DIR] [--sample NAME] [--corpus-label LABEL]",
+      "用法：moonx tests/oracle/oracle.mbtx <dump|diff|official|selftest|explain> [--corpus DIR] [--mediainfo BIN] [--expected DIR] [--ours-cmd CMD] [--ours-json DIR] [--sample NAME] [--corpus-label LABEL] [--out FILE] [--json-out FILE]",
     )
   }
   let cmd = argv[1]
@@ -8070,12 +8387,15 @@ fn main {
   let mut ours_json : String? = None
   let mut sample : String? = None
   let mut corpus_label : String? = None
+  let mut out_md : String? = None
+  let mut out_json : String? = None
   // `selftest --only-g`：只跑 G 组（ISO 音轨时长合成用例）——不建临时目录、不起进程、不探 PATH、不写任何文件；
   // 给限权只读策略下的独立复核用。其余子命令和完整 selftest 行为不变。
   let mut only_g = false
+  // --out / --json-out 只给 diff：整表报告写到指定文件（仓库外也可以，受策略 fs.write 约束），默认报告不动
   let allowed_diff = [
     "--corpus", "--mediainfo", "--expected", "--ours-cmd", "--ours-json", "--sample",
-    "--corpus-label",
+    "--corpus-label", "--out", "--json-out",
   ]
   let allowed_other = ["--corpus", "--mediainfo", "--expected"]
   let allowed = if cmd == "diff" { allowed_diff } else { allowed_other }
@@ -8099,6 +8419,8 @@ fn main {
       "--ours-json" => ours_json = Some(val)
       "--sample" => sample = Some(val)
       "--corpus-label" => corpus_label = Some(val)
+      "--out" => out_md = Some(val)
+      "--json-out" => out_json = Some(val)
       _ => ()
     }
     i = i + 2
@@ -8118,6 +8440,8 @@ fn main {
     ours_cmd,
     ours_json,
     corpus_label,
+    out_md,
+    out_json,
     rows: load_mapping(),
   }
   match cmd {

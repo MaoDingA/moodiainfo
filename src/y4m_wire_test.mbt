@@ -36,7 +36,7 @@ fn y4mw_video(r : @moodiainfo.Report) -> @moodiainfo.VideoTrack raise {
 }
 
 ///|
-async test "y4m 接线·真实流头：320×240、25/1、逐行、4:2:0；位深 / 编码 / 时长 / 码率空；轨号 1" {
+async test "y4m 接线·真实流头：320×240、25/1、逐行、4:2:0；编码 rawvideo；位深 / 时长 / 码率空；轨号 1" {
   let data = y4mw_real()
   let r = y4mw_probe(data)
   assert_eq(r.container, @moodiainfo.Container::Y4m)
@@ -48,7 +48,7 @@ async test "y4m 接线·真实流头：320×240、25/1、逐行、4:2:0；位深
   assert_eq(v.interlaced, Some(false))
   assert_eq(v.chroma_subsampling, Some(@moodiainfo.ChromaFormat::Yuv420))
   assert_eq(v.bit_depth, None)
-  assert_eq((v.codec, v.codec_id), (None, None))
+  assert_eq((v.codec, v.codec_id), (Some("rawvideo"), None))
   assert_eq((v.duration, v.playback_duration, v.bitrate), (None, None, None))
   assert_eq((v.rotation, v.color), (None, None))
   assert_eq((r.duration, r.bitrate), (None, None))
@@ -58,7 +58,7 @@ async test "y4m 接线·真实流头：320×240、25/1、逐行、4:2:0；位深
   assert_true(j.contains("\"duration\":null,\"bitrate\":null"))
   assert_true(
     j.contains(
-      "\"kind\":\"video\",\"id\":1,\"codec\":null,\"codec_id\":null,\"title\":null,\"language\":null",
+      "\"kind\":\"video\",\"id\":1,\"codec\":\"rawvideo\",\"codec_id\":null,\"title\":null,\"language\":null",
     ),
   )
   assert_true(

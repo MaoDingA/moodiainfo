@@ -256,6 +256,8 @@ fn flac_report(
           sample_rate,
           bit_depth: Some(si.bits),
           samples,
+          created: None,
+          modified: None,
         }),
       )
     }
@@ -269,5 +271,9 @@ fn flac_report(
     tags: layout.tags,
     tracks,
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }

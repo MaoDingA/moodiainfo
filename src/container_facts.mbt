@@ -153,6 +153,11 @@ fn cf_video(
     rotation,
     interlaced,
     sampling: None,
+    profile: None,
+    level: None,
+    tier: None,
+    created: None,
+    modified: None,
   }
 }
 
@@ -184,6 +189,8 @@ fn cf_audio(
     sample_rate,
     bit_depth,
     samples,
+    created: None,
+    modified: None,
   }
 }
 
@@ -205,6 +212,8 @@ fn cf_subtitle(
     duration: None,
     playback_duration: None,
     bitrate: None,
+    created: None,
+    modified: None,
   }
 }
 
@@ -245,5 +254,9 @@ fn cf_empty_report(
     tags,
     tracks: [],
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }

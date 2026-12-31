@@ -779,6 +779,10 @@ fn ac3_report(
       tags: layout.tags,
       tracks,
       chapters: [],
+      profile: None,
+      is_streamable: None,
+      created: None,
+      modified: None,
     }
   }
   guard layout.chain is Some(chain) else {
@@ -790,6 +794,10 @@ fn ac3_report(
       tags: layout.tags,
       tracks,
       chapters: [],
+      profile: None,
+      is_streamable: None,
+      created: None,
+      modified: None,
     }
   }
   if chain.frames >= 2L ||
@@ -820,6 +828,8 @@ fn ac3_report(
         sample_rate: Some(first.sample_rate.to_int()),
         bit_depth: None,
         samples,
+        created: None,
+        modified: None,
       }),
     )
   }
@@ -831,6 +841,10 @@ fn ac3_report(
     tags: layout.tags,
     tracks,
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }
 

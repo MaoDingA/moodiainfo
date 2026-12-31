@@ -61,7 +61,7 @@ fn tmh_pes_packets() -> Bytes raise {
 }
 
 ///|
-async test "ts_mpa1 CLI 文本与 JSON：TS 188、PMT 0x03 → 音频轨 mpeg1audio / stream_type 0x03，「采样率：44100 Hz」「声道数：2」；JSON sample_rate 44100 / channels 2；无时长 / 码率" {
+async test "ts_mpa1 CLI 文本与 JSON：TS 188、PMT 0x03 → 音频轨 mp1 / stream_type 0x03，「采样率：44100 Hz」「声道数：2」；JSON sample_rate 44100 / channels 2；无时长 / 码率" {
   let f = tsc_null_packet() +
     tsc_psi_packet(0x0000, tsa_pat()) +
     tsc_psi_packet(0x0100, tmh_pmt()) +
@@ -70,7 +70,7 @@ async test "ts_mpa1 CLI 文本与 JSON：TS 188、PMT 0x03 → 音频轨 mpeg1au
   assert_eq(r.tracks.length(), 1)
   let t = text_report("mpa.ts", r)
   assert_true(t.contains("容器：MPEG-TS"), msg=t)
-  assert_true(t.contains("编码：mpeg1audio"), msg=t)
+  assert_true(t.contains("编码：mp1"), msg=t)
   assert_true(t.contains("stream_type 0x03"), msg=t)
   assert_true(t.contains("采样率：44100 Hz"), msg=t)
   assert_true(t.contains("声道数：2"), msg=t)

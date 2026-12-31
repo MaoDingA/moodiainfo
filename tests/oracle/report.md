@@ -7,17 +7,17 @@
 
 | 类别 | 核心 相等/可验证 | 长尾 相等/可验证 | 未定 相等/可验证 | 全部 |
 |---|---|---|---|---|
-| container | 130/181 | 1/60 | 0/0 | 131/241 |
-| video | 150/215 | 0/132 | 0/0 | 150/347 |
-| audio | 83/132 | 8/158 | 0/0 | 91/290 |
-| subtitle | 4/6 | 1/13 | 0/0 | 5/19 |
+| container | 178/181 | 2/60 | 0/0 | 180/241 |
+| video | 211/215 | 21/132 | 0/0 | 232/347 |
+| audio | 117/132 | 8/158 | 0/0 | 125/290 |
+| subtitle | 6/6 | 1/13 | 0/0 | 7/19 |
 | chapter | 0/0 | 0/0 | 0/0 | 0/0 |
-| tags | 8/12 | 0/0 | 0/0 | 8/12 |
+| tags | 11/12 | 0/0 | 0/0 | 11/12 |
 | output | — | — | — | 无样本（未验证） |
 | unmapped | — | — | — | 0（语料里出现的键都已登记进 mapping.tsv） |
-| **合计** | **375/546** | 10/363 | 0/0 | **385/909** |
+| **合计** | **523/546** | 32/363 | 0/0 | **555/909** |
 
-结果分布（全部）：{'extra': 43, 'na': 1075, 'equal': 385, 'missing': 484, 'diff': 19, 'pending': 21}
+结果分布（全部）：{'extra': 47, 'na': 1071, 'equal': 555, 'diff': 21, 'missing': 333}
 
 ## 未接通的字段（按出现次数；样本级原因见上）
 
@@ -32,34 +32,22 @@
 | 12 | container | General | `HeaderSize` | `-` |
 | 12 | container | General | `DataSize` | `-` |
 | 12 | container | General | `FooterSize` | `-` |
-| 12 | container | General | `IsStreamable` | `-` |
-| 12 | container | General | `Encoded_Date` | `-` |
-| 12 | container | General | `Tagged_Date` | `-` |
 | 12 | audio | Audio | `BitRate_Mode` | `-` |
 | 12 | audio | Audio | `ChannelPositions` | `-` |
 | 12 | audio | Audio | `ChannelLayout` | `-` |
-| 12 | audio | Audio | `SamplingCount` | `-` |
 | 12 | audio | Audio | `StreamSize` | `-` |
 | 12 | audio | Audio | `Default` | `-` |
 | 12 | audio | Audio | `AlternateGroup` | `-` |
-| 12 | audio | Audio | `Encoded_Date` | `-` |
-| 12 | audio | Audio | `Tagged_Date` | `-` |
-| 11 | video | Video | `Format_Profile` | `-` |
 | 11 | video | Video | `PixelAspectRatio` | `-` |
 | 11 | video | Video | `DisplayAspectRatio` | `track.pixel_aspect_ratio` |
-| 11 | video | Video | `FrameRate_Mode` | `-` |
 | 11 | video | Video | `ColorSpace` | `-` |
 | 11 | video | Video | `StreamSize` | `-` |
 | 11 | video | Video | `Encoded_Library` | `-` |
-| 11 | video | Video | `Encoded_Date` | `-` |
-| 11 | video | Video | `Tagged_Date` | `-` |
-| 10 | video | Video | `Format_Level` | `-` |
 | 10 | audio | Audio | `Format_AdditionalFeatures` | `-` |
 | 10 | audio | Audio | `Format_Settings_SBR` | `-` |
 | 10 | audio | Audio | `SamplesPerFrame` | `-` |
 | 10 | audio | Audio | `FrameRate` | `track.samples_per_frame` |
 | 10 | audio | Audio | `FrameCount` | `-` |
-| 9 | container | General | `Format_Profile` | `-` |
 | 9 | video | Video | `Encoded_Library_Name` | `-` |
 | 9 | video | Video | `Encoded_Library_Version` | `-` |
 | 9 | video | Video | `Encoded_Library_Settings` | `-` |
@@ -69,23 +57,14 @@
 | 8 | video | Video | `Format_Settings_CABAC` | `-` |
 | 8 | video | Video | `Format_Settings_RefFrames` | `-` |
 | 4 | container | General | `OverallBitRate_Mode` | `-` |
-| 4 | tags | General | `Encoded_Application` | `tags[tag:©too].value` |
-| 3 | video | Video | `ScanType` | `track.interlaced` |
 | 3 | container | General | `CodecID_Version` | `-` |
 | 2 | video | Video | `FrameRate_Minimum` | `-` |
 | 2 | video | Video | `FrameRate_Maximum` | `-` |
 | 2 | video | Video | `Format_Version` | `-` |
 | 2 | video | Video | `BitRate_Mode` | `-` |
-| 2 | video | Video | `ChromaSubsampling` | `track.chroma_subsampling` |
-| 1 | video | Video | `Format_Tier` | `-` |
-| 1 | video | Video | `colour_range` | `track.color.full_range` |
 | 1 | video | Video | `Format_Commercial_IfAny` | `-` |
-| 1 | video | Video | `BitDepth` | `track.bit_depth` |
 | 1 | video | Video | `colour_description_present` | `track.color` |
-| 1 | container | Other | `Language` | `track.language` |
 | 1 | container | Other | `Default` | `-` |
-| 1 | container | Other | `extra.Encoded_Date` | `-` |
-| 1 | container | Other | `extra.Tagged_Date` | `-` |
 | 1 | video | Video | `Delay` | `-` |
 | 1 | video | Video | `Delay_DropFrame` | `-` |
 | 1 | video | Video | `Delay_Settings` | `-` |
@@ -105,17 +84,13 @@
 | 1 | subtitle | Text | `Default` | `-` |
 | 1 | subtitle | Text | `Forced` | `-` |
 | 1 | subtitle | Text | `AlternateGroup` | `-` |
-| 1 | subtitle | Text | `Encoded_Date` | `-` |
-| 1 | subtitle | Text | `Tagged_Date` | `-` |
 | 1 | audio | Audio | `BitRate` | `track.bitrate` |
+| 1 | tags | General | `Encoded_Application` | `tags[tag:©too|©swr|WritingApp|vendor].value` |
 
 ## 待核（MediaInfo 报了、含义没核清；进分母，不给相等）
 
 | 次数 | 类别 | MI 轨 | MI 字段 | 我们的字段 |
 |---|---|---|---|---|
-| 10 | video | Video | `Sampled_Width` | `-` |
-| 10 | video | Video | `Sampled_Height` | `-` |
-| 1 | container | Other | `TimeCode_Stripped` | `track.flags` |
 
 ## 差异登记（两边都有、值不同）
 
@@ -129,11 +104,13 @@
 | fmp4_frag.mp4 | Video | `FrameRate` | 24.712 | 25.000 | 三位小数；30000/1001 显示 29.970 |
 | fmp4_frag.mp4 | Audio | `CodecID` | mp4a-40-2 | mp4a | MI 在 mp4a 后面拼 esds 的 objectType（mp4a-40-2），我们 codec_id 只放采样描述类型，差异登记 |
 | fmp4_frag.mp4 | Audio | `BitRate` | 69000 | 69734 | MI 多由流大小 / 时长算出（分片 AAC 一例报 69000）；我们按样本载荷 × 8 ÷ 源时长计算（同例 69734）；只列数、不归因 |
+| fmp4_frag.mp4 | Audio | `SamplingCount` | 89214 | 89224 | 每声道采样数：ISO 音轨由可靠播放时长 × 采样率换算（MediaInfo 用毫秒截断后的 Duration 乘采样率，精确值与之差几采样时登记差异）；其它容器按容器证出的原始计数 |
 | fmp4_sep_moof.mp4 | General | `OverallBitRate` | 388757 | 388703 | MI 由 FileSize/Duration 算出；我们的 bitrate 按文件字节数 × 8 ÷ 时长计算（实测值，不取文件声明值）；两者口径不同的行只列数、不归因 |
 | fmp4_sep_moof.mp4 | Video | `BitRate` | 308437 | 308441 | MI 多由流大小 / 时长算出；我们按样本载荷 × 8 ÷ 源时长计算（实测值，不取文件声明值）；不同的行只列数、不归因 |
 | fmp4_sep_moof.mp4 | Video | `FrameRate` | 24.712 | 25.000 | 三位小数；30000/1001 显示 29.970 |
 | fmp4_sep_moof.mp4 | Audio | `CodecID` | mp4a-40-2 | mp4a | MI 在 mp4a 后面拼 esds 的 objectType（mp4a-40-2），我们 codec_id 只放采样描述类型，差异登记 |
 | fmp4_sep_moof.mp4 | Audio | `BitRate` | 69000 | 69734 | MI 多由流大小 / 时长算出（分片 AAC 一例报 69000）；我们按样本载荷 × 8 ÷ 源时长计算（同例 69734）；只列数、不归因 |
+| fmp4_sep_moof.mp4 | Audio | `SamplingCount` | 89214 | 89224 | 每声道采样数：ISO 音轨由可靠播放时长 × 采样率换算（MediaInfo 用毫秒截断后的 Duration 乘采样率，精确值与之差几采样时登记差异）；其它容器按容器证出的原始计数 |
 | timecode_mov_qt.mov | Audio | `CodecID` | mp4a-40-2 | mp4a | MI 在 mp4a 后面拼 esds 的 objectType（mp4a-40-2），我们 codec_id 只放采样描述类型，差异登记 |
 | subs_mov_text_mp4.mp4 | Audio | `CodecID` | mp4a-40-2 | mp4a | MI 在 mp4a 后面拼 esds 的 objectType（mp4a-40-2），我们 codec_id 只放采样描述类型，差异登记 |
 | trunc_mdat_last_byte.mp4 | Audio | `CodecID` | mp4a-40-2 | mp4a | MI 在 mp4a 后面拼 esds 的 objectType（mp4a-40-2），我们 codec_id 只放采样描述类型，差异登记 |
@@ -154,6 +131,10 @@
 | 2 | video | Video | `FrameRate_Num` | `track.frame_rate` |
 | 2 | video | Video | `FrameRate_Den` | `track.frame_rate` |
 | 2 | audio | Audio | `Compression_Mode` | `track.codec` |
+| 1 | video | Video | `colour_description_present` | `track.color` |
+| 1 | video | Video | `Sampled_Width` | `track.width` |
+| 1 | video | Video | `Sampled_Height` | `track.height` |
+| 1 | video | Video | `BitDepth` | `track.bit_depth` |
 
 ## 未验证（没样本；不进分母）
 
@@ -167,7 +148,7 @@
 | 层 | 类别 | MI 轨 | MI 字段 | 我们的字段 | 可比次数 | 结果 |
 |---|---|---|---|---|---|---|
 | core | container | General | `Format` | `container.label` | 12 | equal=11，diff=1 |
-| core | container | General | `Format_Profile` | `-` | 9 | missing=9 |
+| core | container | General | `Format_Profile` | `profile` | 9 | equal=9 |
 | core | container | General | `CodecID` | `container.brands[0]` | 12 | equal=12 |
 | longtail | container | General | `CodecID_Version` | `-` | 3 | missing=3 |
 | core | container | General | `CodecID_Compatible` | `container.brands` | 12 | equal=12 |
@@ -183,9 +164,9 @@
 | longtail | container | General | `HeaderSize` | `-` | 12 | missing=12 |
 | longtail | container | General | `DataSize` | `-` | 12 | missing=12 |
 | longtail | container | General | `FooterSize` | `-` | 12 | missing=12 |
-| core | container | General | `IsStreamable` | `-` | 12 | missing=12 |
-| core | container | General | `Encoded_Date` | `-` | 12 | missing=12 |
-| core | container | General | `Tagged_Date` | `-` | 12 | missing=12 |
+| core | container | General | `IsStreamable` | `is_streamable` | 12 | equal=12 |
+| core | container | General | `Encoded_Date` | `created` | 12 | equal=12 |
+| core | container | General | `Tagged_Date` | `modified` | 12 | equal=12 |
 | core | container | * | `@type` | `track.kind` | 25 | equal=25 |
 | core | container | Other | `Type` | `track.kind` | 1 | equal=1 |
 | core | container | Other | `Format` | `track.codec` | 1 | equal=1 |
@@ -197,18 +178,18 @@
 | core | container | Other | `FrameCount` | `track.frame_count` | 1 | equal=1 |
 | core | container | Other | `TimeCode_FirstFrame` | `track.start_frame` | 1 | equal=1 |
 | longtail | container | Other | `TimeCode_LastFrame` | `track.start_frame` | 1 | equal=1 |
-| longtail（待核） | container | Other | `TimeCode_Stripped` | `track.flags` | 1 | pending=1 |
-| core | container | Other | `Language` | `track.language` | 1 | missing=1 |
+| longtail | container | Other | `TimeCode_Stripped` | `track.frame_count` | 1 | equal=1 |
+| core | container | Other | `Language` | `track.language` | 1 | equal=1 |
 | longtail | container | Other | `Default` | `-` | 1 | missing=1 |
-| core | container | Other | `extra.Encoded_Date` | `-` | 1 | missing=1 |
-| core | container | Other | `extra.Tagged_Date` | `-` | 1 | missing=1 |
+| core | container | Other | `extra.Encoded_Date` | `track.created` | 1 | equal=1 |
+| core | container | Other | `extra.Tagged_Date` | `track.modified` | 1 | equal=1 |
 | core | video | Video | `ID` | `track.id` | 11 | equal=11 |
 | core | video | Video | `Format` | `track.codec` | 11 | equal=11 |
 | longtail | video | Video | `Format_Commercial_IfAny` | `-` | 1 | missing=1 |
 | longtail | video | Video | `Format_Version` | `-` | 2 | missing=2 |
-| core | video | Video | `Format_Profile` | `-` | 11 | missing=11 |
-| core | video | Video | `Format_Level` | `-` | 10 | missing=10 |
-| longtail | video | Video | `Format_Tier` | `-` | 1 | missing=1 |
+| core | video | Video | `Format_Profile` | `track.profile` | 11 | equal=11 |
+| core | video | Video | `Format_Level` | `track.level` | 10 | equal=10 |
+| longtail | video | Video | `Format_Tier` | `track.tier` | 1 | equal=1 |
 | longtail | video | Video | `Format_Settings_CABAC` | `-` | 8 | missing=8 |
 | longtail | video | Video | `Format_Settings_RefFrames` | `-` | 8 | missing=8 |
 | core | video | Video | `CodecID` | `track.codec_id` | 11 | equal=11 |
@@ -217,12 +198,12 @@
 | longtail | video | Video | `BitRate_Mode` | `-` | 2 | missing=2 |
 | core | video | Video | `Width` | `track.width` | 11 | equal=11 |
 | core | video | Video | `Height` | `track.height` | 11 | equal=11 |
-| longtail（待核） | video | Video | `Sampled_Width` | `-` | 10 | pending=10 |
-| longtail（待核） | video | Video | `Sampled_Height` | `-` | 10 | pending=10 |
+| longtail | video | Video | `Sampled_Width` | `track.width` | 10 | equal=10 |
+| longtail | video | Video | `Sampled_Height` | `track.height` | 10 | equal=10 |
 | longtail | video | Video | `PixelAspectRatio` | `-` | 11 | missing=11 |
 | longtail | video | Video | `DisplayAspectRatio` | `track.pixel_aspect_ratio` | 11 | missing=11 |
 | core | video | Video | `Rotation` | `track.rotation` | 11 | equal=11 |
-| core | video | Video | `FrameRate_Mode` | `-` | 11 | missing=11 |
+| core | video | Video | `FrameRate_Mode` | `track.sampling.constant_interval` | 11 | equal=11 |
 | core | video | Video | `FrameRate` | `track.frame_rate` | 11 | equal=9，diff=2 |
 | core | video | Video | `FrameRate_Num` | `track.frame_rate` | 9 | equal=9 |
 | core | video | Video | `FrameRate_Den` | `track.frame_rate` | 9 | equal=9 |
@@ -230,17 +211,17 @@
 | longtail | video | Video | `FrameRate_Maximum` | `-` | 2 | missing=2 |
 | core | video | Video | `FrameCount` | `track.sampling.samples` | 11 | equal=11 |
 | longtail | video | Video | `ColorSpace` | `-` | 11 | missing=11 |
-| core | video | Video | `ChromaSubsampling` | `track.chroma_subsampling` | 11 | equal=9，missing=2 |
-| core | video | Video | `BitDepth` | `track.bit_depth` | 10 | equal=9，missing=1 |
-| core | video | Video | `ScanType` | `track.interlaced` | 11 | equal=8，missing=3 |
+| core | video | Video | `ChromaSubsampling` | `track.chroma_subsampling` | 11 | equal=11 |
+| core | video | Video | `BitDepth` | `track.bit_depth` | 10 | equal=10 |
+| core | video | Video | `ScanType` | `track.interlaced` | 11 | equal=11 |
 | longtail | video | Video | `StreamSize` | `-` | 11 | missing=11 |
 | longtail | video | Video | `Encoded_Library` | `-` | 11 | missing=11 |
 | longtail | video | Video | `Encoded_Library_Name` | `-` | 9 | missing=9 |
 | longtail | video | Video | `Encoded_Library_Version` | `-` | 9 | missing=9 |
 | longtail | video | Video | `Encoded_Library_Settings` | `-` | 9 | missing=9 |
-| core | video | Video | `Encoded_Date` | `-` | 11 | missing=11 |
-| core | video | Video | `Tagged_Date` | `-` | 11 | missing=11 |
-| core | video | Video | `colour_range` | `track.color.full_range` | 1 | missing=1 |
+| core | video | Video | `Encoded_Date` | `track.created` | 11 | equal=11 |
+| core | video | Video | `Tagged_Date` | `track.modified` | 11 | equal=11 |
+| core | video | Video | `colour_range` | `track.color.full_range` | 1 | equal=1 |
 | core | video | Video | `colour_primaries` | `track.color.primaries` | 0 |  |
 | core | video | Video | `transfer_characteristics` | `track.color.transfer` | 0 |  |
 | core | video | Video | `matrix_coefficients` | `track.color.matrix` | 0 |  |
@@ -266,7 +247,7 @@
 | longtail | audio | Audio | `ChannelLayout_Original` | `-` | 1 | missing=1 |
 | longtail | audio | Audio | `SamplesPerFrame` | `-` | 10 | missing=10 |
 | core | audio | Audio | `SamplingRate` | `track.sample_rate` | 12 | equal=12 |
-| core | audio | Audio | `SamplingCount` | `-` | 12 | missing=12 |
+| core | audio | Audio | `SamplingCount` | `track.samples` | 12 | equal=10，diff=2 |
 | longtail | audio | Audio | `FrameRate` | `track.samples_per_frame` | 10 | missing=10 |
 | longtail | audio | Audio | `FrameCount` | `-` | 10 | missing=10 |
 | core | audio | Audio | `Compression_Mode` | `track.codec` | 10 | equal=10 |
@@ -274,8 +255,8 @@
 | longtail | audio | Audio | `StreamSize` | `-` | 12 | missing=12 |
 | longtail | audio | Audio | `Default` | `-` | 12 | missing=12 |
 | longtail | audio | Audio | `AlternateGroup` | `-` | 12 | missing=12 |
-| core | audio | Audio | `Encoded_Date` | `-` | 12 | missing=12 |
-| core | audio | Audio | `Tagged_Date` | `-` | 12 | missing=12 |
+| core | audio | Audio | `Encoded_Date` | `track.created` | 12 | equal=12 |
+| core | audio | Audio | `Tagged_Date` | `track.modified` | 12 | equal=12 |
 | longtail | audio | Audio | `Delay` | `-` | 1 | missing=1 |
 | longtail | audio | Audio | `Delay_DropFrame` | `-` | 1 | missing=1 |
 | longtail | audio | Audio | `Video_Delay` | `-` | 1 | missing=1 |
@@ -296,9 +277,9 @@
 | longtail | subtitle | Text | `Default` | `-` | 1 | missing=1 |
 | longtail | subtitle | Text | `Forced` | `-` | 1 | missing=1 |
 | longtail | subtitle | Text | `AlternateGroup` | `-` | 1 | missing=1 |
-| core | subtitle | Text | `Encoded_Date` | `-` | 1 | missing=1 |
-| core | subtitle | Text | `Tagged_Date` | `-` | 1 | missing=1 |
-| core | tags | General | `Encoded_Application` | `tags[tag:©too].value` | 12 | equal=8，missing=4 |
+| core | subtitle | Text | `Encoded_Date` | `track.created` | 1 | equal=1 |
+| core | subtitle | Text | `Tagged_Date` | `track.modified` | 1 | equal=1 |
+| core | tags | General | `Encoded_Application` | `tags[tag:©too|©swr|WritingApp|vendor].value` | 12 | equal=11，missing=1 |
 | longtail | tags | General | `Encoded_Library` | `-` | 0 |  |
 | core | chapter | Menu | `ID` | `track.id` | 0 |  |
 | core | chapter | Menu | `Format` | `track.codec` | 0 |  |
@@ -308,8 +289,8 @@
 | longtail | chapter | Menu | `extra.Menu_For` | `-` | 0 |  |
 | core | chapter | Menu | `extra._HH_MM_SS_mmm` | `chapters[]` | 0 |  |
 | longtail | chapter | Menu | `extra.BitRate_Mode` | `-` | 0 |  |
-| core | chapter | Menu | `extra.Encoded_Date` | `-` | 0 |  |
-| core | chapter | Menu | `extra.Tagged_Date` | `-` | 0 |  |
+| core | chapter | Menu | `extra.Encoded_Date` | `track.created` | 0 |  |
+| core | chapter | Menu | `extra.Tagged_Date` | `track.modified` | 0 |  |
 
 小计：核心 546，长尾 363，未定 0，全部 909。
 
@@ -329,11 +310,8 @@
 
 ### status=pending：已报但含义没核清，进分母、不给相等
 
-- Other.`TimeCode_Stripped`：语料上 1 次 —— 待核：tmcd 标志位含义（Apple 规范）没核清；核过前按可见缺口计，不给相等、不算无样本
-- Video.`Sampled_Width`：语料上 10 次 —— 待核：本语料里和 Width 相同，clap（清 aperture）场景没样本；核过前按可见缺口计，不拿 width 冒充相等
-- Video.`Sampled_Height`：语料上 10 次 —— 待核：同上
 
-小计 21 次。以前按「未验证」单列、不进分母，会让满分虚高；现在是可见缺口。（之前报的 23 次多算了 2 次：旧逻辑在 MediaInfo 没报这个字段的样本上也记了一次未验证，现在只在它真报了时记待核。）
+小计 0 次：mapping.tsv 里没有 status=pending 的行——原来待核的三行（时间码样本表是否无冗余、采样宽度 / 高度）含义核清后都已转 map，按各自字段比对。
 
 ### 历史基线与当前分母（同一批 14 个样本；前两行仅为历史）
 
@@ -341,7 +319,7 @@
 |---|---|---|---|---|
 | 历史：第 1 轮基线（无 JSON 输出） | 只按语料出现的键映射，31 项排除、6 项未验证不进分母 | 0/521 | 0/313 | 0/834 |
 | 历史：官方全表守门（无 JSON 输出） | 语料出现未登记的键按漏报计，补 4 个键；章节键改正 | 0/522 | 0/318 | 0/840 |
-| 当前口径分母 | 口径校正：11 项技术事实回归分母、3 项改待核进分母、未映射键层级「未定」 | 546 | 363 | 909 |
+| 当前口径分母 | 口径校正：11 项技术事实回归分母、原 3 项待核核清后转 map、未映射键层级「未定」 | 546 | 363 | 909 |
 
 旧基线记录保留不改，数字只增不减：每次口径变化都把之前被排除的事实请回分母，所以覆盖率不会因为改口径而变高。
 
@@ -349,14 +327,14 @@
 
 未接通 = 我们的 JSON 整个拿不到（命令失败、输出不是 JSON、CLI 还没接），样本级原因在报告开头；正常漏报 = 我们的 JSON 有、这个字段没有。两种都进分母，分开列是为了看清楚缺口在哪一层。
 
-### 缺样本 / 没报（na）：1075 次
+### 缺样本 / 没报（na）：1071 次
 
 MediaInfo 在该样本上没报这个字段（没有章节轨、ProRes 没有 Format_Level…）。既不算相等也不算漏报。章节的键格式已在本地用 ffmpeg 造的 2 章节 MP4/MOV 上核过（样本不入库，造法见 README），语料补了章节样本这些行就从 na 变成可比。
 
 ### 官方参数表对账（四个口径分开数，再桥接）
 
 - 官方参数条目 **1825**（按 (流类型, 参数名) 逐条数；同名键在不同流类型里算不同条目） = 被规则覆盖 **159** + 没规则 **1666**。各流类型条目 / 已覆盖：General 360/31，Video 399/53，Audio 285/34，Text 305/20，Other 193/14，Image 182/1，Menu 101/6。
-- 映射规则 **168** 条（mapping.tsv 一行一条，同一条只数一次） = 进分母 map 141 + 待核 pending 3 + 排除 out_of_scope 24 + 没样本 unverified 0。
+- 映射规则 **168** 条（mapping.tsv 一行一条，同一条只数一次） = 进分母 map 144 + 待核 pending 0 + 排除 out_of_scope 24 + 没样本 unverified 0。
 - 桥接：覆盖条目的规则只有 **153** 条，却覆盖了 159 个条目，差 6 来自通配规则（mi_type=*，一条管所有流类型）：`*.StreamOrder` 覆盖 7 个条目。
 - 不在官方表里的运行时动态键 **15** 条规则（extra.*、@type、@typeorder、章节表），覆盖 0 个官方条目：`General.extra.ConformanceErrors`、`General.extra.IsTruncated`、`*.@type`、`Other.extra.Encoded_Date`、`Other.extra.Tagged_Date`、`Video.extra.CodecConfigurationBox`、`Audio.extra.Source_Delay`、`Audio.extra.Source_Delay_Source`、`Menu.@typeorder`、`Menu.extra.Menu_For`、`Menu.extra._HH_MM_SS_mmm`、`Menu.extra.BitRate_Mode`、`Menu.extra.BitRate_Mode_String`、`Menu.extra.Encoded_Date`、`Menu.extra.Tagged_Date`。
 - 重复规则：无。

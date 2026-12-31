@@ -29,7 +29,7 @@ async test "ADTS 文本报告与 JSON：两帧一致的 AAC LC——容器 ADTS�
   assert_true(json.contains("\"codec\":\"aac\",\"codec_id\":null"))
   assert_true(
     json.contains(
-      "\"duration\":null,\"playback_duration\":null,\"bitrate\":null,\"channels\":2,\"sample_rate\":44100",
+      "\"duration\":null,\"playback_duration\":null,\"bitrate\":null,\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":44100",
     ),
   )
 }

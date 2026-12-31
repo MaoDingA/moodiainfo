@@ -33,6 +33,11 @@ test "完整音视频报告：精确帧率、色彩、源和播放时长、原�
         interlaced: Some(false),
         // mp4_timing1：0.5 起视频轨多一个可选键；本例没有采样表 → None（不出「采样计时」行）
         sampling: None,
+        profile: None,
+        level: None,
+        tier: None,
+        created: None,
+        modified: None,
       }),
       Audio({
         id: 9,
@@ -47,8 +52,14 @@ test "完整音视频报告：精确帧率、色彩、源和播放时长、原�
         sample_rate: Some(48000),
         bit_depth: Some(24),
         samples: None,
+        created: None,
+        modified: None,
       }),
     ],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
   inspect(
     text_report("示例.mov", report),
@@ -95,6 +106,8 @@ test "其他轨种、重复标签和开放章节：保留零值，转义控制�
         duration: Some({ units: 12, timescale: 1, }),
         playback_duration: None,
         bitrate: None,
+        created: None,
+        modified: None,
       }),
       Data({
         id: 2,
@@ -106,6 +119,8 @@ test "其他轨种、重复标签和开放章节：保留零值，转义控制�
         playback_duration: None,
         bitrate: None,
         handler: Some("a\rbc"),
+        created: None,
+        modified: None,
       }),
       Timecode({
         id: 3,
@@ -122,6 +137,8 @@ test "其他轨种、重复标签和开放章节：保留零值，转义控制�
         frame_count: Some(60),
         flags: Some(0),
         mxf: None,
+        created: None,
+        modified: None,
       }),
       Chapter({
         id: 4,
@@ -132,8 +149,14 @@ test "其他轨种、重复标签和开放章节：保留零值，转义控制�
         duration: None,
         playback_duration: None,
         bitrate: None,
+        created: None,
+        modified: None,
       }),
     ],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
   inspect(
     text_report("a\tb", report),
@@ -166,6 +189,10 @@ test "空报告没有轨道信息，不推算时长和码率" {
     tracks: [],
     tags: [],
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
   inspect(
     text_report("empty", report),
@@ -210,6 +237,8 @@ fn mxf_tc_track(
       origin,
       segments,
     }),
+    created: None,
+    modified: None,
   })
 }
 
@@ -230,6 +259,10 @@ test "MXF 时间码：材料包 / 源包同号两轨（都是 #1）、编辑率 
         { start_frame: 0L, base: 25, drop_frame: false, duration_units: 50L, },
       ]),
     ],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
   inspect(
     text_report("tc.mxf", report),
@@ -282,6 +315,10 @@ test "MXF 时间码：非连续多段、负起始帧与超 2^53 起始帧原样�
         ],
       ),
     ],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
   inspect(
     text_report("seg.mxf", report),
@@ -314,6 +351,10 @@ test "MXF 时间码：换行 / 终端控制字符注入到包角色与 Instance 
         segments=[],
       ),
     ],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
   inspect(
     text_report("inj.mxf", report),
@@ -353,6 +394,8 @@ test "MP4 时间码不变：mxf 留空 → 文本与以前逐字相同、不出�
         frame_count: Some(48),
         flags: Some(0),
         mxf: None,
+        created: None,
+        modified: None,
       }),
       Timecode({
         id: 5,
@@ -382,8 +425,14 @@ test "MP4 时间码不变：mxf 留空 → 文本与以前逐字相同、不出�
             },
           ],
         }),
+        created: None,
+        modified: None,
       }),
     ],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
   inspect(
     text_report("mix.mov", mp4),

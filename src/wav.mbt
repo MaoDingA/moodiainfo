@@ -710,6 +710,8 @@ fn wav_report(
           sample_rate,
           bit_depth: wav_bit_depth(fmt),
           samples,
+          created: None,
+          modified: None,
         }),
       )
     }
@@ -723,5 +725,9 @@ fn wav_report(
     tags: layout.tags,
     tracks,
     chapters: [],
+    profile: None,
+    is_streamable: None,
+    created: None,
+    modified: None,
   }
 }

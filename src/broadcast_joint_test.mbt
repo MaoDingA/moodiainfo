@@ -34,13 +34,13 @@ fn bj_tags(r : @moodiainfo.Report) -> Array[String] {
 }
 
 ///|
-async test "GXF 最小 map + EOS：容器 GXF、JSON kind gxf、0 轨（不算已读轨）、schema 0.4" {
+async test "GXF 最小 map + EOS：容器 GXF、JSON kind gxf、0 轨（不算已读轨）、schema 1.0" {
   let r = bj_probe(bj_gxf_map() + bj_gxf_eos())
   assert_eq(r.container, Gxf)
   assert_eq(r.container.label(), "GXF")
   assert_eq(r.tracks.length(), 0)
   let j = r.to_json_string()
-  assert_true(j.contains("\"schema_version\": \"0.5\""), msg=j)
+  assert_true(j.contains("\"schema_version\": \"1.0\""), msg=j)
   assert_true(j.contains("\"kind\": \"gxf\""), msg=j)
   assert_true(j.contains("\"label\": \"GXF\""), msg=j)
 }

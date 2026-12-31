@@ -38,13 +38,16 @@ test "iso_bit：用除法判某一位" {
 }
 
 ///|
-test "iso_language：3×5 位映射字母，越界或含 0 返回 und" {
+test "iso_language：3×5 位映射字母；小于 0x400 按 QuickTime 旧式语言码表（0 = eng）；越界或空项返回 und" {
   // "eng" = 5*1024 + 14*32 + 7 = 5575
   assert_eq(iso_language(5575), "eng")
   // mdhd 里的 0x55C4 = 21956 → u(21) n(14) d(4)，本身就是合法 "und"
   assert_eq(iso_language(21956), "und")
-  assert_eq(iso_language(0), "und") // 全 0
-  assert_eq(iso_language(27 * 1024), "und") // 首位 27 超 26
+  assert_eq(iso_language(0x7FFF), "und") // 语言未定
+  assert_eq(iso_language(0), "eng") // QuickTime 旧式码 0 = English
+  assert_eq(iso_language(1), "fre") // QuickTime 旧式码 1 = French
+  assert_eq(iso_language(95), "und") // QuickTime 旧式码 95 保留为空
+  assert_eq(iso_language(27 * 1024), "und") // 打包码首位 27 超 26
 }
 
 ///|
@@ -151,6 +154,8 @@ fn wb_trak(id : Int32, identity : Bool, m : MdiaInfo) -> TrakInfo {
     id,
     identity,
     info: m,
+    created: -1L,
+    modified: -1L,
     elst_present: false,
     elst_ok: false,
     elst: [],
