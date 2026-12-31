@@ -716,11 +716,13 @@ async test "te3-5）跨读窗（真实读请求：嗅探 16 / 首窗 512 / 第�
     " reqs=" +
     tp3_reqs_short(rs),
   )
-  assert_eq(rs.calls, 3)
+  // PSI 齐后仍有本质流要统计载荷 → 短读 reader 每次只得 1000、按整包前进 940，一直读到文件尾（40 次）
+  assert_eq(rs.calls, 40)
   assert_eq(rs.log[2], (376L, 12032, 1000), msg="第三次读实收 1000")
+  // 继续读到尾：第三版首节与之后的包都收到 → 三条轨的事实齐
   assert_eq(
     tp3_facts(r2),
-    "tracks 3 110=48000/2 210=none/none 310=none/none scan=-",
+    "tracks 2 110=48000/2 210=absent 310=48000/2 scan=-",
     msg="按真实收到的整包判定",
   )
   let rd : TseIoReader = { data: fa, fail_from: 12408L, calls: 0, }

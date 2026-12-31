@@ -128,7 +128,7 @@ async test "ps_audio_clock 正例·完整无结束码、恰在文件边界结束
   assert_eq(psk_clock(r), (Some(96768L), Some(96768L), Some(48000L)))
   assert_eq(
     (a.playback_duration, a.bitrate, a.bit_depth, a.language, a.title),
-    (None, None, None, None, None),
+    (None, Some(192000L), None, None, None),
   )
   assert_eq(
     pst_tag(r, "ps_audio"),

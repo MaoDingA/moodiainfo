@@ -356,7 +356,7 @@ async test "tac3）阴性不借窗外字节：闭合起始码跨上限（4094，
 }
 
 ///|
-async test "tac4）短读与 Io：短读（每次 ≤1000）第三窗只得 1000 → 按既定策略到此为止，轨在、事实留空、不崩；第三读（376 起）抛 Io → probe 原样抛 ReaderError::Io" {
+async test "tac4）短读与 Io：短读（每次 ≤1000）第三窗只得 1000 → PSI 齐后仍读到尾、事实照常出；第三读（376 起）抛 Io → probe 原样抛 ReaderError::Io" {
   let pes = tac_pes(tac_payload(close_at=4088, total=4101), bounded=false)
   let (pkts, _) = tac_pkts(pes, cut=false)
   let f = tac_file(pkts, m2ts=false)
@@ -365,10 +365,13 @@ async test "tac4）短读与 Io：短读（每次 ≤1000）第三窗只得 1000
   println(
     "ET TAC4 short calls=\{rs.calls} third=\{rs.log[2].0}:\{rs.log[2].1}:\{rs.log[2].2} tracks=\{r.tracks.length()} \{tac_facts(r)}",
   )
-  assert_eq(rs.log.length(), 3)
+  // PSI 齐后仍有本质流要统计载荷 → 短读 reader 每次只得 1000、按整包前进 940，读到文件尾（15 次）；轨在、不崩
+  assert_eq(rs.log.length(), 15)
   assert_eq(rs.log[2], (376L, 11656, 1000))
+  assert_eq(rs.log[14].0 + rs.log[14].2.to_int64(), f.length().to_int64())
   assert_eq(r.tracks.length(), 1)
-  assert_eq(tac_facts(r), "0x0 color=absent fr=none")
+  // 读到尾 → PES 在文件尾闭合，SPS 完整 → 尺寸 / 色彩 / 帧率照常出
+  assert_eq(tac_facts(r), "64x64 color=1/1/1/false fr=10/1")
   let rd : TseIoReader = { data: f, fail_from: 376L, calls: 0, }
   try {
     ignore(@moodiainfo.probe(rd))

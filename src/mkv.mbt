@@ -840,6 +840,8 @@ priv struct MkvTrack {
   mut frame_rate_blocked : Bool
   /// FlagInterlaced 重复出现且语义不同（1 后 2 / 2 后 1）：分不清帧还是场，interlaced 留 None、帧率也不给（mkv_timing3）。
   mut interlaced_conflict : Bool
+  /// Cluster 载荷累计（mkv_cluster.mbt）；没读到块时是 None
+  mut payload : MkvTrackPayload?
   /// CodecPrivate 里可证的编码档位原值（AVC / HEVC 的 SPS、AV1 的序列头）；没有 → None。装报告时按 codec_id 换规范名
   mut grade : MkvGrade?
 }
@@ -909,6 +911,7 @@ fn mkv_track_default() -> MkvTrack {
     frame_rate: None,
     frame_rate_blocked: false,
     interlaced_conflict: false,
+    payload: None,
     grade: None,
   }
 }
@@ -1369,6 +1372,8 @@ priv enum MkvBodyKind {
   Tracks
   Tags
   Chapters
+  // Cluster 体（mkv_cluster.mbt）：只在 Info / Tracks 齐备后读，给载荷事实
+  Cluster
 }
 
 ///|
@@ -1433,6 +1438,11 @@ priv struct MkvPlan {
   mut chapter_elems : Int32
   /// 线性走里连续跳过的 Cluster 数；到上限就改按 SeekHead 跳或停。
   mut cluster_skips : Int32
+  /// Cluster 载荷事实是否完整（mkv_cluster.mbt）：全部 Cluster 都读全、没有跳过才是 true；
+  /// 体超上限 / 预算不足 / 截断 / Info 或 Tracks 之前就出现 Cluster / 有待跳条目时被跳过 → false，载荷事实不进报告
+  mut payload_complete : Bool
+  /// 已读入的 Cluster 体累计字节（上限 mkv_payload_total_cap）
+  mut payload_bytes : Int64
   /// 线性走被跳读打断的位置（绝对）；跳读完回到这里接着走。-1 表示没被打断过。
   mut walk_pos : Int64
   /// 文本字段总预算（字节）：标签、章节标题、Info Title 共用。
@@ -1487,6 +1497,8 @@ fn mkv_plan_new(file_size : Int64) -> MkvPlan {
     tag_elems: 0,
     chapter_elems: 0,
     cluster_skips: 0,
+    payload_complete: true,
+    payload_bytes: 0L,
     walk_pos: -1L,
     text_left: mkv_max_text_total,
     head_buf: b"",
@@ -1582,6 +1594,7 @@ fn mkv_body_cap(kind : MkvBodyKind) -> Int32 {
     Tracks => mkv_tracks_cap
     Tags => mkv_tags_cap
     Chapters => mkv_chapters_cap
+    Cluster => mkv_cluster_cap
   }
 }
 
@@ -1646,6 +1659,12 @@ fn mkv_feed(p : MkvPlan, got : Bytes) -> Unit {
         Tracks => mkv_parse_tracks(got, 0, got.length(), p.tracks)
         Tags => mkv_parse_tags(got, 0, got.length(), b.at, p)
         Chapters => mkv_parse_chapters(got, 0, got.length(), p)
+        Cluster => {
+          // 读到的体恰是声明的全部（没被上限裁短、底层没短读）才算完整；累计字节按实得计
+          p.payload_bytes = p.payload_bytes + got.length().to_int64()
+          let full = got.length().to_int64() == b.after - b.at
+          mkv_parse_cluster(got, 0, got.length(), p, full~)
+        }
       }
       if b.from_walk {
         p.pos = b.after
@@ -1768,6 +1787,30 @@ fn mkv_feed_walk(p : MkvPlan, hdr : Bytes) -> Unit {
         mkv_follow_next(p)
         return
       }
+      if h.id == mkv_id_cluster {
+        // Cluster 体：Info / Tracks 齐备、有需要载荷事实的轨、体长在单 Cluster 与累计上限内 → 读体
+        //（有界一次读，走预算；mkv_schedule_body 的 from_walk 读完接着线性走）。
+        // 还有待跳条目（Tags / Chapters / SeekHead）时先去跳读，但打断点记在这个 Cluster 的起点：跳读完回到这里
+        // 再读体，不把第一个 Cluster 跳掉；其它情形按声明跳过并记不完整（半截累计不进报告）
+        let body_len = end - body_at
+        let readable = p.have_info &&
+          p.have_tracks &&
+          mkv_wants_payload(p) &&
+          body_len > 0L &&
+          body_len <= mkv_cluster_cap.to_int64() &&
+          p.payload_bytes + body_len <= mkv_payload_total_cap
+        if readable && !mkv_has_pending_seek(p) {
+          mkv_schedule_body(p, Cluster, body_at, end, from_walk=true)
+          return
+        }
+        if readable && mkv_has_pending_seek(p) {
+          p.walk_pos = p.pos
+          mkv_follow_next(p)
+          return
+        }
+        p.payload_complete = false
+      }
+      // 已知尺寸的元素（Cluster 之外的 Cues / Void / 未知 ID，以及不读体的 Cluster）一律按声明跳过
       p.pos = end
       if h.id == mkv_id_cluster {
         p.cluster_skips = p.cluster_skips + 1
@@ -3159,7 +3202,7 @@ fn mkv_track_bps_lookup(
 
 ///|
 /// MKV 视频轨的编码档位 (profile, level, tier)：只按这条轨的 CodecID 用对应编码的规范名函数换算，
-/// CodecPrivate 没证出档位原值（grade 为 None）→ 全 None；VP9 的档位在首 Block 的帧头里，本段不读 → None。
+/// CodecPrivate 没证出档位原值（grade 为 None）→ 全 None；VP9 的档位由首 Block 关键帧头补进 grade（mkv_cluster.mbt）。
 fn mkv_grade_names(t : MkvTrack) -> (String?, String?, String?) {
   let g = match t.grade {
     None => return (None, None, None)
@@ -3181,6 +3224,17 @@ fn mkv_grade_names(t : MkvTrack) -> (String?, String?, String?) {
         } else {
           None
         },
+      )
+    Some("V_VP9") =>
+      // VP9 的档位来自首块关键帧头（mkv_cluster.mbt）：0–3 原值 → Profile 0–3；没有级别 / 层级
+      (
+        if g.profile >= 0 && g.profile <= 3 {
+          Some("Profile \{g.profile}")
+        } else {
+          None
+        },
+        None,
+        None,
       )
     Some("V_AV1") =>
       (
@@ -3207,11 +3261,16 @@ fn mkv_make_tracks(
   ts : Array[MkvTrack],
   bps_decls~ : Array[(Int64, Int64, Int64)] = [],
   tags_truncated~ : Bool = false,
+  payload_ok~ : Bool = false,
 ) -> Array[Track] {
   let out : Array[Track] = []
   for t in ts {
     if t.number <= 0 {
       continue
+    }
+    // Cluster 首块帧头能证的编码事实（VP9 关键帧：档位 / 位深 / 色度）只在轨还没写时补
+    if t.track_type == 1 {
+      mkv_apply_first_frame(t)
     }
     let codec_id = mkv_opt_str(t.codec_id)
     let raw_codec_id = match t.codec_id {
@@ -3229,9 +3288,15 @@ fn mkv_make_tracks(
           codec_id,
           title,
           language,
-          duration: None,
+          // 源时长：Cluster 块时间戳跨度 + 间隔（mkv_cluster.mbt；只在全部 Cluster 读全时给）
+          duration: mkv_payload_duration(t, payload_ok~),
           playback_duration: None,
-          bitrate: mkv_track_bitrate(t, all=ts, bps_decls~, tags_truncated~),
+          // 码率：Vorbis 标称 / 轨级 BPS 标签优先；都没有时按块字节 × 8 ÷ 轨时长
+          bitrate: match
+            mkv_track_bitrate(t, all=ts, bps_decls~, tags_truncated~) {
+            Some(v) => Some(v)
+            None => mkv_payload_bitrate(t, payload_ok~)
+          },
           width: t.width,
           height: t.height,
           // 帧率：轨声明的 DefaultDuration（1e9 / 纳秒，精确有理数）；轨没写时 SPS VUI timing 补；冲突则 None
@@ -3250,8 +3315,8 @@ fn mkv_make_tracks(
           static_hdr: mkv_static_hdr(t),
           rotation: None,
           interlaced: t.interlaced,
-          // mp4_timing1：0.5 起视频轨多一个可选键；MKV 本段不读时间戳表 → None
-          sampling: None,
+          // 采样计时事实：Cluster 块数 / 块间隔是否固定 / 末块间隔（mkv_cluster.mbt）；半截累计不给
+          sampling: mkv_payload_sampling(t, payload_ok~),
           // 编码档位：CodecPrivate 里 SPS / 序列头的原值换规范名（mkv_grade_names）
           profile: mkv_grade_names(t).0,
           level: mkv_grade_names(t).1,
@@ -3275,15 +3340,20 @@ fn mkv_make_tracks(
           codec_id,
           title,
           language,
-          duration: None,
+          // 源时长：Cluster 块时间戳跨度 + 间隔（mkv_cluster.mbt；只在全部 Cluster 读全时给）
+          duration: mkv_payload_duration(t, payload_ok~),
           playback_duration: None,
-          // 轨码率：Vorbis 识别头里写了标称码率（>0）优先；否则空槽由轨级 BPS 标签补（mkv_track_bps1，缺证原则）
-          bitrate: mkv_track_bitrate(t, all=ts, bps_decls~, tags_truncated~),
+          // 轨码率：Vorbis 识别头里写了标称码率（>0）优先；否则轨级 BPS 标签；都没有时按块字节 × 8 ÷ 轨时长
+          bitrate: match
+            mkv_track_bitrate(t, all=ts, bps_decls~, tags_truncated~) {
+            Some(v) => Some(v)
+            None => mkv_payload_bitrate(t, payload_ok~)
+          },
           channels,
           sample_rate: mkv_track_sample_rate(t),
           bit_depth,
-          // 每声道源采样数：MKV 不给（容器时基 ≠ 采样计数，不推）
-          samples: None,
+          // 每声道源采样数：只在每块恰一个 AC-3 同步帧（帧长与块长逐一相等）时按块数 × 1536 给；其它不推
+          samples: mkv_payload_samples(t, payload_ok~),
           created: None,
           modified: None,
         }),
@@ -3358,6 +3428,7 @@ fn mkv_report(p : MkvPlan, container : Container, file_size : Int64) -> Report {
     p.tracks,
     bps_decls=p.track_bps,
     tags_truncated=p.tags_truncated,
+    payload_ok=p.payload_complete,
   )
   // 标签按文件顺序（report.mbt 的约定）：每条段级标签按它所在 Tags 元素体的起点排，Info 的 Title 按 Info
   // 元素体的起点排、键名用原元素名 "Title"；同起点保持收进来的先后。不同位置的真重复都留。

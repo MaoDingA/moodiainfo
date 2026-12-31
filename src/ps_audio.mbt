@@ -469,7 +469,11 @@ fn ps_audio_track(a : PsAudio) -> Track {
     language: None,
     duration,
     playback_duration: None,
-    bitrate: None,
+    // 声明码率：首帧同步帧头的帧长 × 8 × 采样率 ÷ 每帧采样数（AC-3 6 块 × 256 = 1536；ETSI TS 102 366 表 4.13）
+    bitrate: match a.first {
+      None => None
+      Some(f) => ac3_declared_bitrate(f)
+    },
     channels: ch,
     sample_rate: sr,
     bit_depth: None,

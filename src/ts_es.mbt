@@ -56,6 +56,8 @@ priv struct TsEsFacts {
   frame_rate : Rational?
   /// 只在 AVC 首个可信 SPS 的 VUI 写了 video_signal_type 时有（与尺寸 / 帧率绑同一条 SPS）；HEVC / 音频恒 None
   color : ColorInfo?
+  /// AC-3 声明码率（两帧互证后的首帧头：帧长 × 8 × 采样率 ÷ 1536；E-AC-3 帧长可变 → None）；其它 None
+  ac3_bitrate : Int64?
   /// 编码档位规范名：AVC 按 SPS 的 profile_idc / constraint 标志 / level_idc，HEVC 按 general_profile_idc / level / tier；
   /// 与尺寸绑同一条 SPS；音频 / 其它 None
   profile : String?
@@ -750,6 +752,7 @@ fn ts_es_find_sps(e : TsEs) -> TsEsFacts? {
             frame_rate: info.frame_rate,
             // 色彩与上面这些绑同一条 SPS（VUI 已由 avc_parse_sps 读完）
             color: ts_es_avc_color(info),
+            ac3_bitrate: None,
             profile: avc_profile_name(info.profile_idc, info.constraint_flags),
             level: avc_level_name(info.level_idc, info.constraint_flags),
             tier: None,
@@ -842,6 +845,7 @@ fn ts_es_find_hevc_sps(e : TsEs) -> (TsEsFacts?, Bool) {
                   full_range: Some(v.full_range),
                 })
             },
+            ac3_bitrate: None,
             profile: hevc_profile_name(s.profile_idc, s.compat_rext),
             level: hevc_level_name(s.level_idc),
             tier: Some(hevc_tier_name(s.tier)),
@@ -911,6 +915,7 @@ fn ts_es_check_ac3(e : TsEs) -> TsEsFacts?? {
       tier: None,
       sample_rate: Some(h1.sample_rate.to_int()),
       channels: h1.channels,
+      ac3_bitrate: ac3_declared_bitrate(h1),
     }),
   )
 }
@@ -991,6 +996,7 @@ fn ts_es_check_adts(e : TsEs) -> TsEsFacts?? {
       tier: None,
       sample_rate: Some(h1.sample_rate.to_int()),
       channels: h1.channels,
+      ac3_bitrate: None,
     }),
   )
 }
@@ -1059,6 +1065,7 @@ fn ts_es_check_mpa(e : TsEs, want_version : Int32) -> TsEsFacts?? {
       progressive: None,
       frame_rate: None,
       color: None,
+      ac3_bitrate: None,
       profile: None,
       level: None,
       tier: None,
@@ -1100,6 +1107,7 @@ fn ts_es_check_mpeg2(e : TsEs) -> TsEsFacts?? {
       progressive: None,
       frame_rate: None,
       color: None,
+      ac3_bitrate: None,
       profile: None,
       level: None,
       tier: None,

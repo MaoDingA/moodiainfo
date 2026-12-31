@@ -137,15 +137,21 @@ fn mkt_parser_reads_small(
 }
 
 ///|
-/// 核每条读取的完整区间 [at, at+len) 都不落进 [payload_start, payload_end)
-fn mkt_no_overlap(
+/// 核载荷 [payload_start, payload_end) 恰被整段读一次（Cluster 体：有界一次读完），此外没有读取与它相交
+fn mkt_payload_once(
   reads : Array[(Int64, Int32)],
   payload_start~ : Int64,
   payload_end~ : Int64,
 ) -> Unit raise {
+  let mut whole = 0
   for (at, len) in reads {
-    assert_false(at < payload_end && at + len.to_int64() > payload_start)
+    if at == payload_start && at + len.to_int64() == payload_end {
+      whole = whole + 1
+    } else {
+      assert_false(at < payload_end && at + len.to_int64() > payload_start)
+    }
   }
+  assert_eq(whole, 1)
 }
 
 ///|
@@ -336,7 +342,7 @@ fn mkt_ebml_late(doc : Bytes, pad~ : Int32) -> Bytes {
 }
 
 ///|
-async test "有轨道的 WebM（DocType 晚到，短样本）：文本补读后轨不丢、JSON 不补读；probe 自身读取不落进 Cluster 载荷（文本补读 (0,size) 覆盖整文件，含载荷——这是既有行为，下一例把载荷放到 64 KiB 外）" {
+async test "有轨道的 WebM（DocType 晚到，短样本）：文本补读后轨不丢、JSON 不补读；probe 自身对 Cluster 体只整段读一次（文本补读 (0,size) 覆盖整文件，含载荷——这是既有行为，下一例把载荷放到 64 KiB 外）" {
   let info = mkt_el(
     b"\x15\x49\xA9\x66",
     mkt_el(b"\x2A\xD7\xB1", mkt_uint(1000000L)) +
@@ -403,7 +409,7 @@ async test "有轨道的 WebM（DocType 晚到，短样本）：文本补读后�
   // 解析器总读量：这个夹具只有 EBML 头、Segment 头、Info、Tracks、Cluster 头，≤ 4 KiB
   mkt_parser_reads_small(base.requests, cap=4096L)
   // 只有 probe 自身（头部嗅探 + 解析器）的读取不碰载荷；逐条按完整区间核
-  mkt_no_overlap(base.requests, payload_start~, payload_end~)
+  mkt_payload_once(base.requests, payload_start~, payload_end~)
   // JSON：不加补读，轨和时长都在
   let json = HeadReader::{ data, requests: [], }
   let json_report = probe_report(json, json=true)
@@ -440,7 +446,7 @@ async test "有轨道的 WebM（DocType 晚到，短样本）：文本补读后�
 }
 
 ///|
-async test "有轨道的 WebM（DocType 晚到，Cluster 载荷在 64 KiB 外）：文本只多一次 64 KiB 补读、JSON 无补读、轨和时长不丢；所有读取按完整区间都不碰载荷" {
+async test "有轨道的 WebM（DocType 晚到，Cluster 载荷在 64 KiB 外）：文本只多一次 64 KiB 补读、JSON 无补读、轨和时长不丢；probe 对 Cluster 体只整段读一次，文本补读不碰载荷" {
   let info = mkt_el(
     b"\x15\x49\xA9\x66",
     mkt_el(b"\x2A\xD7\xB1", mkt_uint(1000000L)) +
@@ -502,7 +508,7 @@ async test "有轨道的 WebM（DocType 晚到，Cluster 载荷在 64 KiB 外）
   // 解析器总读量：多了一个 70000 字节的 Void 头和 Cluster 头，仍 ≤ 4 KiB（Void 体按声明跳过不读）
   mkt_parser_reads_small(base.requests, cap=4096L)
   // 所有读取按完整区间都不碰载荷
-  mkt_no_overlap(base.requests, payload_start~, payload_end~)
+  mkt_payload_once(base.requests, payload_start~, payload_end~)
   // JSON：不加补读，轨和时长都在
   let json = HeadReader::{ data, requests: [], }
   let json_report = probe_report(json, json=true)
@@ -518,7 +524,8 @@ async test "有轨道的 WebM（DocType 晚到，Cluster 载荷在 64 KiB 外）
   let text_out = probe_report(text, json=false)
   assert_eq(text.requests, base.requests + [(0L, 65536)])
   mkt_reads_bounded(text.requests, size~)
-  mkt_no_overlap(text.requests, payload_start~, payload_end~)
+  // 文本补读 (0, 64 KiB) 到不了载荷；载荷仍只被 probe 整段读一次
+  mkt_payload_once(text.requests, payload_start~, payload_end~)
   assert_eq(text_out.container, Matroska("webm"))
   assert_eq(text_out.tracks.length(), 2)
   assert_eq(

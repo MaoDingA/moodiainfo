@@ -48,7 +48,15 @@ priv struct TsTsSeg {
   mut dts_reorder : Int64
   /// 段内同一 PES 里 PTS < DTS
   mut pts_before_dts : Int64
+  /// 段内解回绕后的不同 PTS 值（升序；B 帧重排时块序 ≠ 显示序，跨度与间隔按排序后的值算）；
+  /// 超过 ts_pts_vals_cap 个不同值 → pts_vals_overflow（之后的跨度 / 间隔不给）
+  pts_vals : Array[Int64]
+  mut pts_vals_overflow : Bool
 }
+
+///|
+/// 每段记录的不同 PTS 值上限。
+let ts_pts_vals_cap : Int32 = 65
 
 ///|
 /// 一个节目的一个 PCR 段（同一时基内的 PCR 序列）
@@ -95,6 +103,11 @@ priv struct TsPidTiming {
   mut pes_bounded : Bool
   mut pes_need : Int64
   mut pes_got : Int64
+  /// 当前 PES 的头长（9 + data_length；起始包解析后才有，0 = 还没解析）；帧数据 = 累计 − 头长
+  mut pes_hdr : Int64
+  /// 已闭合（长度对上 / 无界到下一起点）的 PES：帧数据字节累计（不含 PES 头）与条数；被打断的不计
+  mut payload_bytes : Int64
+  mut payload_units : Int64
   /// 段序列（≤ ts_timing_max_segs；封顶后不再开新段：之后的戳记 untracked、不并入末段、不报跨度）
   segs : Array[TsTsSeg]
   mut segs_overflow : Bool
@@ -212,6 +225,8 @@ priv struct TsTiming {
   mut bytes_seen : Int64
   /// complete / psi_complete / capped / short_read / budget_out / trailing / bad_sync
   mut stop : String
+  /// PSI 收齐后继续扫过载荷（ts_payload_wanted）
+  mut payload_scan : Bool
   /// 本遍读窗次数（与 ts_walk 的读窗一一对应，另记便于核对）
   mut reads : Int32
   pids : Array[TsPidTiming]
@@ -252,6 +267,7 @@ fn ts_timing_default() -> TsTiming {
     coverage_full: false,
     bytes_seen: 0L,
     stop: "running",
+    payload_scan: false,
     reads: 0,
     pids: [],
     pid_index: Array::make(8192, -1),
@@ -510,6 +526,9 @@ fn ts_timing_pid(
       len_mismatch: 0L,
       unbounded: 0L,
       pes_open: false,
+      pes_hdr: 0L,
+      payload_bytes: 0L,
+      payload_units: 0L,
       pes_bounded: false,
       pes_need: 0L,
       pes_got: 0L,
@@ -546,13 +565,57 @@ fn ts_pes_close(st : TsPidTiming, broken~ : Bool = false) -> Unit {
   if !st.pes_open {
     return
   }
+  let mut mismatch = false
   if !broken && st.pes_bounded && st.pes_got != st.pes_need {
     st.len_mismatch = st.len_mismatch + 1L
+    mismatch = true
   }
+  // 完整闭合（长度对上或无界）的 PES：帧数据字节 = 累计 − PES 头长；头没解析出来（0）的不计
+  if !broken && !mismatch && st.pes_hdr > 0L && st.pes_got >= st.pes_hdr {
+    st.payload_bytes = st.payload_bytes + (st.pes_got - st.pes_hdr)
+    st.payload_units = st.payload_units + 1L
+  }
+  st.pes_hdr = 0L
   st.pes_open = false
   st.pes_bounded = false
   st.pes_need = 0L
   st.pes_got = 0L
+}
+
+///|
+/// 段内解回绕后的 PTS 值升序插入（不同值才收，有界）。
+fn ts_pts_val_add(g : TsTsSeg, v : Int64) -> Unit {
+  if g.pts_vals_overflow || g.pts_vals.contains(v) {
+    return
+  }
+  if g.pts_vals.length() >= ts_pts_vals_cap {
+    g.pts_vals_overflow = true
+    return
+  }
+  let mut i = 0
+  while i < g.pts_vals.length() && g.pts_vals[i] < v {
+    i = i + 1
+  }
+  g.pts_vals.insert(i, v)
+}
+
+///|
+/// 段内排序后 PTS 的唯一间隔（90 kHz tick）：值 ≥ 2、未溢出、只有一个不同间隔才有；其它 None。
+fn ts_pts_interval(g : TsTsSeg) -> Int64? {
+  if g.pts_vals_overflow || g.pts_vals.length() < 2 {
+    return None
+  }
+  let interval = g.pts_vals[1] - g.pts_vals[0]
+  for i in 2..<g.pts_vals.length() {
+    if g.pts_vals[i] - g.pts_vals[i - 1] != interval {
+      return None
+    }
+  }
+  if interval > 0L {
+    Some(interval)
+  } else {
+    None
+  }
 }
 
 ///|
@@ -592,6 +655,8 @@ fn ts_seg_new(st : TsPidTiming) -> TsTsSeg {
     pts_reorder: 0L,
     dts_reorder: 0L,
     pts_before_dts: 0L,
+    pts_vals: [],
+    pts_vals_overflow: false,
   }
 }
 
@@ -642,6 +707,7 @@ fn ts_timing_stamp(
       g.pts_last = raw
       st.pts_raw_last = raw
       g.pts_count = 1L
+      ts_pts_val_add(g, raw)
       if has_dts && raw < dts_unw {
         g.pts_before_dts = g.pts_before_dts + 1L
       }
@@ -659,6 +725,7 @@ fn ts_timing_stamp(
     g.pts_last = unw
     st.pts_raw_last = raw
     g.pts_count = g.pts_count + 1L
+    ts_pts_val_add(g, unw)
     if has_dts && unw < dts_unw {
       g.pts_before_dts = g.pts_before_dts + 1L
     }
@@ -776,6 +843,7 @@ fn ts_timing_pes(st : TsPidTiming, pay : BytesView) -> Unit {
     st.hdr_split = st.hdr_split + 1L
     return
   }
+  st.pes_hdr = 9L + hdl.to_int64()
   let mut has_dts : Bool = false
   let mut dts_unw : Int64 = 0L
   if ptf == 0 {

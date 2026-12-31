@@ -1641,13 +1641,30 @@ pub async fn probe(r : &Reader) -> Report {
     // 固定首帧行才出一条视频轨，帧数据不碰（Y4M 接线）
     Y4m => {
       let tracks = y4m_make_tracks(head)
+      // 帧数：按帧字节数跳跃，每帧只读 ≤ 80 字节的帧头行核实 FRAME 标记；恰好走到文件尾才算完整
+      let frames = match y4m_frame_bytes(head) {
+        Some(fb) => y4m_count_frames(r, head, size, fb, budget)
+        None => None
+      }
+      let fps = y4m_frame_rate_of(head)
+      // 时长 = 帧数 ÷ 帧率 = n × den ÷ num（精确有理数；先比后乘，放不下 → None）
+      let duration = match (frames, fps) {
+        (Some(n), Some(f)) => y4m_duration_of(n, f)
+        _ => None
+      }
       Report::{
         container,
         file_size: size,
-        duration: None,
-        bitrate: None,
+        duration,
+        bitrate: iso_bitrate_of(size, duration),
         tags: [],
-        tracks,
+        tracks: y4m_fill_tracks(
+          tracks,
+          frames,
+          duration,
+          fps,
+          y4m_frame_bytes(head),
+        ),
         chapters: [],
         profile: None,
         is_streamable: None,
@@ -1868,6 +1885,295 @@ fn y4m_make_tracks(head : Bytes) -> Array[Track] {
       modified: None,
     }),
   ]
+}
+
+///|
+/// Y4M 帧率（流头 F:num:den 的精确有理数）：流头可信且 F 字段无冲突才有。
+fn y4m_frame_rate_of(head : Bytes) -> Rational? {
+  let facts = match y4m_header_parse(head) {
+    Some(f) => f
+    None => return None
+  }
+  let mut num = 0L
+  let mut den = 0L
+  let mut n_seen = false
+  let mut d_seen = false
+  let mut conflict = false
+  for (tag, value) in facts {
+    if tag == y4m_f_fn {
+      if n_seen && num != value {
+        conflict = true
+      }
+      n_seen = true
+      num = value
+    } else if tag == y4m_f_fd {
+      if d_seen && den != value {
+        conflict = true
+      }
+      d_seen = true
+      den = value
+    }
+  }
+  // 解析器对有效位 ≥ 11 的数字串只给封顶值（与识别同一口径）：这样的帧率不可信 → None（后续乘法因此不会拿到封顶的巨值）
+  let untrusted = match y4m_head_line_len(head) {
+    Some(ll) => y4m_max_digit_run(head, ll, b'F'.to_int()) >= 11
+    None => true
+  }
+  if conflict || untrusted || !n_seen || !d_seen || num < 1L || den < 1L {
+    None
+  } else {
+    Rational::make(num~, den~)
+  }
+}
+
+///|
+/// Y4M 时长 = 帧数 × den ÷ num（精确有理数）：`n × den` 先比后乘，放不进 Int64 → None（不回绕）。
+fn y4m_duration_of(frames : Int64, fps : Rational) -> Duration? {
+  if frames <= 0L || fps.num <= 0L || fps.den <= 0L {
+    return None
+  }
+  if frames > 9223372036854775807L / fps.den {
+    return None
+  }
+  Duration::make(units=frames * fps.den, timescale=fps.num)
+}
+
+///|
+/// Y4M 视频码率 = 帧字节数 × 8 × 帧率：按「帧字节数 ÷ 一帧时长」走 iso_bitrate_of 的双重守卫
+///（字节数 ≤ 2^50、bits × timescale 不超 Int64），溢出 → None（不回绕成负值）。
+fn y4m_video_bitrate(frame_bytes : Int64, fps : Rational) -> Int64? {
+  if frame_bytes <= 0L || fps.num <= 0L || fps.den <= 0L {
+    return None
+  }
+  match Duration::make(units=fps.den, timescale=fps.num) {
+    None => None
+    Some(one_frame) => iso_bitrate_of(frame_bytes, Some(one_frame))
+  }
+}
+
+///|
+/// Y4M 一帧的字节数：宽 × 高 按色彩空间码（C420 / 411 → 3/2、C422 → 2、C444 → 3、Cmono → 1）× 每样本字节数
+///（XDEPTH 缺省 8 位 = 1 字节，> 8 位 = 2 字节）。尺寸 / 色彩空间码不在已知集合、XDEPTH 不是 1..999 → None；
+/// 流头只记首个 X 字段（与识别同一解析），XDEPTH 不在首项时按缺省 8 位。
+fn y4m_frame_bytes(head : Bytes) -> Int64? {
+  let facts = match y4m_header_parse(head) {
+    Some(f) => f
+    None => return None
+  }
+  let mut w = 0L
+  let mut h = 0L
+  let mut cc = -1L
+  let mut seen = 0
+  let mut depth = 8L
+  let mut depth_seen = false
+  let mut conflict = false
+  for (tag, value) in facts {
+    if tag == y4m_f_w {
+      w = value
+      seen = seen + 1
+    } else if tag == y4m_f_h {
+      h = value
+      seen = seen + 1
+    } else if tag == y4m_f_c {
+      cc = value
+    } else if tag == y4m_f_raw {
+      // X 字段原值：只认 XDEPTH=n；其它 X 字段不影响字节数
+      let start = value >> 16
+      let len = value & 0xFFFF
+      // 跨度从标签后的首字符起（标签 X 本身不在内）：XDEPTH=10 → "DEPTH=10"
+      let at = start.to_int()
+      let n = len.to_int()
+      if at >= 0 && n >= 7 && at + n <= head.length() {
+        if head[at] == b'D' &&
+          head[at + 1] == b'E' &&
+          head[at + 2] == b'P' &&
+          head[at + 3] == b'T' &&
+          head[at + 4] == b'H' &&
+          head[at + 5] == b'=' {
+          let mut v = 0L
+          let mut digits = 0
+          for i in (at + 6)..<(at + n) {
+            let c = head[i].to_int()
+            if c < 0x30 || c > 0x39 {
+              digits = 99
+              break
+            }
+            v = v * 10L + (c - 0x30).to_int64()
+            digits = digits + 1
+          }
+          if digits == 0 || digits > 3 || v < 1L || (depth_seen && depth != v) {
+            conflict = true
+          } else {
+            depth = v
+            depth_seen = true
+          }
+        }
+      }
+    }
+  }
+  if conflict ||
+    seen != 2 ||
+    w < 1L ||
+    h < 1L ||
+    w > 1000000L ||
+    h > 1000000L ||
+    cc < 0L {
+    return None
+  }
+  let per_pixel = match cc {
+    0 => 3L
+    1 => 3L
+    2 => 3L
+    3 => 3L
+    4 => 4L
+    5 => 6L
+    6 => 2L
+    _ => return None
+  }
+  let sample_bytes = if depth > 8L { 2L } else { 1L }
+  Some(w * h * per_pixel * sample_bytes / 2L)
+}
+
+///|
+/// Y4M 帧数：从流头后的首个 FRAME 行起，每帧在预期位置读 ≤ 80 字节核实 FRAME 前缀、找帧头行的换行，
+/// 然后按帧字节数跳到下一帧；帧头读不出 / 标记不对 / 最后不是恰好到文件尾 / 帧数超上限 → None（半截不冒充整流）。
+async fn y4m_count_frames(
+  r : &Reader,
+  head : Bytes,
+  size : Int64,
+  frame_bytes : Int64,
+  budget : ProbeBudget,
+) -> Int64? {
+  let first_line = match y4m_head_line_len(head) {
+    Some(v) => v
+    None => return None
+  }
+  let first_end = y4m_frame_line_end(head, first_line)
+  if first_end < 0 {
+    return None
+  }
+  // 首个 FRAME 行在头窗里已核实（y4m_frame_line_complete）：它的数据区从 first_end 起；
+  // 每一帧的数据区必须完整，最后一帧恰好到文件尾才算整流，否则 None（半截不冒充整流）
+  if frame_bytes <= 0L {
+    return None
+  }
+  let mut pos = first_end.to_int64()
+  let mut frames = 1L
+  for ;; {
+    let next = pos + frame_bytes
+    if next > size {
+      return None
+    }
+    if next == size {
+      return Some(frames)
+    }
+    if frames >= 4096L {
+      return None
+    }
+    // 下一帧：只读 ≤ 80 字节的帧头行核实 FRAME 标记（帧数据不读）
+    let w = probe_read_window(r, next, 80, budget)
+    if w.length() < 6 || !y4m_win_is_frame(w) {
+      return None
+    }
+    let n2 = y4m_win_newline(w)
+    if n2 < 0 {
+      return None
+    }
+    pos = next + n2.to_int64() + 1L
+    frames = frames + 1L
+  }
+}
+
+///|
+/// 流头后首个 FRAME 行的结束位置（换行之后；相对 head 起点）：行完整可见且确是 FRAME 行才有，否则 -1。
+fn y4m_frame_line_end(head : Bytes, at : Int32) -> Int32 {
+  if !y4m_frame_line_complete(head, at) {
+    return -1
+  }
+  for i in at..<head.length() {
+    if head[i] == b'\n' {
+      return i + 1
+    }
+  }
+  -1
+}
+
+///|
+fn y4m_win_is_frame(win : Bytes) -> Bool {
+  win.length() >= 5 &&
+  win[0] == b'F' &&
+  win[1] == b'R' &&
+  win[2] == b'A' &&
+  win[3] == b'M' &&
+  win[4] == b'E' &&
+  (win.length() == 5 || win[5] == b'\n' || win[5] == b' ')
+}
+
+///|
+fn y4m_win_newline(win : Bytes) -> Int32 {
+  for i in 0..<win.length() {
+    if win[i] == b'\n' {
+      return i
+    }
+  }
+  -1
+}
+
+///|
+/// 流头行长（含换行）。
+fn y4m_head_line_len(head : Bytes) -> Int32? {
+  let facts = match y4m_header_parse(head) {
+    Some(f) => f
+    None => return None
+  }
+  for (tag, value) in facts {
+    if tag == y4m_f_len {
+      let v = value.to_int()
+      if v > 0 && v <= head.length() {
+        return Some(v)
+      }
+      return None
+    }
+  }
+  None
+}
+
+///|
+/// 视频轨补载荷事实：时长 / 码率（帧字节数 × 8 × 帧率，四舍六入五取偶）/ 采样计时（帧数；帧率按流头声明恒定）。
+fn y4m_fill_tracks(
+  tracks : Array[Track],
+  frames : Int64?,
+  duration : Duration?,
+  fps : Rational?,
+  frame_bytes : Int64?,
+) -> Array[Track] {
+  let out : Array[Track] = []
+  for t in tracks {
+    match t {
+      Track::Video(v) => {
+        // 帧字节数 × 8 × 帧率：走 iso_bitrate_of 的双重守卫，溢出 → None（不回绕）
+        let bitrate = match (frame_bytes, fps) {
+          (Some(fb), Some(f)) => y4m_video_bitrate(fb, f)
+          _ => None
+        }
+        let sampling = match frames {
+          Some(n) if n > 0L =>
+            Some({
+              samples: Some(n),
+              constant_interval: Some(true),
+              last_interval: match fps {
+                Some(f) => Duration::make(units=f.den, timescale=f.num)
+                None => None
+              },
+            })
+          _ => None
+        }
+        out.push(Track::Video({ ..v, duration, bitrate, sampling, }))
+      }
+      other => out.push(other)
+    }
+  }
+  out
 }
 
 ///|

@@ -934,3 +934,17 @@ async fn ac3_walk(
   }
   layout
 }
+
+///|
+/// AC-3 声明码率：帧长（查表得）× 8 × 采样率 ÷ 每帧采样数（同步帧 = 6 块 × 256 = 1536）；E-AC-3 帧长可变不按此给 → None。
+fn ac3_declared_bitrate(f : Ac3Info) -> Int64? {
+  if f.e_ac3 || f.frame_len <= 0L || f.sample_rate <= 0L || f.blocks <= 0 {
+    return None
+  }
+  Some(
+    f.frame_len *
+    8L *
+    f.sample_rate /
+    (f.blocks.to_int64() * ac3_samples_per_block),
+  )
+}

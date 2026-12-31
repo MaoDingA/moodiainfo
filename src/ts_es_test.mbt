@@ -327,7 +327,8 @@ async test "ts_es1 正例 TS 188：PMT 归属清楚 → 视频从 Annex-B SPS �
     (a.codec, a.sample_rate, a.channels),
     (Some("ac3"), Some(48000), Some(2)),
   )
-  assert_eq(a.bitrate, None)
+  // AC-3 声明码率：两帧互证后的首帧头 → 帧长 × 8 × 采样率 ÷ 1536
+  assert_eq(a.bitrate, Some(32000L))
   tse_expect_reads(rd, size=f.length().to_int64(), head_two_enough=false)
 }
 
@@ -903,13 +904,16 @@ async test "ts_es1 读请求与字节预算：本质流头接线不增加任何�
     "transport_stream_id", "program 1", "ts_packet_stats", "pes 0x101", "pes 0x102",
   ])
   assert_eq(keys2, ["transport_stream_id", "program 1", "ts_packet_stats"])
-  assert_eq(rd1.log.length(), rd2.log.length())
-  for i in 0..<rd1.log.length() {
+  // 头窗 16 + 512 + 首窗 12032（从 376 起）两次完全相同；之后有本质流包的文件继续扫到文件尾（载荷事实：帧数据字节 / PTS 跨度），
+  // 没有本质流的在 PSI 收齐处停：yes 多读剩下的 752 字节到 13160，without 的读请求只有前三次
+  assert_eq(rd2.log.length(), 3)
+  assert_eq(rd1.log.length(), 4)
+  for i in 0..<3 {
     assert_eq(rd1.log[i], rd2.log[i])
   }
-  // 70 包 13160 字节：头窗 16 + 512；一窗 64 包 12032（从 376 起，离文件尾还远）
-  tse_expect_reads(rd1, size=f1.length().to_int64(), head_two_enough=false)
-  assert_eq(tse_bytes(rd1), 12560L)
+  assert_eq(rd1.log[3], (12408L, 752, 752))
+  assert_eq(tse_bytes(rd1), 12560L + 752L)
+  assert_eq(tse_bytes(rd2), 12560L)
 }
 
 ///|

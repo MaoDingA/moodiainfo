@@ -27,39 +27,44 @@
 
 ## 二、扩展语料 37 份（非 ISO 容器，不入库）
 
-### diff（核心表）
+载荷级事实（读数据区但不解码）已接入的容器：Matroska / WebM 的 Cluster 块头（时长 / 帧数 / 帧率模式 / 码率 / VP9 首帧档位）、MPEG-PS 的 PES 载荷（视频时长 / 帧数 / 码率、AC-3 声明码率、容器时长与码率）、MPEG-TS 的全文件扫包（视频时长 / 码率、AC-3 声明码率）、Y4M 的逐帧标记（帧数 / 时长 / 码率）、MXF 时间码轨的帧率 / 帧数 / 首帧。
+
+### diff（核心表，71 格）
 
 | 样片 | MediaInfo 轨.字段 | MediaInfo | 我方 | 依据与结论 |
 |---|---|---|---|---|
-| mp3_cbr / mp3_vbr | General.Duration、Audio.Duration | 1.000 | 1.045 | 我方时长含 LAME 标签的编码器延迟 / 填充（Xing/Info 帧：40 × 1152 = 46080 采样 = 1.045 s）；MediaInfo 只算 1.000 s。`samples=46080` 是帧数 × 每帧样本的精确计数。 |
-| mp3_cbr / mp3_vbr、aac_lc.adts、ac3_44k1_192k.ac3 | Audio.SamplingCount | 44100 / 46084 / 89082 | 46080 / 46080 / 89088 | 我方按帧链精确计数（帧数 × 每帧样本）；MediaInfo 用毫秒截断时长 × 采样率。精确计数优先。 |
-| caf_f32be / caf_s16le | General.Duration、Audio.Duration、SamplingCount、OverallBitRate | 0.340 s / 16320 / 4520682 … | 1.000 s / 48000 / 1537032 … | 两份 CAF 的 `pakt` 帧表覆盖的采样数与 `data` 块长度不一致（ffprobe 同样报 1.000 s）：我方按 `data` ÷ 每包字节给整秒，MediaInfo 按 `pakt` 给 0.340 / 0.370 s。两种读取都有结构依据，该样本本身自相矛盾，不对齐。 |
-| caf_f32be、aifc_f32be、caf_s16le、gxf、mxf 的 PCM（5 格） | Audio.Format | PCM | pcm_f32be / pcm_s16le / pcm | 我方 `codec` 对 PCM 按字节序 / 符号 / 位深拼名（`pcm_s16le` 这种），对 MXF 的 PCM 描述符无字节序 / 位深字段时只写 `pcm`；MediaInfo 对 CAF / AIFF / MXF / GXF 只写 PCM，对 WAV 才按 Endianness / Sign / BitDepth 拼。 |
-| mpeg2_ac3_ps / mpeg2_ac3_vob | Audio.ID | 189-128 | 189 | PS 的私有流 `0xBD` 子流号 128 与 AC-3 流号 189：MediaInfo 把两者拼成 `189-128`；我方 `id` 只放 PES stream_id 对应的 189，子流号在 `codec_id` 文本里。 |
-| h264_ac3_ts / h264_ac3_m2ts | Video.CodecID、Audio.CodecID | 27 / 129 | stream_type 0x1B / stream_type 0x81, registration AC-3 | 我方 `codec_id` 写 `stream_type 0x..`（AC-3 另带注册描述符）；MediaInfo 写十进制 stream_type。格式不同，内容一致。 |
-| mpeg2_pcm_op1a.mxf | Video.CodecID | 0D01030102046001-… | 06.0E.2B.34.04.01.01.03.04.01.02.02.01.01.11.00 | 同一 16 字节 Essence Coding UL 的两种写法（MediaInfo 每 4 字节加连字符的十六进制，我方点分十六进制）。 |
-| mpeg2_pcm_op1a.mxf | Audio.CodecID | 0D01030102060300 | 06.0E.2B.34.04.01.01.0A.04.02.02.01.01.00.00.00 | 同上。 |
-| testsrc2_720x576_mpeg2_pal.gxf | Video.CodecID | 12 | media_type 12 | 同上（GXF 的 media_type 十进制 vs 带前缀文本）。 |
-| mpeg2_pcm_op1a.mxf | General.OtherCount | 3 | 2 | MediaInfo 把 Preface 关联的 GPI 时间码（SMPTE TC）也算一条 Other 轨；我方只从包的轨道建轨，该文件有两条 MXF TC 轨，GPI 轨不建。 |
-| mpeg2_pcm_op1a.mxf | Other.ID（2 格） | 1-Material / 1-Source | 1 / 1 | 材料包与源包各有一条轨号 1 的时间码轨。我方 `id` 是包内轨号；MediaInfo 拼成「轨号-包角色」区分。 |
-| testsrc2_720x576_mpeg2_pal.gxf | Video.Width、Video.ScanType | 720 / Progressive | 0 / Interlaced | GXF 的媒体字段只给行数（nl16×36 = 576）与场标记；宽度要读 UMF 或码流，我方未读 → 0。ScanType 的 Interlaced 来自 GXF 场标记的解码器口径，与 MediaInfo 从 MPEG-2 序列扩展 progressive_sequence=1 判 Progressive 不同：我方 GXF 线未读序列扩展，登记为待补（读 UMF / 码流后对齐）。 |
-| testsrc2_720x576_mpeg2_pal.gxf | Video.BitRate | 4360466 | 4000000 | GXF 媒体字段声明的 4 Mbps；MediaInfo 按 GPB 包实测算。我方 GXF 线按声明值报，实测需读包载荷，登记。 |
-| aac_lc.adts、aac_id3.adts、vp9_opus.webm、h264_ac3_chapters.mkv | General.OverallBitRate | 116295 / 5719 / 39786 / 556912 | 116306 / 5718 / 39785 / 556911 | ±11 以内：毫秒截断口径差。 |
+| mp3_cbr / mp3_vbr | General.Duration、Audio.Duration、Audio.SamplingCount、Audio.BitRate、General.OverallBitRate | 1.000 s / 44100 / 128000 … | 1.045 s / 46080 / 131189 … | 我方时长含 LAME 标签的编码器延迟 / 填充（Xing/Info 帧：40 × 1152 = 46080 采样 = 1.045 s）；MediaInfo 只算 1.000 s。码率：我方按帧字节实测，MediaInfo 按 128 kbps 声明。 |
+| ac3_44k1_192k.ac3、aac_lc.adts、aac_id3.adts | Audio.BitRate / SamplingCount / OverallBitRate | 192000 / 89082 / 116295 … | 191994 / 89088 / 116306 … | 我方按帧链精确计数与帧字节实测；MediaInfo 用毫秒截断时长 × 采样率、按声明码率。精确值优先，差异 ≤ ±12 bit/s 或 ≤ 6 采样。 |
+| caf_f32be / caf_s16le | Duration、SamplingCount、BitRate、OverallBitRate、Audio.Format | 0.340 s / 16320 / PCM … | 1.000 s / 48000 / pcm_f32be … | 两份 CAF 的 `pakt` 帧表覆盖的采样数与 `data` 块长度不一致（ffprobe 同样报 1.000 s）：我方按 `data` ÷ 每包字节给整秒，MediaInfo 按 `pakt` 给 0.340 / 0.370 s。样本自相矛盾，不对齐。Format：我方对 PCM 按字节序 / 符号 / 位深拼名，MediaInfo 对 CAF / AIFF / MXF / GXF 只写 PCM。 |
+| caf_alac.caf | Audio.BitRate | 2880 | 2848 | 我方按帧字节实测；MediaInfo 按 ALAC 帧头声明。 |
+| aifc_f32be.aifc | Audio.Format | PCM | pcm_f32be | 同上 PCM 拼名口径。 |
+| mpeg2_ac3_ps / vob | Audio.ID | 189-128 | 189 | PS 的私有流 `0xBD` 子流号 128 与 AC-3 流号 189：MediaInfo 拼成 `189-128`；我方 `id` 只放 PES stream_id。 |
+| mpeg2_ac3_ps / vob | Video.BitRate | 1735592 / 1751523 | 1768988 | 我方 = PES 帧数据字节（ffprobe 逐包之和 442247，两份相同）× 8 ÷ 2.000 s；MediaInfo 的 StreamSize 433898 / 437881 对同内容的 PS / VOB 给不同值，口径不明，登记。 |
+| h264_ac3_ts / m2ts | Video.Duration | 1.980 | 2.000 | 我方 = 排序后 PTS 跨度（1.96 s）+ 唯一帧间隔（0.04 s）；MediaInfo 不加末帧间隔。 |
+| h264_ac3_ts / m2ts | Video.BitRate | 343745 / 356711 | 294652 | 我方 = 闭合 PES 帧数据字节（两份相同）× 8 ÷ 2.000 s；MediaInfo 的 StreamSize 85077 / 88286 含 TS 层开销且两份不同，登记。 |
+| 13 份 MKV / WebM | Video.BitRate | 19159 / 10103 / 19438 … | 16684 / 15060 / 24812 … | 我方 = 块帧数据字节（ffprobe 逐包之和，逐份一致）× 8 ÷ 轨时长；MediaInfo 的 StreamSize 对 VP9 少算 1343 B、对 AV1 多算 619 B，口径不明，登记。 |
+| vp9_opus.webm、h264_ac3_chapters.mkv | Audio.Duration | 1.008 / 2.005 | 1.021 / 2.016 | Opus 每帧样本可变，我方按块显示时间戳跨度 + 块间隔，MediaInfo 按 48384 采样反推；AC-3 我方按块时间戳（每块 1024 B ≠ 帧界 768 B，2 帧 / 块），MediaInfo 按帧数。 |
+| h264_ac3_chapters.mkv | Audio.BitRate | 256000 | 256003 | 我方按块帧数据字节实测；MediaInfo 按声明。 |
+| vp9_opus.webm、h264_ac3_chapters.mkv | General.OverallBitRate | 39786 / 556912 | 39785 / 556911 | ±1：毫秒截断口径差。 |
+| h264_ac3_ts / m2ts、mpeg2_pcm_op1a.mxf、gxf | Video.CodecID、Audio.CodecID | 27 / 129；0D010301…-…；12 | stream_type 0x1B / 0x81, registration AC-3；06.0E.2B.34…；media_type 12 | 同一事实的两种写法：十进制 stream_type / 每 4 字节加连字符的 UL / 十进制 media_type 对我方的带前缀文本与点分 UL。 |
+| mpeg2_pcm_op1a.mxf | General.OtherCount、Other.ID | 3；1-Material / 1-Source | 2；1 / 1 | MediaInfo 把 Preface 关联的 GPI 时间码（SMPTE TC）也算一条 Other 轨并给轨号加包角色；我方只从包的轨道建轨，`id` 是包内轨号。 |
+| testsrc2_720x576_mpeg2_pal.gxf | Video.CodecID、Audio.CodecID、Audio.Format、Video.BitRate、Video.ScanType、Video.Width | 12 / 10；PCM；4360466；Progressive；720 | media_type 12 / 10；pcm_s16le；4000000；Interlaced；0 | GXF 媒体字段只给行数与场标记、宽度与码率要读 UMF 或码流（本版未读）；ScanType 的 Interlaced 来自场标记，MediaInfo 按序列扩展判 Progressive。 |
 
-### missing（核心表，按原因归类）
+### missing（核心表，50 格，按原因归类）
 
 | 原因 | 涉及样片 | MediaInfo 字段 | 我方 |
 |---|---|---|---|
-| Matroska 线不读 Cluster（本版只读 Segment 头部的 Info / Tracks / Tags / Chapters，不扫 Block 时间戳与尺寸） | av1_* / vp9_* / avc_*（13 份 MKV / WebM）、h264_ac3_chapters.mkv | Video.Duration、Video.FrameCount、Video.FrameRate_Mode、Video.BitRate、Audio.Duration、Audio.SamplingCount、Audio.BitRate、Menu.*（章节表轨） | 全部 null |
-| VP9 的档位 / 位深 / 色度在首 Block 的帧头里（CodecPrivate 为空） | vp9_pc / vp9_tv / vp9_opus.webm | Video.Format_Profile、BitDepth、ChromaSubsampling | null（依赖读 Cluster） |
-| TS / PS / M2TS / GXF / Y4M 没有总时长与总码率的声明（流式 / 裸流），我方不扫全文件推算 | h264_ac3_ts.ts、h264_ac3_m2ts.m2ts、mpeg2_ac3_ps.mpg、mpeg2_ac3_vob.vob、y4m、gxf | General.Duration、OverallBitRate | null |
-| TS / PS / MXF / GXF 的轨级时长、码率、采样数需逐 PES / 包累计（本版未做） | 同上 + mpeg2_pcm_op1a.mxf | Audio.Duration、Audio.BitRate、Audio.SamplingCount、Video.BitRate、Video.Duration、Video.FrameCount | null |
-| MXF / GXF 的 MPEG-2 档位在 essence 的序列扩展里（描述符只给编码标签，不给 profile / level）；MXF CDCI 描述符没有全范围标志 | mpeg2_pcm_op1a.mxf、gxf | Video.Format_Profile、Format_Level、colour_range | null |
-| MXF 的 GPI 时间码轨（SMPTE TC）与 GXF 的时间码轨本版不建轨；MXF 时间码轨的帧率 / 首帧 / 帧数由 `mxf` 子对象承载，工装尚未从子对象换算 | mpeg2_pcm_op1a.mxf、gxf | Other.Type、Format、ID、FrameRate(_Num/Den)、FrameCount、TimeCode_FirstFrame | null |
-| TS 的节目级 Menu 轨（MediaInfo 对 TS 建一条合成轨列出节目流） | h264_ac3_ts.ts、h264_ac3_m2ts.m2ts | Menu.ID、Format、Duration | 无此轨（我方不建节目级合成轨） |
+| TS 的总时长 / 总码率要按末 PCR 之后的字节推算（MediaInfo 的 2.003 s = PCR 跨度 1.92 s + 估算尾巴），属估算不给 | h264_ac3_ts / m2ts | General.Duration、OverallBitRate | null |
+| TS 的 AC-3 一 PES 含多帧（32 PES / 63 帧），帧数与帧长要解析 PES 载荷内的同步帧链（本版未做） | h264_ac3_ts / m2ts | Audio.Duration、Audio.SamplingCount | null |
+| TS 的节目级 Menu 轨是 MediaInfo 自建的合成轨 | h264_ac3_ts / m2ts | Menu.ID / Format / Duration | 无此轨 |
+| Matroska 的 AC-3 块不以帧为界、Opus 每帧样本可变：采样数不从时长推算 | h264_ac3_chapters.mkv、vp9_opus.webm | Audio.SamplingCount | null |
+| Matroska 的章节表是 Container.chapters 而不是轨道；MediaInfo 把它当一条 Menu 轨 | h264_ac3_chapters.mkv | Menu.@type | 无此轨 |
+| MXF 的 GPI 时间码轨（SMPTE TC）本版不建轨 | mpeg2_pcm_op1a.mxf | Other.Type / Format / FrameRate / Num / Den / FirstFrame | 无此轨 |
+| MXF 的视频 / 音频码率、帧数、采样数要读 IndexTableSegment 与 EssenceContainerData 的 SID 关联（本版未做） | mpeg2_pcm_op1a.mxf | Video/Audio.BitRate、Video.FrameCount、Audio.SamplingCount | null |
+| MXF 的 MPEG-2 档位在 essence 的序列扩展里；CDCI 描述符没有全范围标志 | mpeg2_pcm_op1a.mxf | Video.Format_Profile / Level、colour_range | null |
+| GXF 的宽度 / 码率 / 档位 / 位深 / 帧数 / 音频时长要读 UMF 或媒体载荷；时间码轨本版不建 | gxf | Video.Width / BitRate / Format_Profile / Level / BitDepth / FrameCount、Audio.*、Other.* | null / 无此轨 |
 | ADTS 裸流没有 stream_id / stream_type 标识 | aac_lc.adts、aac_id3.adts | Audio.CodecID | null |
 | WAV 的 LIST/INFO 与 FLAC 的 STREAMINFO 码率未解析 | wav_pcm16.wav、flac.flac | Encoded_Application、Audio.BitRate | null |
-| Opus 的每帧样本数可变，不由时长推算 | vp9_opus.webm | Audio.SamplingCount | null |
 
 ## 三、已对齐（原待核三项）
 

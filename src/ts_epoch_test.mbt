@@ -1216,7 +1216,7 @@ async test "ts_timing_joint1 非 PCR_PID 三连指示位（2227–2228 不允许
 }
 
 ///|
-async test "ts_timing_joint1 恶意多 PID 有界：两节目各 32 路 ES + 200 个未绑定 PID + 两个独立 PCR_PID 的 50 KB 文件 → 按既定读量策略 PSI 收齐即停只扫前 66 包（前缀、stop psi_complete）：pes 标签 59、pcr 2、unmapped 2、ambiguous 0、remap 0、读 3 次；轨 64 按 PMT 出；PID 索引 / 段表有界不随输入放大" {
+async test "ts_timing_joint1 恶意多 PID 有界：两节目各 32 路 ES + 200 个未绑定 PID + 两个独立 PCR_PID 的 50 KB 文件 → PSI 收齐后继续扫到文件尾（271 包全覆盖）：pes 标签 64、pcr 2、unmapped 202、ambiguous 0、remap 0、读 7 次；轨 64 按 PMT 出；PID 索引 / 段表有界不随输入放大" {
   let s1 : Array[(Int32, Int32)] = []
   let s2 : Array[(Int32, Int32)] = []
   for i in 0..<32 {
@@ -1247,20 +1247,20 @@ async test "ts_timing_joint1 恶意多 PID 有界：两节目各 32 路 ES + 200
   }
   let rd = te_reader(head + body)
   let r = @moodiainfo.probe(rd)
-  // 既定读量策略：头窗 2 包 + 一窗 64 包 = 66 包后 PSI 已收齐即停（前缀覆盖、stop psi_complete）；包 1 PAT、2–3 空、4–5 PMT、6–7 PCR、8–66 PES
+  // PSI 齐后仍有 64 路本质流要统计载荷 → 继续按窗口读到文件尾（271 包全覆盖、stop trailing）；
+  // 包 1 PAT、2–3 空、4–5 PMT、6–7 PCR、8–66 PES、之后是剩余载荷包
   let st = te_tag(r, "ts_packet_stats")
-  assert_true(
-    st.contains(
-      "packets_scanned 66 (188 bytes; total unknown, coverage prefix 12408/50948 bytes, stop psi_complete), null 2,",
-    ),
-    msg=st,
-  )
-  assert_true(st.contains(", psi 3, unmapped 2, ambiguous 0"), msg=st)
+  assert_true(st.contains("packets 271 (188 bytes), null 2,"), msg=st)
+  assert_true(st.contains("coverage full"), msg=st)
+  // 200 个未绑定 PID 的包现在也扫到：unmapped 202（含两包其它）
+  assert_true(st.contains(", psi 3, unmapped 202, ambiguous 0"), msg=st)
   assert_false(st.contains("remap"), msg=st)
-  assert_eq(te_count_tags(r, "pes "), 59)
+  // 继续扫到尾后 64 路 ES 都有包：pes 标签 64
+  assert_eq(te_count_tags(r, "pes "), 64)
   assert_eq(te_count_tags(r, "pcr "), 2)
   assert_eq(r.tracks.length(), 64)
-  assert_eq(rd.calls, 3)
+  // 头 16 + 首窗 512 + 四窗到尾（12408 / 24840 / 37272 / 49704 → 剩余 1244）
+  assert_eq(rd.calls, 7)
 }
 
 ///|

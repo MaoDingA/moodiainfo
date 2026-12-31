@@ -40,7 +40,7 @@ test "ps_audio_clock 白盒·ps_audio_samples：63 帧 → 96768；2 帧 → 307
 }
 
 ///|
-test "ps_audio_clock 白盒·ps_audio_track 的计时归属：clock 假 → samples / duration None（轨仍出、采样率与声道照报）；clock 真 → 96768 / Duration(96768, 48000)，播放时长与码率仍 None" {
+test "ps_audio_clock 白盒·ps_audio_track 的计时归属：clock 假 → samples / duration None（轨仍出、采样率与声道照报）；clock 真 → 96768 / Duration(96768, 48000)，播放时长仍 None、声明码率照首帧头给" {
   let h = pscw_head()
   let a = ps_audio_default()
   a.state = 1
@@ -61,7 +61,8 @@ test "ps_audio_clock 白盒·ps_audio_track 的计时归属：clock 假 → samp
     ) else {
     fail("应是音频轨")
   }
-  assert_eq((samples, playback_duration, bitrate), (None, None, None))
+  // 声明码率只看首帧头，与计时归属无关
+  assert_eq((samples, playback_duration, bitrate), (None, None, Some(192000L)))
   assert_eq(duration, None)
   assert_eq((sample_rate, channels), (Some(48000), Some(2)))
   a.clock = true
@@ -72,5 +73,5 @@ test "ps_audio_clock 白盒·ps_audio_track 的计时归属：clock 假 → samp
   assert_eq(samples, Some(96768L))
   guard duration is Some(d) else { fail("应给源时长") }
   assert_eq((d.units, d.timescale), (96768L, 48000L))
-  assert_eq((playback_duration, bitrate), (None, None))
+  assert_eq((playback_duration, bitrate), (None, Some(192000L)))
 }

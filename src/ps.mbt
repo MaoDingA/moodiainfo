@@ -110,6 +110,23 @@ priv struct PsSys {
 
 ///|
 /// 一条真实出现过的流：按流 ID 去重，记其在各版生效映射下的类型（多变 = 冲突不报）
+
+///|
+/// 一条流走过包累计的载荷事实（私有）：闭合 PES 的帧数据字节（PES_packet_length − 头）与解回绕前的
+/// 33 位 PTS 原值升序集合（有界；回绕 / 不足两个 / 溢出 → 不给跨度）。
+priv struct PsPayload {
+  sid : Int32
+  mut bytes : Int64
+  mut units : Int64
+  pts_vals : Array[Int64]
+  mut overflow : Bool
+}
+
+///|
+/// 每条流记录的不同 PTS 值上限。
+let ps_pts_vals_cap : Int32 = 65
+
+///|
 priv struct PsStream {
   id : Int32
   types : Array[Int32]
@@ -118,6 +135,187 @@ priv struct PsStream {
   mut registration : String?
   /// 语言 / 注册证据已矛盾过一次：之后不再填（留空）
   mut desc_lock : Bool
+}
+
+///|
+fn ps_payload_of(layout : PsLayout, sid : Int32) -> PsPayload? {
+  for p in layout.payload {
+    if p.sid == sid {
+      return Some(p)
+    }
+  }
+  None
+}
+
+///|
+/// 累计一条流的一个合规 PES：帧数据字节与 PTS 原值（PTS_DTS_flags 为 2 / 3 时，hb[9..14) 33 位前缀 0010）。
+fn ps_payload_add(
+  layout : PsLayout,
+  sid : Int32,
+  bytes : Int64,
+  hb : BytesView,
+) -> Unit {
+  let pdt = (hb[7].to_int() >> 6) & 0x03
+  let pts = if (pdt == 2 || pdt == 3) && hb.length() >= 14 {
+    ps_decode_33(hb, 9)
+  } else {
+    None
+  }
+  ps_payload_add_raw(layout, sid, bytes, pts)
+}
+
+///|
+/// MPEG-1 形 PES 的载荷累计：头长 = extra（起始码之后的全部头），PTS 在 hb[pts_at..]（有则解码）。
+fn ps_payload_add_mpeg1(
+  layout : PsLayout,
+  sid : Int32,
+  bytes : Int64,
+  hb : BytesView,
+  pts_at : Int32,
+) -> Unit {
+  let pts = if pts_at >= 0 { ps_decode_33(hb, pts_at) } else { None }
+  ps_payload_add_raw(layout, sid, bytes, pts)
+}
+
+///|
+/// 33 位 PTS（ISO/IEC 13818-2 2.4.3.7：前缀 0010 / 0011 / 0001 的 4 位 + 3 个 marker）：前缀低 3 位 + 3×3 位 + 13 位。
+fn ps_decode_33(hb : BytesView, p : Int32) -> Int64? {
+  if p + 5 > hb.length() {
+    return None
+  }
+  if hb[p].to_int() >> 4 != 0x2 &&
+    hb[p].to_int() >> 4 != 0x3 &&
+    hb[p].to_int() >> 4 != 0x1 {
+    return None
+  }
+  if (hb[p + 2].to_int() & 0x01) != 1 || (hb[p + 4].to_int() & 0x01) != 1 {
+    return None
+  }
+  // 3 / 15 / 15 位三段：byte0 低 3 位、byte1 整字节、byte2 高 7 位、byte3 整字节、byte4 高 7 位
+  Some(
+    ((hb[p].to_int() & 0x07).to_int64() << 30) |
+    (hb[p + 1].to_int64() << 22) |
+    (hb[p + 2].to_int64() >> 1 << 15) |
+    (hb[p + 3].to_int64() << 7) |
+    (hb[p + 4].to_int64() >> 1),
+  )
+}
+
+///|
+fn ps_payload_add_raw(
+  layout : PsLayout,
+  sid : Int32,
+  bytes : Int64,
+  pts : Int64?,
+) -> Unit {
+  if bytes < 0L {
+    return
+  }
+  let p = match ps_payload_of(layout, sid) {
+    Some(v) => v
+    None => {
+      layout.payload.push({
+        sid,
+        bytes: 0L,
+        units: 0L,
+        pts_vals: [],
+        overflow: false,
+      })
+      layout.payload[layout.payload.length() - 1]
+    }
+  }
+  p.bytes = p.bytes + bytes
+  p.units = p.units + 1L
+  match pts {
+    None => ()
+    Some(v) =>
+      if !p.overflow && !p.pts_vals.contains(v) {
+        if p.pts_vals.length() >= ps_pts_vals_cap {
+          p.overflow = true
+        } else {
+          let mut i = 0
+          while i < p.pts_vals.length() && p.pts_vals[i] < v {
+            i = i + 1
+          }
+          p.pts_vals.insert(i, v)
+        }
+      }
+  }
+}
+
+///|
+/// 这条流的轨时长（90 kHz）：扫完整（读到终止码或到文件尾、未超上限）、PTS ≥ 2、排序后间隔唯一 → 跨度 + 间隔；否则 None。
+fn ps_payload_duration(layout : PsLayout, s : PsStream) -> Duration? {
+  ps_payload_duration_sid(layout, s.id)
+}
+
+///|
+fn ps_payload_duration_sid(layout : PsLayout, sid : Int32) -> Duration? {
+  if layout.capped || !(layout.ended_clean || layout.truncated) {
+    return None
+  }
+  let p = match ps_payload_of(layout, sid) {
+    None => return None
+    Some(v) => v
+  }
+  if p.overflow || p.pts_vals.length() < 2 || p.units <= 0L {
+    return None
+  }
+  let interval = p.pts_vals[1] - p.pts_vals[0]
+  if interval <= 0L {
+    return None
+  }
+  for i in 2..<p.pts_vals.length() {
+    if p.pts_vals[i] - p.pts_vals[i - 1] != interval {
+      return None
+    }
+  }
+  let last = p.pts_vals[p.pts_vals.length() - 1]
+  Duration::make(units=last - p.pts_vals[0] + interval, timescale=90000L)
+}
+
+///|
+/// 视频轨采样计时（PS 口径：每个显示帧一个 PTS）：帧数 = 不同 PTS 值的个数、间隔唯一 → 恒定；
+/// 只在走完整且与时长同条件时给。
+fn ps_payload_sampling(layout : PsLayout, sid : Int32) -> VideoSampling? {
+  if ps_payload_duration_sid(layout, sid) is None {
+    return None
+  }
+  let p = match ps_payload_of(layout, sid) {
+    None => return None
+    Some(v) => v
+  }
+  let interval = match
+    Duration::make(units=p.pts_vals[1] - p.pts_vals[0], timescale=90000L) {
+    None => return None
+    Some(v) => v
+  }
+  Some({
+    samples: Some(p.pts_vals.length().to_int64()),
+    constant_interval: Some(true),
+    last_interval: Some(interval),
+  })
+}
+
+///|
+/// 这条流的轨码率：闭合 PES 帧数据字节 × 8 ÷ 时长。
+fn ps_payload_bitrate(layout : PsLayout, s : PsStream) -> Int64? {
+  ps_payload_bitrate_sid(layout, s.id)
+}
+
+///|
+fn ps_payload_bitrate_sid(layout : PsLayout, sid : Int32) -> Int64? {
+  if layout.capped || !(layout.ended_clean || layout.truncated) {
+    return None
+  }
+  let p = match ps_payload_of(layout, sid) {
+    None => return None
+    Some(v) => v
+  }
+  if p.units <= 0L {
+    return None
+  }
+  iso_bitrate_of(p.bytes, ps_payload_duration_sid(layout, sid))
 }
 
 ///|
@@ -215,6 +413,8 @@ priv struct PsLayout {
   mut psm_seen : Bool
   /// 走包完整结束：读到终止码，或恰在文件边界（pos == size）停下；上限 / 预算 / 坏包 / 声明越文件停走都不算
   mut ended_clean : Bool
+  /// 走包累计的载荷事实（按 stream_id）
+  payload : Array[PsPayload]
   /// ps_audio_clock1：读到终止码时文件里还有字节（终止码之后仍不属于本程序流）→ 走包照常结束、轨照出，
   /// 但 0xBD AC-3 帧链只是前缀，不给采样数 / 源时长（不把前缀当完整轨）；不影响其它轨与诊断
   mut end_tail : Bool
@@ -273,6 +473,7 @@ fn ps_layout_default() -> PsLayout {
     audio: ps_audio_default(),
     psm_seen: false,
     ended_clean: false,
+    payload: [],
     end_tail: false,
   }
 }
@@ -909,12 +1110,14 @@ async fn ps_pes_packet_mpeg1(
     return false
   }
   let n0 = hb[6 + extra].to_int()
+  let mut pts_at = -1
   match n0 >> 4 {
     2 =>
       if !ps_mpeg1_pts_ok(hb, 6 + extra, pre=2) {
         layout.bad_pes = layout.bad_pes + 1L
         return false
       } else {
+        pts_at = 6 + extra
         extra = extra + 5
       }
     3 =>
@@ -922,6 +1125,7 @@ async fn ps_pes_packet_mpeg1(
         layout.bad_pes = layout.bad_pes + 1L
         return false
       } else {
+        pts_at = 6 + extra
         extra = extra + 10
       }
     // 无时间戳只认完整 0x0F（'0000 1111'）指示；裸负载 / 其它首字节不合规
@@ -942,6 +1146,8 @@ async fn ps_pes_packet_mpeg1(
     return false
   }
   ps_observe(sid, layout)
+  // 载荷事实：帧数据字节 = PES_packet_length − 头长；PTS 原值（有则收）
+  ps_payload_add_mpeg1(layout, sid, (len - extra).to_int64(), hb, pts_at)
   // 负载交给原回退链：hdl 等价值 = 实际头长 − 3，使 pay_at = 9 + hdl = 6 + 头长、负载 = len − 3 − hdl = len − 头长；
   // MPEG-1 形没有加扰控制，按未加扰
   // 有 PSM 时只对有效表列成视频的流 ID 喂（ps_video_feed_ok），坏表 / 非当前 / 残头不跨表拼
@@ -1047,6 +1253,8 @@ async fn ps_pes_packet(
     layout.reserved_not_one = layout.reserved_not_one + 1L
   }
   ps_observe(sid, layout)
+  // 载荷事实：帧数据字节 = PES_packet_length − 3 字节固定头 − 可选头；PTS 原值（有则收）
+  ps_payload_add(layout, sid, (len - 3 - hdl).to_int64(), hb)
   // 无 PSM 的 MPEG-2 视频回退——只对视频 stream_id、未加扰的 PES 取声明长度内的负载前缀；
   // 有 PSM 时只对有效表列成视频的流 ID 喂（ps_video_feed_ok），坏表 / 非当前 / 残头不跨表拼
   if ps_sid_video(sid) && ps_video_feed_ok(layout, sid) {
@@ -1320,12 +1528,13 @@ fn ps_track(s : PsStream, layout : PsLayout) -> Track? {
         codec_id: cid,
         title: None,
         language: lang,
-        duration: None,
+        // 载荷事实（ps_payload）：走完整时，时长 = 排序后 PTS 跨度 + 唯一间隔，码率 = 帧数据字节 × 8 ÷ 时长
+        duration: ps_payload_duration(layout, s),
         playback_duration: None,
-        bitrate: None,
+        bitrate: ps_payload_bitrate(layout, s),
         width: w,
         height: h,
-        frame_rate: None,
+        frame_rate: v.frame_rate,
         bit_depth: None,
         chroma_subsampling: None,
         color: None,
@@ -1334,7 +1543,7 @@ fn ps_track(s : PsStream, layout : PsLayout) -> Track? {
         rotation: None,
         interlaced: None,
         // mp4_timing1：0.5 起视频轨多一个可选键；PS 没有采样表 → None
-        sampling: None,
+        sampling: ps_payload_sampling(layout, s.id),
         profile: None,
         level: None,
         tier: None,
@@ -1456,8 +1665,30 @@ fn ps_scan_note(layout : PsLayout) -> String? {
 }
 
 ///|
+/// 各轨源时长里最长的一个（至少一条轨有时长才有）。
+fn ps_longest_track_duration(tracks : Array[Track]) -> Duration? {
+  let mut best : Duration? = None
+  for t in tracks {
+    let d = match t {
+      Track::Video(v) => v.duration
+      Track::Audio(v) => v.duration
+      _ => None
+    }
+    match (d, best) {
+      (Some(x), None) => best = Some(x)
+      (Some(x), Some(y)) =>
+        if x.units * y.timescale > y.units * x.timescale {
+          best = Some(x)
+        }
+      _ => ()
+    }
+  }
+  best
+}
+
+///|
 /// 报告：轨按首次真实出现的顺序（只音视频、按流 ID 去重）；标签记系统头事实（rate_bound 是上界不是码率）、生效 PSM 版本、
-/// 扫描说明；时长 / 码率 / 帧率不报
+/// 扫描说明；容器时长 = 最长轨的源时长（走完整才有）、码率按文件字节算
 fn ps_report(
   container~ : Container,
   file_size~ : Int64,
@@ -1500,11 +1731,11 @@ fn ps_report(
   }
   // 无 PSM 的 MPEG-2 视频回退——映射出的轨在前，回退轨只在走包完整且已得尺寸时追加一条
   if ps_video_ready(layout) {
-    tracks.push(ps_video_track(layout.video))
+    tracks.push(ps_video_track(layout.video, layout))
   }
   // 迟到表没覆盖这条视频（表后无同号 PES → 没有声明流）→ 前段实证的轨保留；表本身不出轨
   if ps_video_keep(layout) {
-    tracks.push(ps_video_track(layout.video))
+    tracks.push(ps_video_track(layout.video, layout))
   }
   // 无 PSM 的 0xBD AC-3 帧链——走包结束后结算（链闭合 + ≥ 2 帧 + 走包完整）才追加一条音轨
   ps_audio_finish(layout)
@@ -1529,8 +1760,12 @@ fn ps_report(
   {
     container,
     file_size,
-    duration: None,
-    bitrate: None,
+    // 容器时长 = 最长轨的源时长（PS 没有总时长声明；分片文件同一口径）；码率 = 文件字节 × 8 ÷ 时长
+    duration: ps_longest_track_duration(tracks),
+    bitrate: match ps_longest_track_duration(tracks) {
+      None => None
+      Some(d) => iso_bitrate_of(file_size, Some(d))
+    },
     tags,
     tracks,
     chapters: [],

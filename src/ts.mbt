@@ -39,6 +39,11 @@ let ts_max_reads : Int32 = 4096
 let ts_max_packets : Int64 = 32768L
 
 ///|
+/// PSI 收齐后继续扫到文件尾（给每条基本流累计帧数据字节 / PTS 跨度）的文件大小上限：超过的文件按原策略
+/// 在 PSI 收齐处停（载荷事实不完整 → 不报），不为了时长 / 码率盲扫大文件。
+let ts_payload_max_bytes : Int64 = 67108864L
+
+///|
 let ts_window_packets : Int32 = 64
 
 ///|
@@ -386,6 +391,21 @@ fn ts_pmt_program_index(layout : TsLayout, pid : Int32) -> Int32 {
     }
   }
   -1
+}
+
+///|
+/// PSI 收齐后还要不要继续扫载荷：至少一条绑定的基本流是视频 / 音频（ts_kind 的 0 / 1；数据流不算），
+/// 且文件不超过 ts_payload_max_bytes。
+fn ts_payload_wanted(layout : TsLayout, size : Int64) -> Bool {
+  if size > ts_payload_max_bytes || size <= 0L {
+    return false
+  }
+  for s in layout.timing.pids {
+    if s.bound && ts_kind(s.stream_type) != 2 {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -1286,7 +1306,14 @@ async fn ts_walk(
   let mut running = true
   while running {
     if wi.to_int64() + step64 > win.length().to_int64() {
-      if ts_complete(layout) {
+      if ts_complete(layout) &&
+        ts_payload_wanted(layout, size) &&
+        win_at + win.length().to_int64() < size &&
+        !layout.capped {
+        // PSI 收齐但还有载荷事实要统计（基本流的帧数据字节 / PTS 跨度）且文件在 ts_payload_max_bytes 内：
+        // 继续按窗口走到文件尾（仍是单遍、不回头）；预算 / 上限先到就按原口径记 capped / budget_out
+        layout.timing.payload_scan = true
+      } else if ts_complete(layout) {
         // PSI 收齐按原读取策略不再读——按包统计只覆盖到此（单遍：不另走一遍、不回头）。
         // 窗尾就是文件尾且剩下不足一个包时，整包其实已全覆盖：停因记尾字节（覆盖完整），不记前缀
         let left = win.length().to_int64() - wi.to_int64()
@@ -1299,6 +1326,11 @@ async fn ts_walk(
           win_at + win.length().to_int64() == size {
           layout.timing.stop = "trailing"
           layout.timing.trailing_bytes = left
+        } else if layout.timing.payload_scan &&
+          win_at + win.length().to_int64() == size {
+          // 载荷扫描走到文件尾、窗口正好是整包：覆盖完整
+          layout.timing.stop = "trailing"
+          layout.timing.trailing_bytes = 0L
         } else {
           layout.timing.stop = "psi_complete"
         }
@@ -1383,7 +1415,64 @@ async fn ts_walk(
 /// 唯一例外：stream_type 0x81 且本 ES 描述符结构完整、恰有一个 05 04 41 43 2D 33 注册 → 音频轨 codec "ac3"
 /// （ETSI TS 102 366 A.2.1 / A.2.3），codec_id 仍写原始事实、语言沿 ES 描述符；声道 / 采样率 / 码率 / 时长不从注册名推。
 /// 0x06 + AC-3、0x81 无注册 / 仅节目级 / 其它注册 / 多注册 / 长度 ≠ 4 / 截断 都仍是数据轨。
-fn ts_track(s : TsStream) -> Track {
+
+///|
+/// 这条基本流的载荷统计（私有）：扫到文件尾（stop = trailing，非 capped）且恰一个时间戳段时才有。
+fn ts_payload_of(layout : TsLayout, pid : Int32) -> TsTsSeg? {
+  if layout.capped || layout.timing.stop != "trailing" {
+    return None
+  }
+  for st in layout.timing.pids {
+    if st.pid == pid && st.bound && st.segs.length() == 1 {
+      return Some(st.segs[0])
+    }
+  }
+  None
+}
+
+///|
+/// 这条基本流闭合 PES 的帧数据字节（与段同条件）。
+fn ts_payload_bytes_of(layout : TsLayout, pid : Int32) -> Int64? {
+  if layout.capped || layout.timing.stop != "trailing" {
+    return None
+  }
+  for st in layout.timing.pids {
+    if st.pid == pid && st.bound && st.payload_units > 0L {
+      return Some(st.payload_bytes)
+    }
+  }
+  None
+}
+
+///|
+/// 视频轨时长：排序后 PTS 跨度 + 唯一间隔（ISO/IEC 13818-1 90 kHz 时基）；PTS 不足两个 / 间隔不唯一 → None。
+fn ts_payload_duration(layout : TsLayout, pid : Int32) -> Duration? {
+  let g = match ts_payload_of(layout, pid) {
+    None => return None
+    Some(v) => v
+  }
+  let interval = match ts_pts_interval(g) {
+    None => return None
+    Some(v) => v
+  }
+  let first = g.pts_vals[0]
+  let last = g.pts_vals[g.pts_vals.length() - 1]
+  Duration::make(units=last - first + interval, timescale=90000L)
+}
+
+///|
+/// 视频轨码率：闭合 PES 帧数据字节 × 8 ÷ 时长。
+fn ts_payload_bitrate(layout : TsLayout, pid : Int32) -> Int64? {
+  let bytes = match ts_payload_bytes_of(layout, pid) {
+    None => return None
+    Some(v) => v
+  }
+  iso_bitrate_of(bytes, ts_payload_duration(layout, pid))
+}
+
+///|
+/// 一条基本流 → 轨（原注释：轨 ID = 基本 PID；时长 / 码率只在扫到文件尾且 PTS 单段时给）。
+fn ts_track(s : TsStream, layout : TsLayout) -> Track {
   let codec_id = match s.registration {
     Some(reg) =>
       Some("stream_type 0x" + ts_hex2(s.stream_type) + ", registration " + reg)
@@ -1399,9 +1488,11 @@ fn ts_track(s : TsStream) -> Track {
         codec_id,
         title: None,
         language: None,
-        duration: None,
+        // 载荷事实（ts_payload）：扫到文件尾且单段时，时长 = 排序后 PTS 跨度 + 唯一间隔（90 kHz）；
+        // 码率 = 闭合 PES 的帧数据字节 × 8 ÷ 时长；任一证据缺 → None
+        duration: ts_payload_duration(layout, s.pid),
         playback_duration: None,
-        bitrate: None,
+        bitrate: ts_payload_bitrate(layout, s.pid),
         // 只给 SPS 可证的（见 ts_es.mbt）；没取到与接线前逐字相同
         width: match s.es {
           Some(e) => e.width
@@ -1466,7 +1557,11 @@ fn ts_track(s : TsStream) -> Track {
         language: s.language,
         duration: None,
         playback_duration: None,
-        bitrate: None,
+        // AC-3 声明码率：两帧互证后的首帧头 → 帧长 × 8 × 采样率 ÷ 1536（ETSI TS 102 366 表 4.13）；其它不给
+        bitrate: match s.es {
+          Some(e) => e.ac3_bitrate
+          None => None
+        },
         // AC-3 两帧头互证后才给；没取到与接线前逐字相同
         channels: match s.es {
           Some(e) => e.channels
@@ -1528,7 +1623,7 @@ fn ts_report(
       ts_hex_pid(p.pcr_pid),
     })
     for s in p.streams {
-      tracks.push(ts_track(s))
+      tracks.push(ts_track(s, layout))
     }
   }
   match ts_scan_note(layout) {

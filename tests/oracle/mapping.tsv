@@ -66,13 +66,13 @@ video	Video	Sampled_Height	track.height	int	longtail	map	编码采样高度：�
 video	Video	PixelAspectRatio	-	ratio	longtail	map	pasp 盒，暂无字段
 video	Video	DisplayAspectRatio	track.pixel_aspect_ratio	dar	longtail	map	显示比 = width/height × PAR（pasp 盒）；工装按我们的 width/height/PAR 算，PAR 字段暂无，记漏报。和 PixelAspectRatio 行是同一实测依据（pasp），不另造字段
 video	Video	Rotation	track.rotation	int	core	map	顺时针角度
-video	Video	FrameRate_Mode	track.sampling.constant_interval	frame_rate_mode	core	map	解码间隔是否固定（stts / 分片 trun 的 delta 只有一种 → CFR，≥ 2 种 → VFR）；只在 sampling.constant_interval 有值时可比
+video	Video	FrameRate_Mode	track.sampling.constant_interval	frame_rate_mode	core	map	解码 / 显示间隔是否固定：ISO 按 stts / 分片 trun 的 delta，Matroska 按排序后的块显示时间戳间隔（mkv_cluster）；只有一种 → CFR，≥ 2 种 → VFR；只在 sampling.constant_interval 有值时可比
 video	Video	FrameRate	track.frame_rate	fps	core	map	三位小数；30000/1001 显示 29.970
 video	Video	FrameRate_Num	track.frame_rate	rational_num	core	map	约分后的分子
 video	Video	FrameRate_Den	track.frame_rate	rational_den	core	map	约分后的分母
 video	Video	FrameRate_Minimum	-	fps	longtail	map	变帧率（fMP4）的最小帧率，暂无字段
 video	Video	FrameRate_Maximum	-	fps	longtail	map	变帧率（fMP4）的最大帧率，暂无字段
-video	Video	FrameCount	track.sampling.samples	int	core	map	采样数（stts 条目累计）；ISO BMFF 视频轨一个 sample 就是一帧（规范定义，非巧合），非 ISO / sampling 为 null 记漏报不补造
+video	Video	FrameCount	track.sampling.samples	int	core	map	采样数：ISO BMFF 的 stts 条目累计（一个 sample 就是一帧，规范定义）；Matroska 的 Cluster 块数（不带 lacing 时一块一帧）；MPEG-PS 的不同 PTS 个数（每显示帧一个 PTS）；Y4M 逐帧核实的 FRAME 标记数；其它容器 / sampling 为 null 记漏报不补造
 video	Video	ColorSpace	-	text	longtail	map	YUV / RGB，暂无字段
 video	Video	ChromaSubsampling	track.chroma_subsampling	text	core	map	4:2:0 这种写法
 video	Video	BitDepth	track.bit_depth	int	core	map	位

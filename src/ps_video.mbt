@@ -467,7 +467,7 @@ fn ps_video_keep(layout : PsLayout) -> Bool {
 
 ///|
 /// 回退轨：宽 / 高 + mpeg2video（扩展 identifier 0001）；其余字段留空、不推断
-fn ps_video_track(v : PsVideo) -> Track {
+fn ps_video_track(v : PsVideo, layout : PsLayout) -> Track {
   Track::Video({
     id: v.sid,
     codec: ts_codec(0x02),
@@ -476,9 +476,10 @@ fn ps_video_track(v : PsVideo) -> Track {
     ),
     title: None,
     language: None,
-    duration: None,
+    // 载荷事实（ps_payload）：走完整时，时长 = 排序后 PTS 跨度 + 唯一间隔，码率 = 帧数据字节 × 8 ÷ 时长
+    duration: ps_payload_duration_sid(layout, v.sid),
     playback_duration: None,
-    bitrate: None,
+    bitrate: ps_payload_bitrate_sid(layout, v.sid),
     width: v.width,
     height: v.height,
     frame_rate: v.frame_rate,
@@ -504,7 +505,7 @@ fn ps_video_track(v : PsVideo) -> Track {
       Some(v.progressive == 0)
     },
     // mp4_timing1：0.5 起视频轨多一个可选键；PS 没有采样表 → None
-    sampling: None,
+    sampling: ps_payload_sampling(layout, v.sid),
     profile: if v.pal > 0 {
       mpeg2_profile_level(v.pal).0
     } else {

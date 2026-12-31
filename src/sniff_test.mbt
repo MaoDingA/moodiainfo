@@ -665,14 +665,16 @@ async fn y4m_probe(data : Bytes) -> @moodiainfo.Report {
 /// y4mwire1 同步（旧期望「不出轨」→ 新「一条视频轨」）：旧依据 = 接线前 probe 的 Y4M 落 `_` 兜底（原底实跑
 /// 验证记录/10_base_y4m_header_test.txt / 11_base_sniff_test.txt：32/32 过、0 轨）；新依据 = 流头 W176 H144 F25:1 Ip
 /// C420jpeg + 完整固定首帧行 FRAME\n → 宽高 176×144、帧率 25/1、逐行、4:2:0（y4m_wire_test 同口径）。断言只增不删。
-async test "Y4M 经 memory_reader → probe → JSON：容器 kind y4m / label Y4M，一条视频轨（176×144、25/1、逐行、4:2:0），时长与码率留空，file_size 是全长" {
+async test "Y4M 经 memory_reader → probe → JSON：容器 kind y4m / label Y4M，一条视频轨（176×144、25/1、逐行、4:2:0），恰一帧完整 → 时长 1/25 s、码率按文件字节，file_size 是全长" {
   let data = b"YUV4MPEG2 W176 H144 F25:1 Ip A1:1 C420jpeg\nFRAME\n" +
     Bytes::make(38016, b'\x80')
   let report = y4m_probe(data)
   assert_eq(report.container, @moodiainfo.Y4m)
   assert_eq(report.container.label(), "Y4M")
   assert_eq(report.tracks.length(), 1)
-  assert_eq((report.duration, report.bitrate), (None, None))
+  // 帧字节数 38016（176×144×1.5），恰一个完整帧到文件尾：时长 = 1 帧 ÷ 25 = 1/25 s；码率 = 文件字节 × 8 ÷ 时长
+  assert_eq(report.duration, @moodiainfo.Duration::make(units=1, timescale=25))
+  assert_eq(report.bitrate, Some(data.length().to_int64() * 8L * 25L))
   match report.tracks[0] {
     Video(v) => {
       assert_eq((v.width, v.height), (176, 144))

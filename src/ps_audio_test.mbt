@@ -328,9 +328,10 @@ async test "ps_audio 正例·VOB 形态（无 PSM、未加扰、25 包 63 帧 48
   let a = psa_audio_track(r)
   assert_eq((a.id, a.codec), (0xBD, Some("ac3")))
   assert_eq((a.sample_rate, a.channels), (Some(48000), Some(2)))
+  // 声明码率 = 首帧头帧长 × 8 × 48000 ÷ 1536 = 192000（ETSI TS 102 366 表 4.13）
   assert_eq(
     (a.bitrate, a.bit_depth, a.language, a.title),
-    (None, None, None, None),
+    (Some(192000L), None, None, None),
   )
   assert_eq(a.samples, Some(96768L))
   guard a.duration is Some(d) else {

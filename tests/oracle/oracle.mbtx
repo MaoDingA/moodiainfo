@@ -1548,6 +1548,90 @@ fn mxf_container(report : Json) -> Bool {
 }
 
 ///|
+/// MXF 时间码轨（kind = timecode 且 codec = mxf_tc）。
+fn mxf_tc_track(track : Json?) -> Bool {
+  match track {
+    Some(t) =>
+      jstr(jobj(t, "kind")) == Some("timecode") &&
+      jstr(jobj(t, "codec")) == Some("mxf_tc")
+    None => false
+  }
+}
+
+///|
+/// MXF 时间码轨的派生字段：FrameRate（三位小数）/ FrameRate_Num / FrameRate_Den / FrameCount / TimeCode_FirstFrame。
+/// 帧率 = mxf.edit_rate；帧数 = Σ segments[].duration_units（只用首段，两段以上不猜）；首帧 = origin 按帧率格式化（不丢帧）。
+fn mxf_tc_field(track : Json, field : String) -> Json? {
+  let m = match jobj(track, "mxf") {
+    Some(mm) => mm
+    None => return None
+  }
+  let er = match jobj(m, "edit_rate") {
+    Some(e) => e
+    None => return None
+  }
+  let num = jint(jobj(er, "num")).unwrap_or(0L)
+  let den = jint(jobj(er, "den")).unwrap_or(0L)
+  if num <= 0L || den <= 0L {
+    return None
+  }
+  if field == "FrameRate_Num" {
+    return Some(Json::number(num.to_double()))
+  }
+  if field == "FrameRate_Den" {
+    return Some(Json::number(den.to_double()))
+  }
+  if field == "FrameRate" {
+    let fps = fr_make(num, den)
+    return Some(Json::string(dec3(fps)))
+  }
+  match jobj(m, "segments") {
+    Some(Json::Array(a)) =>
+      if a.length() == 1 {
+        let units = jint(jobj(a[0], "duration_units")).unwrap_or(-1L)
+        let origin = jint(jobj(m, "origin")).unwrap_or(-1L)
+        if field == "FrameCount" {
+          if units >= 0L {
+            Some(Json::number(units.to_double()))
+          } else {
+            None
+          }
+        } else if field == "TimeCode_FirstFrame" && origin >= 0L {
+          let nominal = round_half_even(fr_make(num, den))
+          if nominal > 0L {
+            Some(Json::string(tc_format(origin, nominal, false)))
+          } else {
+            None
+          }
+        } else {
+          None
+        }
+      } else {
+        None
+      }
+    _ => None
+  }
+}
+
+///|
+/// 我们是不是 YUV4MPEG2 裸流（帧数 = 逐帧核实过的 FRAME 标记数）。
+fn y4m_container(report : Json) -> Bool {
+  match get_path(report, "container.kind") {
+    Some(Json::String("y4m")) => true
+    _ => false
+  }
+}
+
+///|
+/// 我们是不是 MPEG-PS 容器（帧数 = 不同 PTS 个数，每显示帧一个 PTS）。
+fn ps_container(report : Json) -> Bool {
+  match get_path(report, "container.kind") {
+    Some(Json::String("mpeg_ps")) => true
+    _ => false
+  }
+}
+
+///|
 /// 我们是不是 Matroska / WebM 容器（色彩三件按名字翻成代码比）。
 fn mkv_container(report : Json) -> Bool {
   match get_path(report, "container.kind") {
@@ -2644,9 +2728,28 @@ fn compare_row(
     } else {
       (false, None, conv_kind, false)
     }
+  } else if rule.mi_type == "Other" &&
+    mxf_tc_track(our_t) &&
+    (rule.mi_field == "FrameRate" ||
+      rule.mi_field == "FrameRate_Num" ||
+      rule.mi_field == "FrameRate_Den" ||
+      rule.mi_field == "FrameCount" ||
+      rule.mi_field == "TimeCode_FirstFrame") {
+    // MXF 时间码轨（codec = mxf_tc）：帧率 / 帧数 / 首帧由 mxf 子对象换算——edit_rate 的分子分母、
+    // segments 的 duration_units 之和、按 edit_rate 格式化的 origin（SMPTE ST 377-1 TimecodeComponent）
+    match mxf_tc_field(our_t.unwrap(), rule.mi_field) {
+      Some(j) => (true, Some(j), "text", false)
+      None => (false, None, conv_kind, false)
+    }
   } else if rule.mi_type == "Video" &&
     rule.mi_field == "FrameCount" {
-    if iso_container(ours.unwrap()) && track_kind_is(our_t, "video") {
+    // 一个采样就是一帧只在 ISO BMFF（规范定义）成立；Matroska 的 SimpleBlock / Block 不带 lacing 时一块一帧
+    //（sampling.samples 只在无 lacing 时给），其它容器 / sampling 为空记漏
+    if (iso_container(ours.unwrap()) ||
+      mkv_container(ours.unwrap()) ||
+      y4m_container(ours.unwrap()) ||
+      ps_container(ours.unwrap())) &&
+      track_kind_is(our_t, "video") {
       (present, raw, conv_kind, false)
     } else {
       (false, None, conv_kind, false)
@@ -6471,7 +6574,8 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
       h_row(k2, "Other", "Format").result == "diff",
     ),
   )
-  // K3 非 ISO（matroska）+ timecode 轨 codec_id tmcd → 三行都保根原判定：Format missing（codec null）/ FrameRate missing / FrameCount missing
+  // K3 matroska + timecode 轨 codec_id tmcd → Other 两行保根原判定：Format missing（codec null）/ FrameRate missing；
+  // Video.FrameCount 自 Matroska 读 Cluster 后按 sampling.samples 接（夹具 50 对 MediaInfo 50 → equal，不再 missing）
   let k3 = compare_sample(
     ctx,
     mi_h,
@@ -6487,10 +6591,10 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
   )
   checks.push(
     (
-      "K3 matroska + tmcd 轨：Other.Format / Other.FrameRate / Video.FrameCount 全 missing（非 ISO 不接）",
+      "K3 matroska + tmcd 轨：Other.Format / Other.FrameRate missing（非 ISO tmcd 不接）；Video.FrameCount 按 Cluster 块数接（50 对 50 → equal）",
       h_row(k3, "Other", "Format").result == "missing" &&
       h_row(k3, "Other", "FrameRate").result == "missing" &&
-      h_row(k3, "Video", "FrameCount").result == "missing",
+      h_row(k3, "Video", "FrameCount").result == "equal",
     ),
   )
   // K3b MXF + timecode 轨 codec_id tmcd → 同 K3

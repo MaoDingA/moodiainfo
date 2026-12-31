@@ -514,7 +514,7 @@ async test "tsl6）多节目保留活槽：节目 1 v0 列 8 条 AVC、节目 2 
 }
 
 ///|
-async test "tsl7）请求序列 / 短读：整读 reader 请求 = 0:16 → 0:512 → 376:11656（头 16 + 首窗 2 包 + 其余 62 包，换轨不加读）；短读（每次最多 1000 字节）第三窗只得 1000 → 扫描按既定策略到此为止、只出读到的 v0 16 条轨，不崩不乱" {
+async test "tsl7）请求序列 / 短读：整读 reader 请求 = 0:16 → 0:512 → 376:11656（头 16 + 首窗 2 包 + 其余 62 包，换轨不加读）；短读（每次最多 1000 字节）第三窗只得 1000 → PSI 齐后仍继续按窗口读到文件尾（载荷事实要有界扫到尾）、不崩不乱" {
   let (old_st, old_pk) = tse_old16()
   let (new_st, new_pk) = tse_new7()
   let f = tse_switch_file(old_st, old_pk, new_st, new_pk)
@@ -551,14 +551,15 @@ async test "tsl7）请求序列 / 短读：整读 reader 请求 = 0:16 → 0:512
   assert_eq(rd.log[0], (0L, 16, 16))
   assert_eq(rd.log[1], (0L, 512, 512))
   assert_eq(rd.log[2], (376L, 11656, 11656))
-  // 短读（每次最多 1000 字节）：第三窗只拿到 1000 字节 → 扫描按既定读量策略到此为止（短读算中止），只出读到的 v0 那 16 条轨
-  assert_eq(rs.log.length(), 3)
+  // 短读（每次最多 1000 字节）：PSI 收齐后仍有本质流要统计载荷 → 继续按窗口读到文件尾（每次只拿 1000，按整包前进 940）；
+  // 到尾即停（短读不再是中止条件）；轨照出
+  assert_eq(rs.log.length(), 15)
   assert_eq(rs.log[2], (376L, 11656, 1000))
-  assert_eq(r2.tracks.length(), 16, msg="短读只覆盖前缀：v0 的 16 条")
-  assert_eq(
-    tse_pids(r2),
-    " 272 273 274 275 276 277 278 279 280 281 282 283 284 285 286 287",
-  )
+  // 64 包 12032 字节：第 15 次读的尾恰是文件尾
+  assert_eq(rs.log[14].0 + rs.log[14].2.to_int64(), 12032L)
+  // 短读也读到尾 → 与整读同一份结果（换轨后的 7 条）
+  assert_eq(r2.tracks.length(), 7, msg="短读读到尾：换轨后的 7 条")
+  assert_eq(tse_pids(r2), tse_pids(r))
 }
 
 ///|

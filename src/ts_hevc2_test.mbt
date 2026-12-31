@@ -428,7 +428,7 @@ async test "ts_hevc2 ② 4096 窗口 · 第二条冲突 SPS 在窗外（负载 5
 }
 
 ///|
-async test "ts_hevc2 ③ 扫描中止不算 EOF（PSI 已齐只看前缀）：6 包文件 1128 B、Reader 每次最多 600 B → 窗口只到 976、覆盖 940/1128（第 3 个 PES 包没扫到），停因 psi_complete 不是到尾；无界 PES 的 SPS 已完整但 PES 没结束 → 留空（不把不完整输入当 PES 结束）" {
+async test "ts_hevc2 ③ PSI 齐后继续读到尾：6 包文件 1128 B、Reader 每次最多 600 B → 窗口分段推进到文件尾，覆盖完整；无界 PES 在文件尾闭合，SPS 完整 → 尺寸 / 位深照常出" {
   let pes_pay = b"\x00\x00\x00\x01" +
     th_sps_plain64() +
     b"\x00\x00\x01" +
@@ -451,18 +451,17 @@ async test "ts_hevc2 ③ 扫描中止不算 EOF（PSI 已齐只看前缀）：6 
   )
   let rd = TstShortReader::{ data: file, max_read: 600, calls: 0, }
   let r = @moodiainfo.probe(rd)
-  // 停因在标签里：覆盖只到 940/1128、stop psi_complete（不是 trailing = 没到文件尾）
+  // PSI 齐后仍有本质流要统计载荷 → 短读 reader 继续按窗口读到文件尾：覆盖完整、stop trailing
   let mut all = ""
   for t in r.tags {
     all = all + t.key + "=" + t.value + ";"
   }
-  assert_true(
-    all.contains("coverage prefix 940/1128 bytes, stop psi_complete"),
-    msg=all,
-  )
-  assert_false(all.contains("stop trailing"), msg=all)
+  // 覆盖完整时不写停因（只有前缀 / 中止才写 stop）
+  assert_true(all.contains("coverage full"), msg=all)
+  assert_false(all.contains("psi_complete"), msg=all)
+  // 读到尾 → 无界 PES 在文件尾闭合，SPS 完整 → 尺寸 / 位深照常出
   let v = tse_video(r, 0x102)
-  assert_eq((v.width, v.height, v.bit_depth), (0, 0, None))
+  assert_eq((v.width, v.height, v.bit_depth), (64, 64, Some(8)))
 }
 
 ///|

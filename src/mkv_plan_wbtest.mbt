@@ -691,7 +691,7 @@ fn mkf_reads_in(run : MkRun, from : Int64, to : Int64) -> Int32 {
 }
 
 ///|
-test "尾部 Tags / Chapters：Info、Tracks 之后遇 Cluster 就按 SeekHead 跳到段尾读；Cluster 头分段精确读、载荷一个字节不读" {
+test "尾部 Tags / Chapters：Info、Tracks 之后遇 Cluster 先按 SeekHead 跳到段尾读，再回到 Cluster 起点把体一次读完；头分段精确读" {
   let info = mkf_info(
     scale=Some(1000000L),
     duration=Some(2.0),
@@ -731,21 +731,27 @@ test "尾部 Tags / Chapters：Info、Tracks 之后遇 Cluster 就按 SeekHead �
   assert_eq(r.chapters.length(), 1)
   assert_eq(r.chapters[0].title, Some("c1"))
   assert_eq(run.oob, [])
-  // Cluster 头：ID 4 + 尺寸 2 = 6 字节，恰好 2 → 3 → 1 三次读；载荷 [头后, 体尾) 内没有任何读取起点
+  // Cluster 头：ID 4 + 尺寸 2 = 6 字节，恰好 2 → 3 → 1 三次读（跳读前后各一轮）；体 [头后, 体尾) 恰一次整段读完
   let cluster_at = seg_start +
     sh_len +
     info.length().to_int64() +
     tracks.length().to_int64()
-  assert_true(run.reads.contains((cluster_at, 2)))
-  assert_true(run.reads.contains((cluster_at + 2L, 3)))
-  assert_true(run.reads.contains((cluster_at + 5L, 1)))
+  assert_eq(mkf_reads_in(run, cluster_at, cluster_at + 2L), 2)
+  assert_eq(mkf_reads_in(run, cluster_at + 2L, cluster_at + 5L), 2)
+  assert_eq(mkf_reads_in(run, cluster_at + 5L, cluster_at + 6L), 2)
+  let mut body_reads = 0
   for (at, want) in run.reads {
     if at >= cluster_at && at < cluster_at + cluster.length().to_int64() {
-      // 落在 Cluster 里的读取只能是头的那几段，且不越过头长
-      assert_true(at < cluster_at + cluster_hdr_len)
-      assert_true(at + want.to_int64() <= cluster_at + cluster_hdr_len)
+      if at < cluster_at + cluster_hdr_len {
+        assert_true(at + want.to_int64() <= cluster_at + cluster_hdr_len)
+      } else {
+        body_reads = body_reads + 1
+        assert_eq(at, cluster_at + cluster_hdr_len)
+        assert_eq(want, payload_len)
+      }
     }
   }
+  assert_eq(body_reads, 1)
   // Tags / Chapters 各按定位读一次（头两段）；mkv4 起跳读完回到被打断处（Cluster 尾＝Tags 位置）接着线性走，
   // 已访问的 Tags / Chapters 各再读一次元素头就按 visited 跳过：各 2 + 2 = 4 次小读，体不重读
   assert_eq(mkf_reads_in(run, seg_start + tags_at, seg_start + tags_at + 5L), 4)
@@ -753,11 +759,11 @@ test "尾部 Tags / Chapters：Info、Tracks 之后遇 Cluster 就按 SeekHead �
     mkf_reads_in(run, seg_start + chapters_at, seg_start + chapters_at + 5L),
     4,
   )
-  assert_true(run.reads.length() <= 30)
+  assert_true(run.reads.length() <= 36)
 }
 
 ///|
-test "没有 SeekHead：尾部 Tags 在 1000 个 Cluster 之后线性找得到；1100 个就超过连续跳 Cluster 上限找不到（如实）" {
+test "没有 SeekHead：尾部 Tags 在 1000 / 1100 个小 Cluster 之后线性找得到（小 Cluster 体各一次有界读，不计连续跳上限；累计字节上限兜底）" {
   let info = mkf_info(scale=Some(1000000L), duration=Some(2.0))
   let tracks = mkf_tracks(mkf_atrack(1L))
   let tags = mkf_tags(mkf_tag(simple=mkf_simple_tag("K", string=Some("v"))))
@@ -769,17 +775,18 @@ test "没有 SeekHead：尾部 Tags 在 1000 个 Cluster 之后线性找得到�
   let (r1, run1) = mkf_run_bytes(mkf_file(info + tracks + cl1000 + tags))
   assert_eq(mkf_tag_keys(r1), ["K"])
   assert_eq(run1.oob, [])
-  // 每个 Cluster 头 2 次小读（ID 4 + 尺寸 1），体不读
-  assert_true(run1.reads.length() <= 2100)
+  // 每个 Cluster 头 2 次小读（ID 4 + 尺寸 1）+ 体 1 次（1 字节）
+  assert_true(run1.reads.length() <= 3100)
   assert_true(run1.bytes < 32768L)
   let mut cl1100 = b""
   for _ in 0..<1100 {
     cl1100 = cl1100 + small_cluster
   }
   let (r2, run2) = mkf_run_bytes(mkf_file(info + tracks + cl1100 + tags))
-  assert_eq(r2.tags.length(), 0)
+  // 1100 个 1 字节体共 1100 字节，远在累计上限内：全部读完，Tags 照样找得到
+  assert_eq(mkf_tag_keys(r2), ["K"])
   assert_eq(run2.oob, [])
-  assert_true(run2.reads.length() <= 2200)
+  assert_true(run2.reads.length() <= 3400)
 }
 
 ///|

@@ -36,7 +36,7 @@ fn y4mw_video(r : @moodiainfo.Report) -> @moodiainfo.VideoTrack raise {
 }
 
 ///|
-async test "y4m 接线·真实流头：320×240、25/1、逐行、4:2:0；编码 rawvideo；位深 / 时长 / 码率空；轨号 1" {
+async test "y4m 接线·真实流头：320×240、25/1、逐行、4:2:0；编码 rawvideo；首帧数据区不完整 → 时长 / 采样空、码率按头可算；轨号 1" {
   let data = y4mw_real()
   let r = y4mw_probe(data)
   assert_eq(r.container, @moodiainfo.Container::Y4m)
@@ -49,7 +49,12 @@ async test "y4m 接线·真实流头：320×240、25/1、逐行、4:2:0；编码
   assert_eq(v.chroma_subsampling, Some(@moodiainfo.ChromaFormat::Yuv420))
   assert_eq(v.bit_depth, None)
   assert_eq((v.codec, v.codec_id), (Some("rawvideo"), None))
-  assert_eq((v.duration, v.playback_duration, v.bitrate), (None, None, None))
+  // 夹具只有首帧行、没有帧数据：帧数不完整 → 时长 / 采样计时空；码率 = 帧字节数（115200）× 8 × 25 由头可算
+  assert_eq(
+    (v.duration, v.playback_duration, v.bitrate),
+    (None, None, Some(23040000L)),
+  )
+  assert_eq(v.sampling, None)
   assert_eq((v.rotation, v.color), (None, None))
   assert_eq((r.duration, r.bitrate), (None, None))
   assert_eq(r.file_size, data.length().to_int64())
@@ -256,7 +261,7 @@ async test "y4m 接线·伪头 / 超长头行：Unknown 不出轨（识别规则
 }
 
 ///|
-async test "y4m 接线·读窗与实读：只用头窗（16 + 512 两次读、不碰帧数据）；短读 / 0 字节头 → Unknown 不出轨" {
+async test "y4m 接线·读窗与实读：头窗 16 + 512 两次，再在首帧数据区之后读一次 80 字节找下一帧标记（不碰帧数据区）；短读 / 0 字节头 → Unknown 不出轨" {
   let head = y4mw_real()
   let r = avr_new(length=head.length().to_int64() + 2000000L, chunks=[
     (0L, head),
@@ -264,9 +269,15 @@ async test "y4m 接线·读窗与实读：只用头窗（16 + 512 两次读、�
   let report = @moodiainfo.probe(r)
   assert_eq(report.tracks.length(), 1)
   assert_eq(y4mw_video(report).width, 320)
-  assert_eq(r.log.length(), 2)
   assert_eq((r.log[0].at, r.log[0].want, r.log[0].got), (0L, 16, 16))
   assert_eq((r.log[1].at, r.log[1].want, r.log[1].got), (0L, 512, 512))
+  // 第 3 次：首帧数据区（头 + FRAME 行之后 115200 字节）之后找下一帧 FRAME 标记，≤ 80 字节；
+  // 替身没有那一块 → 空读 → 帧数不完整
+  let first_data_at = head.length().to_int64()
+  assert_eq(r.log.length(), 3)
+  assert_eq((r.log[2].at, r.log[2].want), (first_data_at + 115200L, 80))
+  assert_true(r.log[2].at >= first_data_at + 115200L)
+  assert_eq((report.duration, report.bitrate), (None, None))
   // 短读：两次都只回 6 字节 → 头窗不足、Unknown
   let s = avr_new(length=head.length().to_int64(), chunks=[(0L, head)])
   s.short_at = 0L

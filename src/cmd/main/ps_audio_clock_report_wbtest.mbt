@@ -33,7 +33,7 @@ fn pscc_file() -> Bytes {
 }
 
 ///|
-async test "PS 0xBD AC-3 计时文本报告与 JSON（ps_audio_clock1）：音频 #189 ac3 48000 Hz 2 声道 → 「源时长：约 0.064 秒（3072/48000 秒）」「每声道采样数：3072」；JSON samples 3072、duration units 3072 / timescale 48000、playback_duration null、bitrate null" {
+async test "PS 0xBD AC-3 计时文本报告与 JSON（ps_audio_clock1）：音频 #189 ac3 48000 Hz 2 声道 → 「源时长：约 0.064 秒（3072/48000 秒）」「每声道采样数：3072」；JSON samples 3072、duration units 3072 / timescale 48000、bitrate 192000（声明码率）、playback_duration null、bitrate null" {
   let r = @moodiainfo.probe(@moodiainfo.memory_reader(pscc_file()))
   assert_eq(r.tracks.length(), 1)
   let t = text_report("clock1.vob", r)
@@ -50,7 +50,8 @@ async test "PS 0xBD AC-3 计时文本报告与 JSON（ps_audio_clock1）：音�
     msg=j,
   )
   assert_true(j.contains("\"playback_duration\":null"), msg=j)
-  assert_true(j.contains("\"bitrate\":null"), msg=j)
+  // 声明码率：首帧头帧长 × 8 × 48000 ÷ 1536 = 192000
+  assert_true(j.contains("\"bitrate\":192000"), msg=j)
 }
 
 ///|

@@ -647,7 +647,7 @@ async test "probe → JSON：Info Title、文件级标签（同键多值 / 嵌�
 }
 
 ///|
-async test "probe（严格替身 + 载荷禁区）：段尾 Tags / Chapters 按 SeekHead 跳读；Cluster 载荷按完整区间一个字节不碰" {
+async test "probe（严格替身）：段尾 Tags / Chapters 按 SeekHead 跳读；Cluster 体有界一次读完（不逐块反复读、不越过体尾）；体里没有合法块 → 载荷事实不完整、不报" {
   let info = mkbt_el(mkbt_info_id, mkbt_el(b"\x44\x89", mkbt_f64(2.0)))
   let tracks = mkbt_el(mkbt_tracks_id, mkbt_track(1L, 1L, b"V_VP9", b""))
   let payload = 1000
@@ -689,30 +689,40 @@ async test "probe（严格替身 + 载荷禁区）：段尾 Tags / Chapters 按 
   let data = ebml +
     mkbt_el(b"\x18\x53\x80\x67", seg_body) +
     Bytes::makei(300, fn(_) { b'\xEE' })
-  // 禁区 = Cluster 载荷 [头后, 体尾)
+  // 禁区 = Cluster 体尾之后到段尾（Tags / Chapters 除外由 SeekHead 跳读）：体读不得越界
   let sr = StrictReader::{
     data,
     seg_end,
     requests: [],
-    forbidden: [
-      (cluster_at + cluster_hdr_len, cluster_at + cluster.length().to_int64()),
-    ],
+    forbidden: [(cluster_at + cluster.length().to_int64(), tags_at)],
   }
   let report = @moodiainfo.probe(sr)
   assert_eq(mkbt_keys(report), ["K"])
   assert_eq(report.chapters.length(), 1)
   assert_eq(report.chapters[0].title, Some("c1"))
-  // 落在 Cluster 头里的读取只有 2 / 3 / 1 三段，且都止于头长
+  // 落在 Cluster 里的读取：头 2 / 3 / 1 三段（止于头长）读两轮——第一轮遇到时 SeekHead 还有 Tags / Chapters 要跳读，
+  // 打断点记在 Cluster 起点，跳读完回来再读一轮头，然后体恰一次（整个体，一次读完，不逐块反复读）
   let mut head_reads = 0
+  let mut body_reads = 0
   for (at, len) in sr.requests {
     if at >= cluster_at && at < cluster_at + cluster.length().to_int64() {
-      head_reads = head_reads + 1
-      assert_true(at < cluster_at + cluster_hdr_len)
-      assert_true(at + len.to_int64() <= cluster_at + cluster_hdr_len)
+      if at < cluster_at + cluster_hdr_len {
+        head_reads = head_reads + 1
+        assert_true(at + len.to_int64() <= cluster_at + cluster_hdr_len)
+      } else {
+        body_reads = body_reads + 1
+        assert_eq(at, cluster_at + cluster_hdr_len)
+        assert_eq(len, payload)
+      }
     }
   }
-  assert_eq(head_reads, 3)
-  assert_true(sr.requests.length() <= 32)
+  assert_eq(head_reads, 6)
+  assert_eq(body_reads, 1)
+  // 33 次：顶层 / Info / Tracks / SeekHead 的头与体 + 跳读 Tags / Chapters + 回到 Cluster 的第二轮头 + 体 1 次
+  assert_true(sr.requests.length() <= 40)
+  // 体里没有 Timestamp / 块（全是 0xAB）：块序列不完整 → 这条 VP9 轨的时长 / 采样计时 / 首帧档位都不报
+  let v = mkbt_video_of(report, 0)
+  assert_eq((v.duration, v.sampling, v.profile), (None, None, None))
 }
 
 ///|
