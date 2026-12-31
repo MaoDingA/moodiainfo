@@ -1,11 +1,15 @@
 ///|
 // asf_rm_probe.mbt — 对象封装两族：
 //   ASF：有界读 ASF_Header_Object（≤ 1 MiB，全小端 GUID）：File_Properties（非直播：play_duration − preroll×10000 → timescale 10⁷ 精确时长；
-//     max_bitrate）、Stream_Properties（音频：直接复用 wav.mbt WAVEFORMATEX 并补 0x0160..0x0163 → wmav1/wmav2/wmapro/wmalossless；
+//     flags bit 0 = broadcast、bit 1 = seekable；max_bitrate 入标签）、Stream_Properties（固定 78 字节后先 Type-Specific Data、再 Error Correction Data，
+//     两者长度之和须与对象大小对账；音频：直接复用 wav.mbt WAVEFORMATEX 并补 0x0160..0x0163 → wmav1/wmav2/wmapro/wmalossless；
 //     视频：跳 11 字节封装头后按 BITMAPINFOHEADER 取宽高与 fourcc，fourcc 映射复用 avi.mbt 并补 WMV1/2/3/WVC1/WMVA）、
-//     Content_Description 与 Extended_Content_Description 的 UTF-16LE 标签入 tags。载荷对象不读。
-//   RealMedia：有界走 .RMF / PROP（毫秒时长、码率）/ MDPR（VIDO + RV10..RV40 宽高；.ra\xfd v5 采样率 / 位深 / 声道与 cook / atrac3 / sipr / ac3 / aac / ralf）/
-//     CONT（标题 / 作者 / 版权 / 备注），遇 DATA 即停不扫载荷。RV 帧率与 .ra\xfd v4 的位序未经真片核对 → 留空。
+//     Content_Description 与 Extended_Content_Description 的 UTF-16LE 标签入 tags。载荷对象不读（数据包多载荷结构，帧数与码率不扫）。
+//     总码率沿用 ISO / WAV 的口径：整个文件 × 8 ÷ 时长。
+//   RealMedia：有界走 .RMF / PROP（毫秒时长、声明码率入标签）/ MDPR（流号、声明码率、流时长毫秒 @36；专用数据：
+//     视频 [u32 长][VIDO][fourcc][宽 u16][高 u16][u16][u32][fps 16.16 定点] → 宽高 / 帧率精确有理数；音频 [.ra\xfd][version u16]：v4 按解复用器的
+//     实测布局（bytes_per_minute @32 → 码率、sample_rate @48、channels @54、两个 1 字节长度的串：deint id、fourcc），v5 按 RMFF 规范文本、未经真片核对）/
+//     CONT（标题 / 作者 / 版权 / 备注），遇 DATA 即停不扫载荷。总码率沿用 ISO / WAV 的口径（整个文件 × 8 ÷ PROP 时长）。
 
 ///|
 let asf_header_cap : Int32 = 1048576
@@ -190,20 +194,23 @@ async fn asf_make_report(
         (cf_le32(hdr, at=p + 24 + 60) << 32)
       let flags = cf_le32(hdr, at=p + 24 + 64) & 0xFFFFFFFFL
       let max_br = cf_le32(hdr, at=p + 24 + 76) & 0xFFFFFFFFL
-      // 直播标志（flags bit 1）：无精确时长。preroll 按规范是 u32（毫秒）：读成负数或超 2^32−1 的畸形值不参与时长——
+      // broadcast 标志（flags bit 0）：无精确时长；bit 1 是 seekable（复用器常写），不是直播。
+      // preroll 按规范是 u32（毫秒）：读成负数或超 2^32−1 的畸形值不参与时长——
       // 否则 preroll × 10000 可能回绕 Int64 成 0 / 负数，让下面的比较失真、产出伪时长
       let preroll_ok = preroll >= 0L && preroll <= 0xFFFFFFFFL
-      if (flags & 0x02L) == 0L && preroll_ok && play >= preroll * 10000L {
+      if (flags & 0x01L) == 0L && preroll_ok && play >= preroll * 10000L {
         facts.duration = cf_dur(play - preroll * 10000L, timescale=10000000L)
       }
       facts.bitrate = Some(max_br)
     } else if cf_has_guid(hdr, at=p, asf_guid_stream_props) &&
       obj_size >= 24L + 54L {
-      // Stream Type 16、EC Type 16、Time Offset 8、Specific Len 4、EC Len 4、Flags 2、Reserved 4 → EC data → specific data
+      // Stream Type 16、EC Type 16、Time Offset 8、Specific Len 4、EC Len 4、Flags 2、Reserved 4 → specific data → EC data
+      //（复用器与解复用器的实际顺序；两者长度之和须恰与对象大小对账：78 + spec + ec = obj_size）
       let spec_len = cf_le32(hdr, at=p + 24 + 40) & 0xFFFFFFFFL
       let ec_len = cf_le32(hdr, at=p + 24 + 44) & 0xFFFFFFFFL
-      let spec_at = p + 24 + 54 + ec_len.to_int()
-      if spec_len >= 0L && spec_at + spec_len.to_int() <= p + obj_size.to_int() {
+      let spec_at = p + 24 + 54
+      if 78L + spec_len + ec_len == obj_size &&
+        spec_at + spec_len.to_int() <= p + obj_size.to_int() {
         let spec = hdr[spec_at:spec_at + spec_len.to_int()].to_owned()
         if asf_stream_is_audio(hdr, at=p + 24) && spec.length() >= 16 {
           match wav_parse_fmt(spec[0:16].to_owned(), be=false) {
@@ -315,12 +322,17 @@ async fn asf_make_report(
     }
     pos += obj_size
   }
-  // 轨时长与容器时长同口径（File Properties 给的是整文件播放时长）
+  // 轨时长与容器时长同口径（File Properties 给的是整文件播放时长）；总码率 = 整个文件 × 8 ÷ 时长，
+  // File Properties 的 max_bitrate 声明进标签
+  match facts.bitrate {
+    Some(mb) => tags.push({ key: "asf_max_bitrate", value: mb.to_string(), })
+    None => ()
+  }
   Report::{
     container: Asf,
     file_size: size,
     duration: facts.duration,
-    bitrate: facts.bitrate,
+    bitrate: iso_total_bitrate(size, facts.duration, facts.tracks),
     tags,
     tracks: facts.tracks,
     chapters: [],
@@ -361,7 +373,6 @@ fn rm_codec_audio(tag : String) -> String? {
 ///|
 priv struct RmFacts {
   mut duration : Duration?
-  mut bitrate : Int64?
   tracks : Array[Track]
 }
 
@@ -372,14 +383,23 @@ fn rm_push_audio(
   id : Int32,
   ts : Bytes,
   avg_br : Int64,
+  duration~ : Duration?,
 ) -> Unit {
-  // .ra\xfd：魔数 4、version u16 BE @4；v5：flavor u16 @6、coded_framesize u32 @8、sub_packet_size u16 @12、sub_packet_h u16 @14、
-  // coded_framesize u32 @16、audio_framesize u16 @20、audiodata u16 @22、fourcc u32 @24、bit_depth u16 @28、sample_rate u16 @30、channels u16 @32
-  if ts.length() < 34 || !has_bytes(ts, at=0, b".ra\xfd") {
+  // .ra\xfd：魔数 4、version u16 BE @4
+  if ts.length() < 6 || !has_bytes(ts, at=0, b".ra\xfd") {
     return
   }
   let version = cf_be16(ts, at=4) & 0xFFFF
+  if version == 4 {
+    rm_push_audio_v4(facts, id, ts, avg_br, duration~)
+    return
+  }
   if version != 5 {
+    return
+  }
+  // v5（RMFF 规范文本）：flavor u16 @6、coded_framesize u32 @8、sub_packet_size u16 @12、sub_packet_h u16 @14、
+  // coded_framesize u32 @16、audio_framesize u16 @20、audiodata u16 @22、fourcc u32 @24、bit_depth u16 @28、sample_rate u16 @30、channels u16 @32
+  if ts.length() < 34 {
     return
   }
   let tag = ts[24:28].to_owned()
@@ -398,7 +418,7 @@ fn rm_push_audio(
             sample_rate=if rate > 0 { Some(rate) } else { None },
             channels=if chans > 0 { Some(chans) } else { None },
             bit_depth=if bits > 0 { Some(bits) } else { None },
-            duration=facts.duration,
+            duration~,
             bitrate=if avg_br > 0L { Some(avg_br) } else { None },
           ),
         ),
@@ -409,19 +429,88 @@ fn rm_push_audio(
 }
 
 ///|
-/// MDPR 里的 VIDO → 视频轨：魔数 4、version u32 @4、width u16 @8、height u16 @10、16 字节其它、fourcc @28
+/// .ra\xfd version 4（解复用器实测布局）：unused u16 @6、.ra4 u32 @8、data_size u32 @12、version2 u16 @16、header_size u32 @18、
+/// flavor u16 @22、coded_framesize u32 @24、u32 @28、bytes_per_minute u32 @32、u32 @36、sub_packet_h u16 @40、block_align u16 @42、
+/// sub_packet_size u16 @44、u16 @46、sample_rate u16 @48、u32 @50、channels u16 @54 → 两个「1 字节长度 + 串」：deint id、fourcc。
+/// 码率 = bytes_per_minute × 8 ÷ 60（为 0 则退回 MDPR 的 avg_bitrate）；位深头里没有 → None。
+fn rm_push_audio_v4(
+  facts : RmFacts,
+  id : Int32,
+  ts : Bytes,
+  avg_br : Int64,
+  duration~ : Duration?,
+) -> Unit {
+  if ts.length() < 56 {
+    return
+  }
+  let bpm = cf_be32(ts, at=32) & 0xFFFFFFFFL
+  let rate = cf_be16(ts, at=48) & 0xFFFF
+  let chans = cf_be16(ts, at=54) & 0xFFFF
+  // 两个串：长度 1 字节；第二个是 fourcc
+  let l1 = (byte_at(ts, at=56) & 0xFF).to_int()
+  let q = 57 + l1
+  if q + 1 > ts.length() {
+    return
+  }
+  let l2 = (byte_at(ts, at=q) & 0xFF).to_int()
+  if l2 != 4 || q + 1 + l2 > ts.length() {
+    return
+  }
+  let fourcc = cf_fourcc(ts, at=q + 1)
+  match rm_codec_audio(fourcc) {
+    Some(codec) => {
+      let declared = if bpm > 0L && bpm <= 9223372036854775807L / 8L {
+        Some(bpm * 8L / 60L)
+      } else {
+        None
+      }
+      facts.tracks.push(
+        Audio(
+          cf_audio(
+            id~,
+            codec~,
+            codec_id=Some(fourcc),
+            sample_rate=if rate > 0 { Some(rate) } else { None },
+            channels=if chans > 0 && chans <= 65535 {
+              Some(chans)
+            } else {
+              None
+            },
+            duration~,
+            bitrate=match declared {
+              Some(v) => Some(v)
+              None => if avg_br > 0L { Some(avg_br) } else { None }
+            },
+          ),
+        ),
+      )
+    }
+    None => ()
+  }
+}
+
+///|
+/// MDPR 里的视频专用数据（解复用器实测布局）：[u32 长][VIDO][fourcc][宽 u16][高 u16][u16][u32][fps u32 16.16 定点] →
+/// 宽高、帧率 = fps ÷ 65536 的精确有理数（fps = 0 → 不给）
 fn rm_push_video(
   facts : RmFacts,
   id : Int32,
   ts : Bytes,
   avg_br : Int64,
+  duration~ : Duration?,
 ) -> Unit {
-  if ts.length() < 32 || !has_bytes(ts, at=0, b"VIDO") {
+  if ts.length() < 26 || !has_bytes(ts, at=4, b"VIDO") {
     return
   }
-  let width = cf_be16(ts, at=8) & 0xFFFF
-  let height = cf_be16(ts, at=10) & 0xFFFF
-  let fourcc = cf_fourcc(ts, at=28)
+  let width = cf_be16(ts, at=12) & 0xFFFF
+  let height = cf_be16(ts, at=14) & 0xFFFF
+  let fourcc = cf_fourcc(ts, at=8)
+  let fps_fixed = cf_be32(ts, at=22) & 0xFFFFFFFFL
+  let frame_rate = if fps_fixed > 0L {
+    Rational::make(num=fps_fixed, den=65536L)
+  } else {
+    None
+  }
   match rm_codec_video(fourcc) {
     Some(codec) =>
       facts.tracks.push(
@@ -432,7 +521,8 @@ fn rm_push_video(
             codec_id=Some(fourcc),
             width~,
             height~,
-            duration=facts.duration,
+            frame_rate~,
+            duration~,
             bitrate=if avg_br > 0L { Some(avg_br) } else { None },
           ),
         ),
@@ -451,7 +541,7 @@ async fn rm_make_report(
   if head.length() < 18 || !has_bytes(head, at=0, b".RMF") {
     return cf_empty_report(container=RealMedia, file_size=size)
   }
-  let facts = RmFacts::{ duration: None, bitrate: None, tracks: [], }
+  let facts = RmFacts::{ duration: None, tracks: [], }
   let tags : Array[Tag] = []
   let mut pos = 0L
   let mut chunks = 0
@@ -474,13 +564,18 @@ async fn rm_make_report(
       break
     }
     if has_bytes(body, at=0, b"PROP") && body.length() >= 50 {
-      // max_bitrate u32 @10、avg u32 @14 …、duration u32 @30（毫秒）、preroll u32 @34
-      facts.bitrate = Some(cf_be32(body, at=10) & 0xFFFFFFFFL)
+      // max_bitrate u32 @10、avg_bitrate u32 @14、max_packet_size @18、avg_packet_size @22、num_streams u16 @26、
+      // flags u16 @28、duration u32 @30（毫秒）、preroll u32 @34。声明的 max / avg 码率进标签
+      let max_br = cf_be32(body, at=10) & 0xFFFFFFFFL
+      let avg_br = cf_be32(body, at=14) & 0xFFFFFFFFL
+      tags.push({ key: "rm_bitrate_max", value: max_br.to_string(), })
+      tags.push({ key: "rm_bitrate_avg", value: avg_br.to_string(), })
       let ms = cf_be32(body, at=30) & 0xFFFFFFFFL
       facts.duration = cf_dur(ms, timescale=1000L)
     } else if has_bytes(body, at=0, b"MDPR") && body.length() >= 46 {
       let id = cf_be16(body, at=10) & 0xFFFF
-      // @40 stream_name_size、名、mime_type_size 1、mime、type_specific_size u32、数据
+      // 流号 u16 @10、max_bitrate @12、avg_bitrate @16、max_packet_size @20、avg_packet_size @24、start @28、preroll @32、
+      // 时长 @36 → @40 stream_name_size（1 字节）、名、mime_type_size（1 字节）、mime、type_specific_size u32、数据
       let name_len = (byte_at(body, at=40) & 0xFF).to_int64()
       let mut q = 41L + name_len
       if q >= body.length().to_int64() {
@@ -511,9 +606,14 @@ async fn rm_make_report(
         b""
       }
       let avg_br = cf_be32(body, at=16) & 0xFFFFFFFFL
+      // 流时长（毫秒）@36（start @28、preroll @32 之后）
+      let ms = cf_be32(body, at=36) & 0xFFFFFFFFL
+      let track_duration = cf_dur(ms, timescale=1000L)
       match mime {
-        Some("video/x-pn-realvideo") => rm_push_video(facts, id, ts, avg_br)
-        Some("audio/x-pn-realaudio") => rm_push_audio(facts, id, ts, avg_br)
+        Some("video/x-pn-realvideo") =>
+          rm_push_video(facts, id, ts, avg_br, duration=track_duration)
+        Some("audio/x-pn-realaudio") =>
+          rm_push_audio(facts, id, ts, avg_br, duration=track_duration)
         _ => ()
       }
     } else if has_bytes(body, at=0, b"CONT") && body.length() >= 18 {
@@ -543,7 +643,8 @@ async fn rm_make_report(
     container: RealMedia,
     file_size: size,
     duration: facts.duration,
-    bitrate: facts.bitrate,
+    // 总码率沿用 ISO / WAV 的口径：整个文件 × 8 ÷ PROP 时长
+    bitrate: iso_total_bitrate(size, facts.duration, facts.tracks),
     tags,
     tracks: facts.tracks,
     chapters: [],

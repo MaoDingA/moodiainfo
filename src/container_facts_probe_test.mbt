@@ -931,7 +931,10 @@ async test "cp11）ASF：File Properties（play 10⁷ − preroll 0 = 1 秒；ma
   let r = cp_probe(hdr)
   assert_eq(r.container, @moodiainfo.Asf)
   cp_dur(r.duration, units=10000000L, timescale=10000000L)
-  assert_eq(r.bitrate, Some(640000L))
+  // 总码率 = 整个文件 × 8 ÷ 1 s；File Properties 的 max_bitrate 声明进标签
+  assert_eq(r.bitrate, Some(hdr.length().to_int64() * 8L))
+  assert_eq(r.tags.length(), 2)
+  assert_eq((r.tags[1].key, r.tags[1].value), ("asf_max_bitrate", "640000"))
   assert_eq(r.tracks.length(), 2)
   let a = cp_audio(r, 0)
   assert_eq(a.codec, Some("wmav2"))
@@ -942,11 +945,99 @@ async test "cp11）ASF：File Properties（play 10⁷ − preroll 0 = 1 秒；ma
   let v = cp_video(r, 1)
   assert_eq(v.codec, Some("wmv3"))
   assert_eq((v.width, v.height), (320, 240))
-  assert_eq(r.tags.length(), 1)
   assert_eq((r.tags[0].key, r.tags[0].value), ("title", "Clip"))
   // 头对象声明超上限 → 零轨
   let bad = hdr[0:16].to_owned() + cp_le32(0x7FFFFFFFL) + hdr[24:].to_owned()
   assert_eq(cp_probe(bad).tracks.length(), 0)
+}
+
+///|
+/// ASF 真实复用器布局（ffmpeg）：Stream Properties 固定 78 字节后先 WAVEFORMATEX（Type-Specific Data，28 字节）、
+/// 再 8 字节 Error Correction Data，两者之和与对象大小对账；File Properties flags bit 1 = seekable（不是直播）→ 时长照给。
+async test "cp11c）ASF：专用数据在前 + EC 在后 + seekable 位 → 音频轨恢复、时长 2.08 s（play 5.18 − preroll 3.1）、视频轨；对账不上（EC 长度与对象大小不符）→ 该轨不出；broadcast 位 → 时长留空但轨照出" {
+  let hdr_guid = [
+    0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0xA6, 0xD9, 0x00, 0xAA, 0x00,
+    0x62, 0xCE, 0x6C,
+  ]
+  let fp_guid = [
+    0xA1, 0xDC, 0xAB, 0x8C, 0x47, 0xA9, 0xCF, 0x11, 0x8E, 0xE4, 0x00, 0xC0, 0x0C,
+    0x20, 0x53, 0x65,
+  ]
+  let sp_guid = [
+    0x91, 0x07, 0xDC, 0xB7, 0xB7, 0xA9, 0xCF, 0x11, 0x8E, 0xE6, 0x00, 0xC0, 0x0C,
+    0x20, 0x53, 0x65,
+  ]
+  let audio_type = [
+    0x40, 0x9E, 0x69, 0xF8, 0x4D, 0x5B, 0xCF, 0x11, 0xA8, 0xFD, 0x00, 0x80, 0x5F,
+    0x5C, 0x44, 0x2B,
+  ]
+  let spread_ec = [
+    0x50, 0xCD, 0xC3, 0xBF, 0x8F, 0x61, 0xCF, 0x11, 0x8B, 0xB2, 0x00, 0xAA, 0x00,
+    0xB4, 0xE2, 0x20,
+  ]
+  // play 5.18 s、send 0、preroll 3100 ms、flags 0x02（seekable）、max_bitrate 128000
+  let mk_fp = fn(flags : Int64) -> Bytes {
+    Bytes::make(16, b'\x00') +
+    cp_le64v(112940L) +
+    cp_le64v(0L) +
+    cp_le64v(35L) +
+    cp_le64v(51800000L) +
+    cp_le64v(0L) +
+    cp_le64v(3100L) +
+    cp_le32(flags) +
+    cp_le32(0L) +
+    cp_le32(0L) +
+    cp_le32(128000L)
+  }
+  // WAVEFORMATEX 28 字节：wmav2 0x0161、1 声道、48000、16000 B/s、块对齐 682、16 位、cbSize 10 + 10 字节附加
+  let wfx = cp_le16(0x0161) +
+    cp_le16(1) +
+    cp_le32(48000L) +
+    cp_le32(16000L) +
+    cp_le16(682) +
+    cp_le16(16) +
+    cp_le16(10) +
+    Bytes::make(10, b'\x00')
+  // 对象大小 = 24 + 16 + 16 + 8 + 4 + 4 + 2 + 4 + 28 + 8 = 114；ec_len 参数可改以造对账失败
+  let mk_sp = fn(ec_len : Int64) -> Bytes {
+    cp_guid(audio_type) +
+    cp_guid(spread_ec) +
+    cp_le64v(0L) +
+    cp_le32(28L) +
+    cp_le32(ec_len) +
+    b"\x02\x00" +
+    Bytes::make(4, b'\x00') +
+    wfx +
+    Bytes::make(8, b'\x01')
+  }
+  let mk = fn(flags : Int64, ec_len : Int64) -> Bytes {
+    let objects = cp_asf_obj(fp_guid, mk_fp(flags)) +
+      cp_asf_obj(sp_guid, mk_sp(ec_len))
+    cp_guid(hdr_guid) +
+    cp_le32(30L + objects.length().to_int64()) +
+    cp_le32(0L) +
+    cp_le32(2L) +
+    b"\x01\x02" +
+    objects +
+    Bytes::make(16, b'\x00')
+  }
+  // seekable 位：时长 = 5.18 − 3.1 = 2.08 s；音频 wmav2 轨带同一时长
+  let r = cp_probe(mk(0x02L, 8L))
+  cp_dur(r.duration, units=20800000L, timescale=10000000L)
+  assert_eq(r.tracks.length(), 1)
+  let a = cp_audio(r, 0)
+  assert_eq(a.codec, Some("wmav2"))
+  assert_eq(a.sample_rate, Some(48000))
+  assert_eq(a.channels, Some(1))
+  cp_dur(a.duration, units=20800000L, timescale=10000000L)
+  // 对账失败：EC 长度写成 0（对象大小仍含 8 字节）→ 78 + 28 + 0 ≠ 114 → 轨不出，时长照给
+  let bad = cp_probe(mk(0x02L, 0L))
+  assert_eq(bad.tracks.length(), 0)
+  cp_dur(bad.duration, units=20800000L, timescale=10000000L)
+  // broadcast 位（bit 0）：时长留空、轨照出
+  let live = cp_probe(mk(0x03L, 8L))
+  assert_true(live.duration is None)
+  assert_eq(live.tracks.length(), 1)
 }
 
 ///|
@@ -1053,7 +1144,7 @@ fn cp_rm_chunk(id : Bytes, version : Int32, body : Bytes) -> Bytes {
 }
 
 ///|
-async test "cp12）RealMedia：PROP 1000 ms / 128000；MDPR RV40 320×240 与 cook 44100/16/2；CONT 标题；遇 DATA 止" {
+async test "cp12）RealMedia：PROP 1000 ms（声明码率入标签；总码率 = 文件 × 8 ÷ 时长）；MDPR 的 start / preroll / 时长 @36 / 流名 @40；视频专用数据 [长][VIDO][RV40][320×240][fps 16.16]；.ra v5 cook 44100/16/2；CONT 标题；遇 DATA 止" {
   let rmf = cp_rm_chunk(b".RMF", 0, cp_be32(0L) + cp_be32(4L))
   let prop = cp_rm_chunk(
     b"PROP",
@@ -1070,12 +1161,15 @@ async test "cp12）RealMedia：PROP 1000 ms / 128000；MDPR RV40 320×240 与 co
     cp_be16(2) +
     cp_be16(0),
   )
-  let vido = b"VIDO" +
-    cp_be32(0L) +
+  // 视频专用数据：[u32 长][VIDO][RV40][宽 320][高 240][u16][u32][fps 16.16 = 25]
+  let vido_body = b"VIDO" +
+    b"RV40" +
     cp_be16(320) +
     cp_be16(240) +
-    Bytes::make(16, b'\x00') +
-    b"RV40"
+    cp_be16(0) +
+    cp_be32(0L) +
+    cp_be32(0x190000L)
+  let vido = cp_be32(vido_body.length().to_int64()) + vido_body
   let mdpr_v = cp_rm_chunk(
     b"MDPR",
     0,
@@ -1107,7 +1201,7 @@ async test "cp12）RealMedia：PROP 1000 ms / 128000；MDPR RV40 320×240 与 co
     cp_be16(44100) +
     cp_be16(2) +
     cp_be32(64000L)
-  // MDPR：@10 流号、@12 max_bitrate、@16 avg_bitrate（音频 64000；视频 0 → 不给）
+  // MDPR：@10 流号、@12 max_bitrate、@16 avg_bitrate、@20 / @24 包长、@28 start、@32 preroll、@36 时长（毫秒）→ @40 流名长
   let mdpr_a = cp_rm_chunk(
     b"MDPR",
     0,
@@ -1135,11 +1229,13 @@ async test "cp12）RealMedia：PROP 1000 ms / 128000；MDPR RV40 320×240 与 co
   let r = cp_probe(rm_all)
   assert_eq(r.container, @moodiainfo.RealMedia)
   cp_dur(r.duration, units=1000L, timescale=1000L)
-  assert_eq(r.bitrate, Some(128000L))
+  // 总码率 = 整个文件 × 8 ÷ 1 s；PROP 的声明码率进标签
+  assert_eq(r.bitrate, Some(rm_all.length().to_int64() * 8L))
   assert_eq(r.tracks.length(), 2)
   let v = cp_video(r, 0)
   assert_eq(v.codec, Some("rv40"))
   assert_eq((v.width, v.height), (320, 240))
+  assert_eq(v.frame_rate, Some({ num: 25L, den: 1L, }))
   cp_dur(v.duration, units=1000L, timescale=1000L)
   let a = cp_audio(r, 1)
   assert_eq(a.codec, Some("cook"))
@@ -1149,8 +1245,10 @@ async test "cp12）RealMedia：PROP 1000 ms / 128000；MDPR RV40 320×240 与 co
   // 码率取 MDPR 的 avg_bitrate（@16）：音频 64000；视频 MDPR 写 0 → 不给
   assert_eq(a.bitrate, Some(64000L))
   assert_eq(v.bitrate, None)
-  assert_eq(r.tags.length(), 1)
-  assert_eq((r.tags[0].key, r.tags[0].value), ("title", "Clip"))
+  assert_eq(r.tags.length(), 3)
+  assert_eq((r.tags[0].key, r.tags[0].value), ("rm_bitrate_max", "128000"))
+  assert_eq((r.tags[1].key, r.tags[1].value), ("rm_bitrate_avg", "128000"))
+  assert_eq((r.tags[2].key, r.tags[2].value), ("title", "Clip"))
   // chunk 长度越界 → 零轨
   let bad = rmf + (prop[0:4].to_owned() + cp_be32(99999L) + prop[8:].to_owned())
   assert_eq(cp_probe(bad).tracks.length(), 0)
@@ -1347,4 +1445,238 @@ async test "cp14）BDMV CLPI：流表 h264 1920×1080 24000/1001 'eng'、ac3 48 
   // INDX 识别要第 0 对象 @40 length>0 且 offsets_ok（本夹具不满足则 Unknown，仍零轨）
   let ri = cp_probe(ib + Bytes::make(2048, b'\x00'))
   assert_eq(ri.tracks.length(), 0)
+}
+
+///|
+/// 规范起点夹具：9 字节头 + 4 字节 PreviousTagSize0 + 若干 Tag（cp_flv_tag 自带后继 PreviousTagSize）
+fn cp_flv_file_spec(tags : Bytes) -> Bytes {
+  b"FLV\x01\x05" + cp_be32(9L) + cp_be32(0L) + tags
+}
+
+///|
+async test "cp10c）FLV 规范布局：DataOffset 处 PreviousTagSize0 → 首个 Tag 在 +4；onMetaData 整数 framerate 25 → 视频帧 Tag 数 / 时长 / CFR 间隔；AAC 包类型 1 的 Tag 数 × 1024 → 采样数 / 时长；码率 = 帧 Tag 字节 × 8 ÷ 时长；容器时长取最长轨；末 Tag 截断 → 轨时长 / 采样数留空" {
+  let script = cp_amf_str("onMetaData") +
+    b"\x08" +
+    cp_be32(3L) +
+    cp_be16(5) +
+    b"width" +
+    cp_amf_num(320.0) +
+    cp_be16(6) +
+    b"height" +
+    cp_amf_num(240.0) +
+    cp_be16(9) +
+    b"framerate" +
+    cp_amf_num(25.0) +
+    b"\x00\x00\x09"
+  // flv1（codec 2）：帧类型 1 关键帧 / 2 间隔帧，Tag 体 1 + 4 字节
+  let kf = b"\x12\x00\x00\x00\x00" + Bytes::make(4, b'\x11')
+  let inter = b"\x22\x00\x00\x00\x00" + Bytes::make(4, b'\x22')
+  let aseq = b"\xAF\x00\x12\x10"
+  let af = b"\xAF\x01" + Bytes::make(4, b'\x33')
+  let file = cp_flv_file_spec(
+    cp_flv_tag(18, 0L, script) +
+    cp_flv_tag(9, 0L, kf) +
+    cp_flv_tag(8, 0L, aseq) +
+    cp_flv_tag(9, 40L, inter) +
+    cp_flv_tag(8, 23L, af) +
+    cp_flv_tag(8, 46L, af),
+  )
+  let r = cp_probe(file)
+  assert_eq(r.container, @moodiainfo.Flv)
+  assert_eq(r.tracks.length(), 2)
+  let v = cp_video(r, 0)
+  assert_eq(v.codec, Some("flv1"))
+  assert_eq((v.width, v.height), (320, 240))
+  assert_eq(v.frame_rate, Some({ num: 25L, den: 1L, }))
+  cp_dur(v.duration, units=2L, timescale=25L)
+  guard v.sampling is Some(s) else { fail("视频无采样计时") }
+  assert_eq(s.samples, Some(2L))
+  assert_eq(s.constant_interval, Some(true))
+  cp_dur(s.last_interval, units=1L, timescale=25L)
+  // 帧 Tag 体 = 9 + 9 = 18 字节 → 144 bit ÷ (2/25 s) = 1800
+  assert_eq(v.bitrate, Some(1800L))
+  let a = cp_audio(r, 1)
+  assert_eq(a.codec, Some("aac"))
+  assert_eq(a.sample_rate, Some(44100))
+  assert_eq(a.samples, Some(2048L))
+  cp_dur(a.duration, units=2048L, timescale=44100L)
+  // 帧 Tag 字节 = 6 + 6 → 96 bit ÷ (2048/44100 s) = 2067
+  assert_eq(a.bitrate, Some(2067L))
+  // 容器时长 = 最长轨 = 视频 2/25 s（音频 2048/44100 s 更短）；总码率 = 文件 × 8 ÷ 容器时长
+  cp_dur(r.duration, units=2L, timescale=25L)
+  assert_eq(r.bitrate, Some(file.length().to_int64() * 8L * 25L / 2L))
+  // 末 Tag 截断 3 字节：走查不完整 → 帧数 / 时长 / 采样数留空，码率留空；容器时长退回末 Tag 时间戳（这里核不出 → None）
+  let cut = file[0:file.length() - 3].to_owned()
+  let rc = cp_probe(cut)
+  let vc = cp_video(rc, 0)
+  assert_true(vc.duration is None && vc.sampling is None && vc.bitrate is None)
+  let ac = cp_audio(rc, 1)
+  assert_true(ac.duration is None && ac.samples is None && ac.bitrate is None)
+  assert_eq(a.codec, Some("aac"))
+  // 没写 PreviousTagSize0 而直接是合法 Tag 头的文件：也接（起点 0）
+  let nospec = b"FLV\x01\x05" + cp_be32(9L) + cp_flv_tag(9, 0L, kf)
+  assert_eq(cp_probe(nospec).tracks.length(), 1)
+}
+
+///|
+/// RealMedia 解复用器实测布局（复用器输出）：音频 .ra\xfd version 4（bytes_per_minute 720000 → 96000、48000 Hz、1 声道、
+/// 两个串 "Int0" / "dnet"）、视频 RV20 fps 16.16 = 25 → 帧率 25/1；MDPR 时长 2000 / 2016 ms → 轨时长；总码率 = 文件 × 8 ÷ 2016 ms。
+async test "cp12c）RealMedia 真实布局：.ra v4 AC-3（dnet）码率按 bytes_per_minute、VIDO 定点帧率、MDPR 流时长；v4 串长度越界 → 不出该轨；fps 0 → 帧率留空" {
+  let rmf = cp_rm_chunk(b".RMF", 0, cp_be32(0L) + cp_be32(4L))
+  let prop = cp_rm_chunk(
+    b"PROP",
+    0,
+    cp_be32(296000L) +
+    cp_be32(296000L) +
+    cp_be32(0L) +
+    cp_be32(0L) +
+    cp_be32(0L) +
+    cp_be32(2016L) +
+    cp_be32(0L) +
+    cp_be32(0L) +
+    cp_be32(0L) +
+    cp_be16(2) +
+    cp_be16(0),
+  )
+  let vido_body = b"VIDO" +
+    b"RV20" +
+    cp_be16(320) +
+    cp_be16(240) +
+    cp_be16(25) +
+    cp_be32(0L) +
+    cp_be32(0x190000L) +
+    b"\x00\x00\x00\x08\x20\x10\x30\x01"
+  let vido = cp_be32(vido_body.length().to_int64()) + vido_body
+  let mdpr_v = cp_rm_chunk(
+    b"MDPR",
+    0,
+    cp_be16(0) +
+    cp_be32(200000L) +
+    cp_be32(200000L) +
+    cp_be32(11246L) +
+    cp_be32(2416L) +
+    cp_be32(0L) +
+    cp_be32(0L) +
+    cp_be32(2000L) +
+    b"\x10" +
+    @utf8.encode("The Video Stream") +
+    b"\x14" +
+    @utf8.encode("video/x-pn-realvideo") +
+    cp_be32(vido.length().to_int64()) +
+    vido,
+  )
+  // .ra\xfd v4：@4 version、@6 unused、@8 .ra4、@12 data size、@16 version2、@18 header size、@22 flavor、@24 coded_framesize、
+  // @28 ?、@32 bytes_per_minute 720000、@36 ?、@40 sub_packet_h、@42 block_align、@44 sub_packet_size、@46 ?、@48 48000、@50 u32、@54 1 声道
+  // → @56 "Int0"（len 4）、"dnet"（len 4）
+  let ra = b".ra\xfd" +
+    cp_be16(4) +
+    cp_be16(0) +
+    b".ra4" +
+    cp_be32(28366640L) +
+    cp_be16(4) +
+    cp_be32(57L) +
+    cp_be16(1) +
+    cp_be32(384L) +
+    cp_be32(333120L) +
+    cp_be32(720000L) +
+    cp_be32(720000L) +
+    cp_be16(1) +
+    cp_be16(384) +
+    cp_be16(0) +
+    cp_be16(0) +
+    cp_be16(48000) +
+    cp_be32(16L) +
+    cp_be16(1) +
+    b"\x04Int0" +
+    b"\x04dnet" +
+    Bytes::make(8, b'\x00')
+  let mdpr_a = cp_rm_chunk(
+    b"MDPR",
+    0,
+    cp_be16(1) +
+    cp_be32(96000L) +
+    cp_be32(96000L) +
+    cp_be32(1024L) +
+    cp_be32(384L) +
+    cp_be32(0L) +
+    cp_be32(0L) +
+    cp_be32(2016L) +
+    b"\x10" +
+    @utf8.encode("The Audio Stream") +
+    b"\x14" +
+    @utf8.encode("audio/x-pn-realaudio") +
+    cp_be32(ra.length().to_int64()) +
+    ra,
+  )
+  let data = cp_rm_chunk(b"DATA", 0, Bytes::make(8, b'\x00'))
+  let rm_all = rmf + prop + mdpr_v + mdpr_a + data
+  let r = cp_probe(rm_all)
+  cp_dur(r.duration, units=2016L, timescale=1000L)
+  assert_eq(r.bitrate, Some(rm_all.length().to_int64() * 8000L / 2016L))
+  assert_eq(r.tracks.length(), 2)
+  let v = cp_video(r, 0)
+  assert_eq(v.codec, Some("rv20"))
+  assert_eq((v.width, v.height), (320, 240))
+  assert_eq(v.frame_rate, Some({ num: 25L, den: 1L, }))
+  cp_dur(v.duration, units=2000L, timescale=1000L)
+  assert_eq(v.bitrate, Some(200000L))
+  let a = cp_audio(r, 1)
+  assert_eq(a.codec, Some("ac3"))
+  assert_eq(a.sample_rate, Some(48000))
+  assert_eq(a.channels, Some(1))
+  assert_true(a.bit_depth is None)
+  // 码率 = bytes_per_minute × 8 ÷ 60 = 96000（MDPR avg_bitrate 也是 96000；改成 0 也仍是 96000 证明取自 bytes_per_minute）
+  cp_dur(a.duration, units=2016L, timescale=1000L)
+  assert_eq(a.bitrate, Some(96000L))
+  // v4 串长度越界（第一个串的长度超过专用数据）→ 音频轨不出
+  let ra_bad = ra[0:56].to_owned() + b"\x7f" + ra[57:].to_owned()
+  let mdpr_a_bad = cp_rm_chunk(
+    b"MDPR",
+    0,
+    cp_be16(1) +
+    cp_be32(96000L) +
+    cp_be32(96000L) +
+    cp_be32(1024L) +
+    cp_be32(384L) +
+    cp_be32(0L) +
+    cp_be32(0L) +
+    cp_be32(2016L) +
+    b"\x10" +
+    @utf8.encode("The Audio Stream") +
+    b"\x14" +
+    @utf8.encode("audio/x-pn-realaudio") +
+    cp_be32(ra_bad.length().to_int64()) +
+    ra_bad,
+  )
+  let r_bad = cp_probe(rmf + prop + mdpr_v + mdpr_a_bad + data)
+  assert_eq(r_bad.tracks.length(), 1)
+  // fps 16.16 定点 = 0 → 帧率留空，其它照给
+  let vido0_body = b"VIDO" +
+    b"RV20" +
+    cp_be16(320) +
+    cp_be16(240) +
+    cp_be16(25) +
+    cp_be32(0L) +
+    cp_be32(0L)
+  let vido0 = cp_be32(vido0_body.length().to_int64()) + vido0_body
+  let mdpr_v0 = cp_rm_chunk(
+    b"MDPR",
+    0,
+    cp_be16(0) +
+    cp_be32(200000L) +
+    cp_be32(200000L) +
+    cp_be32(11246L) +
+    cp_be32(2416L) +
+    cp_be32(0L) +
+    cp_be32(0L) +
+    cp_be32(2000L) +
+    b"\x10" +
+    @utf8.encode("The Video Stream") +
+    b"\x14" +
+    @utf8.encode("video/x-pn-realvideo") +
+    cp_be32(vido0.length().to_int64()) +
+    vido0,
+  )
+  let r0 = cp_probe(rmf + prop + mdpr_v0 + mdpr_a + data)
+  assert_true(cp_video(r0, 0).frame_rate is None)
 }

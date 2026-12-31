@@ -463,7 +463,8 @@ async fn ogg_make_report(
     container: Ogg,
     file_size: size,
     duration,
-    bitrate: None,
+    // 总码率沿用 ISO / WAV 的口径：整个文件 × 8 ÷ 时长（末页 granule 证出的时长）
+    bitrate: iso_total_bitrate(size, duration, tracks),
     tags,
     tracks,
     chapters: [],
