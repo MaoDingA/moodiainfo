@@ -1417,6 +1417,52 @@ async fn ts_walk(
 /// 0x06 + AC-3、0x81 无注册 / 仅节目级 / 其它注册 / 多注册 / 长度 ≠ 4 / 截断 都仍是数据轨。
 
 ///|
+/// AC-3 整条帧链的每声道采样数：只在「扫到文件尾、链未断、至少一帧、最后一帧完整（残留空、当前帧无剩余）」时给；
+/// 帧数 × 每帧采样数（首帧头 blocks × 256 = 1536）。
+fn ts_ac3_chain_samples(
+  layout : TsLayout,
+  pid : Int32,
+  facts : TsEsFacts,
+) -> Int64? {
+  if layout.capped || layout.timing.stop != "trailing" {
+    return None
+  }
+  let per = match facts.ac3_samples_per_frame {
+    None => return None
+    Some(v) => v
+  }
+  if per <= 0L || facts.ac3_frame_len is None {
+    return None
+  }
+  let st = match ts_payload_timing(layout, pid) {
+    None => return None
+    Some(v) => v
+  }
+  if st.ac3_broken ||
+    st.ac3_frames <= 0L ||
+    st.ac3_left != 0L ||
+    st.ac3_carry.length() != 0 {
+    return None
+  }
+  // 帧数 × 每帧采样数：先比后乘
+  if st.ac3_frames > 9223372036854775807L / per {
+    return None
+  }
+  Some(st.ac3_frames * per)
+}
+
+///|
+/// 这条基本流的时序统计（私有）。
+fn ts_payload_timing(layout : TsLayout, pid : Int32) -> TsPidTiming? {
+  for st in layout.timing.pids {
+    if st.pid == pid && st.bound {
+      return Some(st)
+    }
+  }
+  None
+}
+
+///|
 /// 这条基本流的载荷统计（私有）：扫到文件尾（stop = trailing，非 capped）且恰一个时间戳段时才有。
 fn ts_payload_of(layout : TsLayout, pid : Int32) -> TsTsSeg? {
   if layout.capped || layout.timing.stop != "trailing" {
@@ -1555,7 +1601,16 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
         codec_id,
         title: None,
         language: s.language,
-        duration: None,
+        // 源时长：AC-3 整条帧链的采样数 ÷ 采样率（PID 载荷当连续流数同步帧，链断 / 末帧不全不给）
+        duration: match s.es {
+          Some(e) =>
+            match (ts_ac3_chain_samples(layout, s.pid, e), e.sample_rate) {
+              (Some(n), Some(rate)) if rate > 0 && n > 0L =>
+                Duration::make(units=n, timescale=rate.to_int64())
+              _ => None
+            }
+          None => None
+        },
         playback_duration: None,
         // AC-3 声明码率：两帧互证后的首帧头 → 帧长 × 8 × 采样率 ÷ 1536（ETSI TS 102 366 表 4.13）；其它不给
         bitrate: match s.es {
@@ -1572,8 +1627,11 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
           None => None
         },
         bit_depth: None,
-        // 每声道源采样数：TS 不给（不推）
-        samples: None,
+        // 每声道源采样数：AC-3 整条帧链数帧（帧数 × 1536；见 ts_ac3_chain_samples）；其它不给
+        samples: match s.es {
+          Some(e) => ts_ac3_chain_samples(layout, s.pid, e)
+          None => None
+        },
         created: None,
         modified: None,
       })

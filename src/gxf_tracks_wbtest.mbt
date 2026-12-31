@@ -88,6 +88,7 @@ fn gxf_wb_track(
     packets: 0L,
     first_field: -1L,
     last_field: -1L,
+    head: None,
     picture_len: -1L,
     first_valid_sample: -1L,
     last_valid_sample: -1L,
@@ -274,4 +275,63 @@ test "gxf_umf_audio_rate：只按唯一可证关联（Table 15 段数 + Table 16
     ),
     None,
   )
+}
+
+///|
+/// 语料样本首个媒体包的 64 字节载荷：MPEG-2 序列头（720×576）+ 序列扩展（0x48 = Main@Main）+ GOP / 图像头
+let gxf_wb_seq_head : Bytes = b"\x00\x00\x01\xB3\x2D\x02\x40\x13\xFF\xFF\xE2\x28\x00\x00\x01\xB5\x14\x8A\x00\x01\x00\x00\x00\x00\x01\xB8\x00\x08\x00\x40\x00\x00\x01\x00\x00\x0F\xFF\xF8\x00\x00\x01\xB5\x8F\xFF\xF3\x41\x80\x00\x00\x01\x01\x2B\xF9\xC2\x30\x09\x89\x80\x50\xA0\xD2\x1A\x86\xA4"
+
+///|
+test "gxf 视频首包序列头：宽高 / 位深 / 色度 / 逐行 / 档位 / 级别取自序列头；高度与行数代码不同 → 留空；无序列头回退 map（宽 0、场数代码定扫描）" {
+  let layout = gxf_layout_default()
+  let v = gxf_wb_track(12)
+  v.aux_nl16 = Some(36)
+  v.aux_cf = Some(1)
+  v.fields_code = Some(2)
+  v.head = Some(gxf_wb_seq_head)
+  layout.tracks.push(v)
+  let r = gxf_report(container=Gxf, file_size=1000L, layout)
+  match r.tracks[0] {
+    Track::Video(t) => {
+      assert_eq((t.width, t.height), (720, 576))
+      assert_eq(t.bit_depth, Some(8))
+      assert_eq(t.chroma_subsampling, Some(Yuv420))
+      // 场数代码 2（容器时间线每帧 2 场）不等于隔行：扫描类型以序列头 progressive_sequence 为准
+      assert_eq(t.interlaced, Some(false))
+      assert_eq((t.profile, t.level), (Some("Main"), Some("Main")))
+      // 没有媒体包证据 → 帧数 / 时长不给
+      assert_true(t.sampling is None)
+      assert_true(t.duration is None)
+    }
+    _ => fail("应是视频轨")
+  }
+  // 高度与 map 行数代码（36 × 16 = 576）一致才给；不同 → 留空（两份声明都不压过对方）
+  let l2 = gxf_layout_default()
+  let v2 = gxf_wb_track(12)
+  v2.aux_nl16 = Some(30)
+  v2.head = Some(gxf_wb_seq_head)
+  l2.tracks.push(v2)
+  match gxf_report(container=Gxf, file_size=1000L, l2).tracks[0] {
+    Track::Video(t) => {
+      assert_eq(t.height, 0)
+      assert_eq(t.width, 720)
+    }
+    _ => fail("应是视频轨")
+  }
+  // 没有序列头：宽 0、高度取行数代码、色度取 Cf、扫描取场数代码、档位 / 级别 / 位深留空
+  let l3 = gxf_layout_default()
+  let v3 = gxf_wb_track(12)
+  v3.aux_nl16 = Some(36)
+  v3.aux_cf = Some(2)
+  v3.fields_code = Some(1)
+  l3.tracks.push(v3)
+  match gxf_report(container=Gxf, file_size=1000L, l3).tracks[0] {
+    Track::Video(t) => {
+      assert_eq((t.width, t.height), (0, 576))
+      assert_eq(t.chroma_subsampling, Some(Yuv422))
+      assert_eq(t.interlaced, Some(false))
+      assert_true(t.bit_depth is None && t.profile is None && t.level is None)
+    }
+    _ => fail("应是视频轨")
+  }
 }

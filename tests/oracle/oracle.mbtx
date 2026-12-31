@@ -1623,6 +1623,15 @@ fn y4m_container(report : Json) -> Bool {
 }
 
 ///|
+/// 我们是不是 GXF 容器（帧数 = 媒体包场号覆盖证出的帧数，一包一帧）。
+fn gxf_container(report : Json) -> Bool {
+  match get_path(report, "container.kind") {
+    Some(Json::String("gxf")) => true
+    _ => false
+  }
+}
+
+///|
 /// 我们是不是 MPEG-PS 容器（帧数 = 不同 PTS 个数，每显示帧一个 PTS）。
 fn ps_container(report : Json) -> Bool {
   match get_path(report, "container.kind") {
@@ -1751,7 +1760,7 @@ fn lookup_ours(report : Json, track : Json?, path : String) -> (Bool, Json?) {
   }
   if starts_with(path, "tags[tag:") {
     let rest = path[9:path.length()].to_owned()
-    // 键可以用 "|" 并列几个候选（如 ©too|©swr|WritingApp）：按先后找第一个出现的标签
+    // 键可以用 "|" 并列几个候选（如 ©too|©swr|WritingApp|ISFT）：按先后找第一个出现的标签
     let keys = split_str(split_str(rest, "]")[0], "|")
     match jobj(report, "tags") {
       Some(Json::Array(tags)) =>
@@ -2748,7 +2757,9 @@ fn compare_row(
     if (iso_container(ours.unwrap()) ||
       mkv_container(ours.unwrap()) ||
       y4m_container(ours.unwrap()) ||
-      ps_container(ours.unwrap())) &&
+      ps_container(ours.unwrap()) ||
+      mxf_container(ours.unwrap()) ||
+      gxf_container(ours.unwrap())) &&
       track_kind_is(our_t, "video") {
       (present, raw, conv_kind, false)
     } else {
@@ -6597,7 +6608,8 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
       h_row(k3, "Video", "FrameCount").result == "equal",
     ),
   )
-  // K3b MXF + timecode 轨 codec_id tmcd → 同 K3
+  // K3b MXF + timecode 轨 codec_id tmcd → 两条 Other 行 missing（MXF 不从 ISO 的 tmcd 建时间码轨）；
+  // Video.FrameCount 走窄门（MXF 与 MKV / PS 一样接 sampling.samples）→ equal
   let k3b = compare_sample(
     ctx,
     mi_h,
@@ -6608,10 +6620,10 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
   )
   checks.push(
     (
-      "K3b MXF + tmcd 轨：三行全 missing（非 ISO 不接）",
+      "K3b MXF + tmcd 轨：两条 Other 行 missing、FrameCount 走 sampling.samples 窄门 equal",
       h_row(k3b, "Other", "Format").result == "missing" &&
       h_row(k3b, "Other", "FrameRate").result == "missing" &&
-      h_row(k3b, "Video", "FrameCount").result == "missing",
+      h_row(k3b, "Video", "FrameCount").result == "equal",
     ),
   )
   // K4 ISO 但轨 kind=data、codec_id tmcd → 不是时间码轨：Format missing（按 E3 的 track.codec=null）/ FrameRate missing

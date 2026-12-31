@@ -165,3 +165,74 @@ test "y4m 溢出防卫：F9223372036854775807:1（解析器封顶、有效位 �
   assert_true(y4m_duration_of(0L, f_ok) is None)
   assert_true(y4m_video_bitrate(0L, f_ok) is None)
 }
+
+///|
+/// 夹具：AC-3 同步帧头 5 字节（syncword 0x0B77 + CRC1 两字节 + fscod/frmsizecod）。
+fn tac3_head(code : Int32, fscod : Int32) -> Bytes {
+  Bytes::from_array([0x0B, 0x77, 0x00, 0x00, ((fscod << 6) | code).to_byte()])
+}
+
+///|
+fn tac3_timing(stream_type : Int32) -> TsPidTiming {
+  let t = ts_timing_default()
+  ts_timing_pid(t, 0x101, stream_type~)
+}
+
+///|
+test "ts_ac3_feed：连续流数 AC-3 同步帧（首帧定长、帧头跨包残留、帧体跨包）；链断 / 末帧不全 / 变长 → None" {
+  // 48 kHz 256 kbps：frmsizecod 25（语料样本的 0x19）→ 512 个 16 位字 = 1024 字节 / 帧（表 4.13）
+  let frame = tac3_head(25, 0) + Bytes::makei(1019, fn(_) { 0x5A })
+  assert_eq(frame.length(), 1024)
+  let st = tac3_timing(0x81)
+  // 两帧整段喂
+  ts_ac3_feed(st, frame[0:frame.length()])
+  ts_ac3_feed(st, frame[0:frame.length()])
+  assert_eq((st.ac3_frames, st.ac3_left, st.ac3_broken), (2L, 0L, false))
+  assert_eq(st.ac3_frame_len, 1024L)
+  // 第三帧按 7 字节小块喂（帧头跨包：5 字节头被切成 2 + 3）
+  let f3 = frame[0:frame.length()]
+  let mut i = 0
+  while i < f3.length() {
+    let j = if i + 7 < f3.length() { i + 7 } else { f3.length() }
+    ts_ac3_feed(st, f3[i:j])
+    i = j
+  }
+  assert_eq((st.ac3_frames, st.ac3_left, st.ac3_carry.length()), (3L, 0L, 0))
+  // 末帧不全：喂半帧 → left > 0
+  ts_ac3_feed(st, frame[0:500])
+  assert_eq(st.ac3_frames, 4L)
+  assert_eq(st.ac3_left, 524L)
+  // 链断：帧边界处不是同步字 → 凑齐 5 字节帧头时判 broken，之后不再计数
+  let sb = tac3_timing(0x81)
+  ts_ac3_feed(sb, frame[0:frame.length()])
+  ts_ac3_feed(sb, b"\x12\x34\x56")
+  assert_eq(
+    (sb.ac3_frames, sb.ac3_broken, sb.ac3_carry.length()),
+    (1L, false, 3),
+  )
+  ts_ac3_feed(sb, frame[0:frame.length()])
+  assert_eq(
+    (sb.ac3_frames, sb.ac3_broken, sb.ac3_carry.length()),
+    (1L, true, 0),
+  )
+  ts_ac3_feed(sb, frame[0:frame.length()])
+  assert_eq(sb.ac3_frames, 1L)
+  // 变长：第二帧 frmsizecod 不同 → 链断
+  let sv = tac3_timing(0x81)
+  ts_ac3_feed(sv, frame[0:frame.length()])
+  ts_ac3_feed(sv, tac3_head(12, 0))
+  assert_eq((sv.ac3_frames, sv.ac3_broken), (1L, true))
+  // fscod = 3（保留）→ 链断
+  let sf = tac3_timing(0x81)
+  ts_ac3_feed(sf, tac3_head(25, 3))
+  assert_true(sf.ac3_broken)
+  // 残留 4 字节后包结束、下一包补齐 → 仍可数
+  let sc = tac3_timing(0x81)
+  ts_ac3_feed(sc, frame[0:4])
+  assert_eq(sc.ac3_carry.length(), 4)
+  ts_ac3_feed(sc, frame[4:frame.length()])
+  assert_eq((sc.ac3_frames, sc.ac3_carry.length()), (1L, 0))
+  // 非 AC-3 流（stream_type 0x0F）调用方不喂：这里直接核默认状态
+  let so = tac3_timing(0x0F)
+  assert_eq((so.ac3_frames, so.ac3_broken), (0L, false))
+}

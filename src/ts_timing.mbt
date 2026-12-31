@@ -108,6 +108,13 @@ priv struct TsPidTiming {
   /// 已闭合（长度对上 / 无界到下一起点）的 PES：帧数据字节累计（不含 PES 头）与条数；被打断的不计
   mut payload_bytes : Int64
   mut payload_units : Int64
+  /// AC-3 帧链（stream_type 0x81 的本质流，把 PID 载荷当连续流逐字节扫同步帧；ts_ac3_feed）：
+  /// 首个合法帧头定的帧长（0 = 还没见到）、当前帧剩余字节、已数的整帧数、链是否已断、跨包残留的帧头字节（≤ 4）
+  mut ac3_frame_len : Int64
+  mut ac3_left : Int64
+  mut ac3_frames : Int64
+  mut ac3_broken : Bool
+  mut ac3_carry : Bytes
   /// 段序列（≤ ts_timing_max_segs；封顶后不再开新段：之后的戳记 untracked、不并入末段、不报跨度）
   segs : Array[TsTsSeg]
   mut segs_overflow : Bool
@@ -529,6 +536,11 @@ fn ts_timing_pid(
       pes_hdr: 0L,
       payload_bytes: 0L,
       payload_units: 0L,
+      ac3_frame_len: 0L,
+      ac3_left: 0L,
+      ac3_frames: 0L,
+      ac3_broken: false,
+      ac3_carry: b"",
       pes_bounded: false,
       pes_need: 0L,
       pes_got: 0L,
@@ -619,11 +631,62 @@ fn ts_pts_interval(g : TsTsSeg) -> Int64? {
 }
 
 ///|
-/// 正在累计的 PES 被断流打断
+/// 正在累计的 PES 被断流打断：帧链也随之断（连续流里少了字节）
 fn ts_pes_break(st : TsPidTiming) -> Unit {
   if st.pes_open {
     st.discontinuity = st.discontinuity + 1L
     ts_pes_close(st, broken=true)
+    st.ac3_broken = true
+  }
+}
+
+///|
+/// AC-3 帧链（ETSI TS 102 366 4.3.1 / 表 4.13）：把 PID 载荷当连续流，帧边界处期望同步字 0x0B77、其后 CRC1（2 字节）、
+/// 第 5 字节的高 2 位 fscod ≠ 3、低 6 位 frmsizecod ≤ 37；首帧头查表定帧长（ac3_frame_words × 2 字节），之后每帧头
+/// 查出的帧长必须相同，否则链断；帧头 5 字节不足时跨包先留 ≤ 4 字节残留。任一次不满足 → ac3_broken，之后不再喂。
+fn ts_ac3_feed(st : TsPidTiming, chunk : BytesView) -> Unit {
+  if st.ac3_broken {
+    return
+  }
+  let n = chunk.length()
+  let mut i = 0
+  while i < n {
+    if st.ac3_left > 0L {
+      let avail = (n - i).to_int64()
+      let take = if st.ac3_left < avail { st.ac3_left } else { avail }
+      st.ac3_left = st.ac3_left - take
+      i = i + take.to_int()
+      continue
+    }
+    // 帧边界：凑 5 字节帧头（同步字 2 + CRC1 2 + fscod / frmsizecod 1；残留 + 本块）
+    let need = 5 - st.ac3_carry.length()
+    if n - i < need {
+      st.ac3_carry = st.ac3_carry + chunk[i:n].to_owned()
+      return
+    }
+    let h = st.ac3_carry + chunk[i:i + need].to_owned()
+    st.ac3_carry = b""
+    i = i + need
+    let code = h[4].to_int() & 0x3F
+    let fscod = (h[4].to_int() >> 6) & 0x03
+    if h[0] != 0x0B ||
+      h[1] != 0x77 ||
+      fscod == 3 ||
+      code >= ac3_frame_words.length() {
+      st.ac3_broken = true
+      return
+    }
+    let frame_len = ac3_frame_words[code][fscod].to_int64() * 2L
+    if st.ac3_frame_len == 0L {
+      st.ac3_frame_len = frame_len
+    } else if st.ac3_frame_len != frame_len {
+      st.ac3_broken = true
+      return
+    }
+    if st.ac3_frames < 9223372036854775807L {
+      st.ac3_frames = st.ac3_frames + 1L
+    }
+    st.ac3_left = frame_len - 5L
   }
 }
 
@@ -844,6 +907,12 @@ fn ts_timing_pes(st : TsPidTiming, pay : BytesView) -> Unit {
     return
   }
   st.pes_hdr = 9L + hdl.to_int64()
+  // AC-3 帧（stream_type 0x81）：PES 头之后的帧数据交给连续流扫描器（帧可以跨 PES / 跨包）
+  if st.stream_type == 0x81 &&
+    st.pes_hdr > 0L &&
+    pay.length() > st.pes_hdr.to_int() {
+    ts_ac3_feed(st, pay[st.pes_hdr.to_int():pay.length()])
+  }
   let mut has_dts : Bool = false
   let mut dts_unw : Int64 = 0L
   if ptf == 0 {
@@ -1322,6 +1391,9 @@ fn ts_timing_packet(pkt : BytesView, layout : TsLayout) -> Unit {
     ts_timing_pes(s, pay)
   } else if s.pes_open {
     s.pes_got = s.pes_got + pay.length().to_int64()
+    if s.stream_type == 0x81 && s.pes_hdr > 0L && !s.ac3_broken {
+      ts_ac3_feed(s, pay)
+    }
     if s.pes_bounded && s.pes_got >= s.pes_need {
       ts_pes_close(s)
     }

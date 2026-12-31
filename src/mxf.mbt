@@ -145,6 +145,10 @@ let mxf_ul_data_def_tc : Bytes = b"\x06\x0E\x2B\x34\x04\x01\x01\x01\x01\x03\x02\
 let mxf_ul_linked_track : Bytes = b"\x06\x0E\x2B\x34\x01\x01\x01\x05\x06\x01\x01\x03\x05\x00\x00\x00" // 30.06
 
 ///|
+/// Track 集的 0x4804 TrackNumber（4 字节）：Generic Container 本质元素键的最后 4 字节；轨号把元素归属到轨。
+let mxf_ul_track_number : Bytes = b"\x06\x0E\x2B\x34\x01\x01\x01\x02\x01\x04\x01\x03\x00\x00\x00\x00"
+
+///|
 let mxf_ul_container_duration : Bytes = b"\x06\x0E\x2B\x34\x01\x01\x01\x01\x04\x06\x01\x02\x00\x00\x00\x00" // 30.02
 
 ///|
@@ -308,6 +312,9 @@ priv struct MxfTrack {
   seq : Bytes?
   /// Origin（4B.02，Position，Int64 有符号；mxf_tc_header1）：没写 / 非 8 字节 → None。时间码轨零点 = 首组件起始 + N（B.17 注）。
   origin : Int64?
+  /// TrackNumber（0x4804，4 字节）：没写 / 非 4 字节 → None（Material 包的轨通常写 0；源包的轨是本质元素键尾 4 字节）。
+  /// 4 字节全 0 = 没有本质元素对应，按 None 处理（不扫本质）。
+  track_number : Bytes?
 }
 
 ///|
@@ -481,6 +488,10 @@ priv struct MxfLayout {
   mut op_ul : Bytes
   /// Preface 的 Last Modified Date（8 字节 MXF 时间戳换 Unix 秒；-1 = 没读到 / 非法）
   mut modified_unix : Int64
+  /// 本质容器的逐轨累计（mxf_essence.mbt）、走查是否完整走到文件尾、停因（空 = 完整）
+  essence : Array[MxfEssence]
+  mut essence_complete : Bool
+  mut essence_stop : String
   /// 分区包总长（键 + 长度字段 + 值）
   mut pack_len : Int64
   /// 分区包声明的头元数据字节数（从 Primer 键首字节起）
@@ -546,6 +557,9 @@ fn mxf_layout_default() -> MxfLayout {
     op_is_1a: false,
     op_ul: b"",
     modified_unix: -1L,
+    essence: [],
+    essence_complete: false,
+    essence_stop: "",
     pack_len: 0L,
     header_bytes: 0L,
     primer: Map([]),
@@ -794,6 +808,8 @@ fn mxf_prop_id(ul : Bytes?) -> Int32 {
         49
       } else if u == mxf_ul_last_modified {
         50
+      } else if u == mxf_ul_track_number {
+        51
       } else {
         0
       }
@@ -1016,6 +1032,22 @@ fn mxf_opt_ul(v : Bytes?) -> Bytes? {
   match v {
     None => None
     Some(b) => if b.length() == 16 { Some(b) } else { None }
+  }
+}
+
+///|
+/// 4 字节 TrackNumber：长度恰 4 且非全 0 才有。
+fn mxf_opt_track_number(v : Bytes?) -> Bytes? {
+  match v {
+    None => None
+    Some(b) =>
+      if b.length() != 4 {
+        None
+      } else if b[0] == 0 && b[1] == 0 && b[2] == 0 && b[3] == 0 {
+        None
+      } else {
+        Some(b)
+      }
   }
 }
 
@@ -1327,6 +1359,7 @@ fn mxf_parse_set(key : Bytes, value : Bytes, layout : MxfLayout) -> Unit {
       edit_den,
       seq: mxf_opt_ul(props.get(12)),
       origin: mxf_opt_i64_signed(props.get(45)),
+      track_number: mxf_opt_track_number(props.get(51)),
     })
   } else if kind == mxf_kind_seq {
     let s : MxfSeq = {
@@ -1910,6 +1943,13 @@ async fn mxf_walk(
     layout.truncated = true
   }
   mxf_parse_meta(meta, layout)
+  // 本质容器（mxf_essence.mbt）：源包的轨写了 TrackNumber 才按 KLV 头走查累计载荷事实（头分区已读过的元数据按声明跳过）
+  if !layout.capped &&
+    !layout.truncated &&
+    !layout.bad_pack &&
+    mxf_wants_essence(layout) {
+    mxf_essence_scan(r, size, head, layout, budget)
+  }
 }
 
 ///|
@@ -3107,6 +3147,25 @@ fn mxf_desc_same_facts(a : MxfDesc, b : MxfDesc) -> Bool {
 }
 
 ///|
+/// 本质容器走查的诊断标签：轨数、每条轨的元素数 / 载荷字节，以及完整走到文件尾或停因。
+fn mxf_essence_tag(layout : MxfLayout) -> Array[Tag] {
+  let out : Array[Tag] = []
+  let mut v = "tracks " + layout.essence.length().to_string()
+  for e in layout.essence {
+    v = v + ", " + e.units.to_string() + "u/" + e.bytes.to_string() + "B"
+  }
+  v = v +
+    ", " +
+    (if layout.essence_complete {
+      "complete"
+    } else {
+      "stop " + layout.essence_stop
+    })
+  out.push({ key: "mxf_essence", value: v, })
+  out
+}
+
+///|
 /// 空报告（不出轨、无时长、无码率）：分区包不合规 / 引用链不可证 / 预算耗尽 / 19.02 不可证时统一用。
 fn mxf_empty_report(container~ : Container, file_size~ : Int64) -> Report {
   {
@@ -3667,7 +3726,12 @@ fn mxf_report(
                       language: None,
                       duration,
                       playback_duration: duration,
-                      bitrate: None,
+                      // 码率：本质容器该轨 GC 元素载荷字节 × 8 ÷ 轨时长（mxf_essence.mbt；走查完整才有）
+                      bitrate: mxf_essence_bitrate(
+                        layout,
+                        tr.track_number,
+                        duration,
+                      ),
                       width: w,
                       height: frame_h,
                       frame_rate: mxf_frame_rate(
@@ -3683,10 +3747,16 @@ fn mxf_report(
                       static_hdr: None,
                       rotation: None,
                       interlaced: mxf_interlaced(desc.frame_layout),
-                      // mp4_timing1：0.5 起视频轨多一个可选键；MXF 本段不读采样表 → None
-                      sampling: None,
-                      profile: None,
-                      level: None,
+                      // 采样计时：GC 元素数（一元素一帧）、间隔 = 编辑率分之一（mxf_essence.mbt；走查完整才有）
+                      sampling: mxf_essence_sampling(
+                        layout,
+                        tr.track_number,
+                        tr.edit_num,
+                        tr.edit_den,
+                      ),
+                      // 档位 / 级别：首个元素载荷头的 MPEG-1/2 序列头 + 扩展（mxf_essence.mbt；其它编码 None）
+                      profile: mxf_essence_mpeg_grade(layout, tr.track_number).0,
+                      level: mxf_essence_mpeg_grade(layout, tr.track_number).1,
                       tier: None,
                       created: None,
                       modified: None,
@@ -3721,15 +3791,21 @@ fn mxf_report(
             language: None,
             duration,
             playback_duration: duration,
-            bitrate: None,
+            // 码率：本质容器该轨 GC 元素载荷字节 × 8 ÷ 轨时长（mxf_essence.mbt；走查完整才有）
+            bitrate: mxf_essence_bitrate(layout, tr.track_number, duration),
             channels: match desc.channels {
               Some(c) if c >= 1 && c <= 65535 => Some(c)
               _ => None
             },
             sample_rate,
             bit_depth,
-            // 每声道源采样数：MXF 不给（不推）
-            samples: None,
+            // 每声道采样数：PCM 本质载荷字节 ÷（声道 × 每样本字节），只在整除时给（mxf_essence.mbt）
+            samples: mxf_essence_pcm_samples(
+              layout,
+              tr.track_number,
+              desc.channels,
+              bit_depth,
+            ),
             created: None,
             modified: None,
           }),
@@ -3780,7 +3856,7 @@ fn mxf_report(
     file_size,
     duration: longest,
     bitrate: iso_total_bitrate(file_size, longest, tracks),
-    tags: [],
+    tags: mxf_essence_tag(layout),
     tracks,
     chapters: [],
     // 容器 profile = 头分区包的 Operational Pattern；修改时间 = Preface 的 Last Modified Date；MXF 没有头尾流式布局语义

@@ -545,7 +545,7 @@ test "validate 只解析不装配：tc_good / tc_bad 都空（校验是装配期
 }
 
 ///|
-async test "validate 读量与输出不变：真实头经公开 probe 仍 5 次请求 / 6185 字节 / 2 轨；M 夹具经公开 probe 仍 2 轨（音视频），时间码轨不进报告" {
+async test "validate 读量与输出：真实头经公开 probe 16 次请求 / 6316 字节（头部 5 / 6185 + 本质容器 KLV 头走查 11 / 131，不读值）/ 2 轨；M 夹具经公开 probe 仍 2 轨（音视频），时间码轨不进报告" {
   let file = ofx_hex(of_pack_fill_hex) +
     ofx_hex(of_meta_hex) +
     ofx_hex(of_body_hex)
@@ -559,7 +559,7 @@ async test "validate 读量与输出不变：真实头经公开 probe 仍 5 次�
     assert_false(at >= 0x1B00L)
     sum = sum + len.to_int64()
   }
-  assert_eq((r.log.length(), sum), (5, 6185L))
+  assert_eq((r.log.length(), sum), (16, 6316L))
   let r2 : OfxRecReader = { data: mtc_file(mtc_opts()), log: [], }
   let report2 = probe(r2)
   let mut kinds = ""

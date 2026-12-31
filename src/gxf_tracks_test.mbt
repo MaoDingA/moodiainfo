@@ -365,7 +365,9 @@ async test "GXF 三轨：视频 0 MPEG-2 625（25 fps 隔行、nl16 36 → 576 �
   assert_eq(a.channels, Some(1))
   assert_eq(a.sample_rate, Some(48000))
   assert_eq(a.bit_depth, Some(16))
-  assert_eq(a.duration, None)
+  // 源时长 = UMF 媒体描述 mark in→out（100 场）按材料场钟（50 场 / 秒）换算；PCM 码率 = 48000 × 1 × 16
+  assert_eq(a.duration, Some({ units: 100, timescale: 50, }))
+  assert_eq(a.bitrate, Some(768000L))
   guard r.tracks[2] is @moodiainfo.Track::Data(tc) else {
     fail("轨 2 不是 data")
   }

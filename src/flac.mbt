@@ -55,11 +55,20 @@ priv struct FlacLayout {
   tags : Array[Tag]
   /// 已遍历的元数据块数。
   mut blocks : Int32
+  /// 音频帧区起点（末块之后；-1 = 末块没读到 / 末块声明长度越过文件尾）。FLAC 的填充也是元数据块，
+  /// 末块之后的字节全部是音频帧，这个位置到文件尾的字节数就是音频载荷大小。
+  mut audio_start : Int64
 }
 
 ///|
 fn flac_layout_default() -> FlacLayout {
-  { streaminfo: None, comment_seen: false, tags: [], blocks: 0, }
+  {
+    streaminfo: None,
+    comment_seen: false,
+    tags: [],
+    blocks: 0,
+    audio_start: -1L,
+  }
 }
 
 ///|
@@ -176,6 +185,15 @@ fn flac_parse_comment(body : Bytes, tags : Array[Tag]) -> Unit {
 }
 
 ///|
+/// 音频帧区字节数：末块之后到文件尾（末块起点有效且不越过文件尾才有；否则 None）。
+fn flac_audio_bytes(file_size : Int64, layout : FlacLayout) -> Int64? {
+  if layout.audio_start < 0L || layout.audio_start > file_size {
+    return None
+  }
+  Some(file_size - layout.audio_start)
+}
+
+///|
 /// 把一个元数据块交给布局：`typ` 0 只在首块、长度恰 34 且体读满时生效；`typ` 4 只认第一个；
 /// 其余类型不看体。末块标记只由遍历层用来停，这里不需要。
 fn flac_feed(
@@ -211,8 +229,9 @@ fn flac_feed(
 ///|
 /// 拼报告：一个 FLAC 一条音频轨（#1）。时长是总采样数 ÷ 采样率——FLAC 的 Duration 单位就是采样数；
 /// 总采样数为 0（未知）或采样率为 0 时留空，不按文件大小猜。没有编辑表，播放时长等于源时长。
-/// 轨码率留空：头里没有音频字节数，要扫帧才能证出来，本批不扫。总码率沿用 ISO / WAV 的口径
-/// （整个文件 × 8 ÷ 时长）。没读到 STREAMINFO 就没有轨，标签照收。
+/// 轨码率：音频帧区（末块之后到文件尾，FLAC 的填充也是元数据块，末块后全是音频帧）字节 × 8 ÷ 时长；
+/// 末块声明长度越过文件尾（截断）→ 留空。总码率沿用 ISO / WAV 的口径（整个文件 × 8 ÷ 时长）。
+/// 没读到 STREAMINFO 就没有轨，标签照收。
 fn flac_report(
   container~ : Container,
   file_size~ : Int64,
@@ -251,7 +270,11 @@ fn flac_report(
           language: None,
           duration,
           playback_duration: duration,
-          bitrate: None,
+          // 码率：音频帧区（末块之后到文件尾）字节 × 8 ÷ 时长（iso_bitrate_of 口径；末块越界 / 时长缺 → None）
+          bitrate: match flac_audio_bytes(file_size, layout) {
+            None => None
+            Some(bytes) => iso_bitrate_of(bytes, duration)
+          },
           channels: Some(si.channels),
           sample_rate,
           bit_depth: Some(si.bits),

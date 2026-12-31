@@ -273,7 +273,7 @@ pub impl Reader for CdiRecReader with fn read(
 pub extend CdiRecReader with Reader::{length, read, read_exactly}
 
 ///|
-async test "cdci 读量不增：真实头经公开 probe，请求数、各 (at, len)、总字节与 mxf_op1a_file 的基线一致——头元数据窗 (512, 5632) 一次、无本质区请求" {
+async test "cdci 读量：真实头经公开 probe，头元数据窗 (512, 5632) 一次；本质容器走查只读 KLV 头（每个 ≤ 25 字节 + 分区包 40 字节），停在本体之前、不读值" {
   let file = ofb_file()
   let r : CdiRecReader = { data: file, log: [], }
   let report = @moodiainfo.probe(r)
@@ -286,10 +286,10 @@ async test "cdci 读量不增：真实头经公开 probe，请求数、各 (at, 
     assert_false(at >= 0x1B00L, msg="essence read at \{at}")
     sum = sum + len.to_int64()
   }
-  // 基线 = D（mxf_mpeg_name1）原底实测：请求 5 次、总量 6185（logs/13_red_base4）；本单不得增加读量
+  // 头部 5 次 / 6185 字节 + 本质容器 KLV 头走查 11 次 / 131 字节（夹具本体不是合法 KLV，走查在 0x1B00 前停）
   assert_eq(
     (r.log.length(), sum),
-    (5, 6185L),
+    (16, 6316L),
     msg="reads=\{r.log.length()} sum=\{sum}",
   )
 }

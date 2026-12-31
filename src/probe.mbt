@@ -347,7 +347,7 @@ async fn flac_read(
 /// 原生 FLAC 元数据遍历：从第 4 字节起逐个读 4 字节 METADATA_BLOCK 头（末块标记 + 类型 + 24 位长度）；
 /// 只有首块 STREAMINFO（恰 34 字节）和第一个 VORBIS_COMMENT（上限 flac_comment_cap）读体，
 /// 其余块按长度跳过不读体；音频帧在末块之后，不读。块长超出文件按截断；块数超上限、头读不满、
-/// 游标不前进都停。解析交给 flac.mbt 的同步函数（flac_feed）。
+/// 游标不前进都停；末块之后记音频帧区起点（末块声明长度越过文件尾 → 不记）。解析交给 flac.mbt 的同步函数（flac_feed）。
 async fn flac_walk(
   r : &Reader,
   size : Int64,
@@ -386,6 +386,8 @@ async fn flac_walk(
     flac_feed(layout, typ~, len~, body)
     layout.blocks = layout.blocks + 1
     if last {
+      // 音频帧区起点 = 末块体尾；末块声明长度越过文件尾（截断）→ 没有音频帧区
+      layout.audio_start = if len < avail { body_start + len } else { -1L }
       return
     }
     // 推进到下一块：声明长度到达或超出文件尾就到文件尾（截断）

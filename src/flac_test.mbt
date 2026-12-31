@@ -114,8 +114,8 @@ async test "FLAC 基本：STREAMINFO + VORBIS_COMMENT（多值、UTF-8、NUL 截
   assert_eq(a.bit_depth, Some(16))
   assert_eq(a.duration, Some({ units: 144000, timescale: 48000, }))
   assert_eq(a.playback_duration, Some({ units: 144000, timescale: 48000, }))
-  // FLAC 头里没有音频字节数，不扫帧就证不出轨码率
-  assert_eq(a.bitrate, None)
+  // 轨码率 = 音频帧区（末块之后到文件尾）字节 × 8 ÷ 时长（夹具：音频帧区 63 字节 / 12 s → 42）
+  assert_eq(a.bitrate, Some(42L))
   assert_eq(a.title, None)
   assert_eq(a.language, None)
   assert_eq(report.duration, Some({ units: 144000, timescale: 48000, }))
@@ -129,6 +129,8 @@ async test "FLAC 基本：STREAMINFO + VORBIS_COMMENT（多值、UTF-8、NUL 截
     ("COMMENT", "red?[31m"),
   ])
   let br = size * 8L * 48000L / 144000L
+  // 轨码率 = 音频帧区（末块之后 16 字节）× 8 ÷ 时长
+  let tbr = 16L * 8L * 48000L / 144000L
   assert_eq(
     report.to_json_string(indent=0),
     "{\"schema_version\":\"1.0\",\"container\":{\"kind\":\"flac\",\"label\":\"FLAC\"}," +
@@ -138,7 +140,7 @@ async test "FLAC 基本：STREAMINFO + VORBIS_COMMENT（多值、UTF-8、NUL 截
     "{\"key\":\"ARTIST\",\"value\":\"甲\"},{\"key\":\"ARTIST\",\"value\":\"乙\"},{\"key\":\"COMMENT\",\"value\":\"red?[31m\"}]," +
     "\"tracks\":[{\"kind\":\"audio\",\"id\":1,\"codec\":\"flac\",\"codec_id\":null,\"title\":null,\"language\":null," +
     "\"duration\":{\"units\":144000,\"timescale\":48000},\"playback_duration\":{\"units\":144000,\"timescale\":48000}," +
-    "\"bitrate\":null,\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":48000,\"bit_depth\":16,\"samples\":144000}],\"chapters\":[]}",
+    "\"bitrate\":\{tbr},\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":48000,\"bit_depth\":16,\"samples\":144000}],\"chapters\":[]}",
   )
   // 只有 STREAMINFO、直接末块：没有标签，轨道照报
   let bare = fl_probe(fl_file(fl_block(typ=0, last=true, body=fl_streaminfo())))

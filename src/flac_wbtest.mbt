@@ -210,3 +210,66 @@ test "flac_feed：STREAMINFO 只认首块且长度恰 34；VORBIS_COMMENT 只认
   flac_feed(layout, typ=127, len=0L, None)
   assert_eq(tags_to_pairs(layout.tags), [("FIRST", "x")])
 }
+
+///|
+/// 夹具：FLAC 文件 = fLaC + STREAMINFO 块（48 kHz / 2 ch / 16 bit / 48000 采样 = 1 s，末块标记由参数给）；音频帧字节由调用处拼。
+fn flw_streaminfo(last~ : Bool) -> Bytes {
+  let si = b"\x10\x00\x10\x00" +
+    b"\x00\x00\x00\x00\x00\x00" +
+    b"\x0B\xB8\x02\xF0" +
+    b"\x00\x00\xBB\x80" +
+    Bytes::make(16, b'\x00')
+  // 块头：末块标记 | 类型 0 | 24 位长度 34
+  let hdr = Bytes::from_array([if last { 0x80 } else { 0x00 }, 0x00, 0x00, 0x22])
+  hdr + si
+}
+
+///|
+async fn flw_probe(data : Bytes) -> Report {
+  probe(memory_reader(data))
+}
+
+///|
+async test "flac 音频帧区：末块之后的字节全是音频帧 → 轨码率 = 该区字节 × 8 ÷ 时长（语料样本口径 16970 B / 1 s → 135760）" {
+  let audio = Bytes::makei(16970, fn(_) { 0xF8 })
+  let data = b"fLaC" + flw_streaminfo(last=true) + audio
+  let r = flw_probe(data)
+  match r.tracks[0] {
+    Track::Audio(a) => {
+      assert_eq(a.duration, Duration::make(units=48000, timescale=48000))
+      assert_eq(a.samples, Some(48000L))
+      assert_eq(a.bitrate, Some(135760L))
+    }
+    _ => fail("应是音频轨")
+  }
+  // 末块之前有填充块（非末块）：填充也是元数据块，不计入音频帧区
+  let pad = b"\x01\x00\x00\x10" + Bytes::makei(16, fn(_) { 0x00 })
+  let data2 = b"fLaC" +
+    flw_streaminfo(last=false) +
+    pad +
+    b"\x84\x00\x00\x04" +
+    Bytes::makei(4, fn(_) { 0x00 }) +
+    audio
+  let r2 = flw_probe(data2)
+  match r2.tracks[0] {
+    Track::Audio(a) => assert_eq(a.bitrate, Some(135760L))
+    _ => fail("应是音频轨")
+  }
+  // 末块声明长度越过文件尾（截断）：没有音频帧区 → 码率 None；时长 / 采样数照常
+  let data3 = b"fLaC" + flw_streaminfo(last=false) + b"\x01\x00\x10\x00"
+  let r3 = flw_probe(data3)
+  match r3.tracks[0] {
+    Track::Audio(a) => {
+      assert_eq(a.bitrate, None)
+      assert_eq(a.duration, Duration::make(units=48000, timescale=48000))
+    }
+    _ => fail("应是音频轨")
+  }
+  // 没有末块（块数到上限 / 文件在 STREAMINFO 后结束）：起点 -1 → None
+  let data4 = b"fLaC" + flw_streaminfo(last=false)
+  let r4 = flw_probe(data4)
+  match r4.tracks[0] {
+    Track::Audio(a) => assert_eq(a.bitrate, None)
+    _ => fail("应是音频轨")
+  }
+}

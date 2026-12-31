@@ -72,7 +72,7 @@ video	Video	FrameRate_Num	track.frame_rate	rational_num	core	map	约分后的分
 video	Video	FrameRate_Den	track.frame_rate	rational_den	core	map	约分后的分母
 video	Video	FrameRate_Minimum	-	fps	longtail	map	变帧率（fMP4）的最小帧率，暂无字段
 video	Video	FrameRate_Maximum	-	fps	longtail	map	变帧率（fMP4）的最大帧率，暂无字段
-video	Video	FrameCount	track.sampling.samples	int	core	map	采样数：ISO BMFF 的 stts 条目累计（一个 sample 就是一帧，规范定义）；Matroska 的 Cluster 块数（不带 lacing 时一块一帧）；MPEG-PS 的不同 PTS 个数（每显示帧一个 PTS）；Y4M 逐帧核实的 FRAME 标记数；其它容器 / sampling 为 null 记漏报不补造
+video	Video	FrameCount	track.sampling.samples	int	core	map	采样数：ISO BMFF 的 stts 条目累计（一个 sample 就是一帧，规范定义）；Matroska 的 Cluster 块数（不带 lacing 时一块一帧）；MPEG-PS 的不同 PTS 个数（每显示帧一个 PTS）；Y4M 逐帧核实的 FRAME 标记数；MXF 本质容器该轨的 GC 元素数（一元素一帧）；GXF 媒体包场号覆盖证出的帧数（一包一帧）；其它容器 / sampling 为 null 记漏报不补造
 video	Video	ColorSpace	-	text	longtail	map	YUV / RGB，暂无字段
 video	Video	ChromaSubsampling	track.chroma_subsampling	text	core	map	4:2:0 这种写法
 video	Video	BitDepth	track.bit_depth	int	core	map	位
@@ -153,7 +153,7 @@ subtitle	Text	Forced	-	text	longtail	map	暂无字段
 subtitle	Text	AlternateGroup	-	int	longtail	map	暂无字段
 subtitle	Text	Encoded_Date	track.created	unix_date_utc	core	map	tkhd 的 creation_time（1904 纪元换 Unix 秒，原值 0 视为未写）
 subtitle	Text	Tagged_Date	track.modified	unix_date_utc	core	map	tkhd 的 modification_time（1904 纪元换 Unix 秒，原值 0 视为未写）
-tags	General	Encoded_Application	tags[tag:©too|©swr|WritingApp|vendor].value	text	core	map	编码器声明：ISO BMFF 的 ilst ©too、QuickTime 的 ©swr（ffmpeg 的 mov 复用器写法）、Matroska 的 WritingApp、FLAC 的 VORBIS_COMMENT vendor 依次回退
+tags	General	Encoded_Application	tags[tag:©too|©swr|WritingApp|vendor|ISFT].value	text	core	map	编码器声明：ISO BMFF 的 ilst ©too、QuickTime 的 ©swr（ffmpeg 的 mov 复用器写法）、Matroska 的 WritingApp、FLAC 的 VORBIS_COMMENT vendor、RIFF INFO 的 ISFT（软件字段）依次回退
 tags	General	Encoded_Library	-	text	longtail	map	只有 MKV 等把编码器放在容器层，本语料没有
 chapter	Menu	@typeorder	-	text	longtail	out_of_scope	MI 区分两条 Menu 轨的序号，结构信息，不是文件里的事实
 chapter	Menu	ID	track.id	int	core	map	章节轨的轨道号（typeorder=1）

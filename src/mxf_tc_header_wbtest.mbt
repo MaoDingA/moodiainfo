@@ -412,5 +412,5 @@ async test "tc 读量不增：真实头经公开 probe（6400 B）——请求 5
     assert_false(at >= 0x1B00L)
     sum = sum + len.to_int64()
   }
-  assert_eq((r.log.length(), sum), (5, 6185L))
+  assert_eq((r.log.length(), sum), (16, 6316L))
 }

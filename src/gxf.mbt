@@ -18,6 +18,10 @@ let gxf_head_len : Int32 = 16
 let gxf_preamble_len : Int32 = 16
 
 ///|
+/// 视频轨首个媒体包载荷头的读取上限（MPEG-1/2 序列头 + 扩展 + 量化矩阵 < 400 字节）。
+let gxf_media_head_cap : Int32 = 512
+
+///|
 /// map 整包最多读这么多（map 含材料名与轨描述，正常几百字节）
 let gxf_map_cap : Int32 = 65536
 
@@ -66,6 +70,8 @@ priv struct GxfTrack {
   mut packets : Int64
   mut first_field : Int64
   mut last_field : Int64
+  /// 视频轨首个媒体包的载荷头副本（≤ gxf_media_head_cap；MPEG 序列头 + 扩展用）
+  mut head : Bytes?
   /// 首个媒体包的场信息：MPEG 视频取字节 1–3 = 图长；音频取首 / 末有效样本号（§7.4.2.1.4）
   mut picture_len : Int64
   mut first_valid_sample : Int64
@@ -632,6 +638,7 @@ fn gxf_parse_tracks(
       packets: 0L,
       first_field: -1L,
       last_field: -1L,
+      head: None,
       picture_len: -1L,
       first_valid_sample: -1L,
       last_valid_sample: -1L,
@@ -1019,6 +1026,35 @@ async fn gxf_walk(
         gxf_read(r, size, pos + 16L, gxf_preamble_len, layout, budget)
       }
       gxf_observe_media(if p.length() >= 32 { p[16:] } else { p }, layout)
+      // 视频轨的首个媒体包：载荷头（preamble 之后）读一份有界副本，给 MPEG 序列头（宽高 / 档位 / 级别 / 位深 / 逐行）
+      //（头窗内 p = 包头 + preamble，窗外 p = 仅 preamble）
+      let pre_at : Int64 = if p.length() >= 32 { 16L } else { 0L }
+      if p.length().to_int64() >= pre_at + 16L && len > 32L {
+        let number = p[pre_at.to_int() + 1].to_int()
+        for t in layout.tracks {
+          if t.number == number &&
+            gxf_is_video(t.media_type) &&
+            t.packets == 1L &&
+            t.head is None {
+            let avail = len - 32L
+            let want : Int64 = if avail < gxf_media_head_cap.to_int64() {
+              avail
+            } else {
+              gxf_media_head_cap.to_int64()
+            }
+            t.head = Some(
+              gxf_read(
+                r,
+                size,
+                pos + 32L,
+                probe_clamp(gxf_media_head_cap, want),
+                layout,
+                budget,
+              ),
+            )
+          }
+        }
+      }
     } else if ptype == 0xFC {
       layout.flt_count = layout.flt_count + 1L
     } else if ptype == 0xFB {
@@ -1042,6 +1078,15 @@ async fn gxf_walk(
 /// Table 16 里轨信息相同的媒体描述恰 s 条、全是音频类型（2）、媒体名全等于该轨 0x4C 名（名空 / 不等 = 没有归属证据）且采样率一致、
 /// 采样率 > 0 且 ≤ 2^31 − 1（窄化）；任一环对不上就留空，不猜。UMF 坏布局 / 分包 / 无效标志 / Table 15 重复也留空。
 fn gxf_umf_audio_rate(layout : GxfLayout, track : GxfTrack) -> Int64? {
+  match gxf_umf_audio_media(layout, track) {
+    None => None
+    Some(m) => Some(m.sampling_rate)
+  }
+}
+
+///|
+/// 同一匹配规则下的那条 UMF 媒体描述（恰一条才给；多段 → None）。
+fn gxf_umf_audio_media(layout : GxfLayout, track : GxfTrack) -> GxfUmfMedia? {
   // 轨描述本身在多个 map 之间冲突（改名 / 改类型）时，名这一环的证据也不可信了
   if layout.umf_bad_flag ||
     layout.umf_bad_layout ||
@@ -1083,6 +1128,10 @@ fn gxf_umf_audio_rate(layout : GxfLayout, track : GxfTrack) -> Int64? {
   if medias.length() == 0 || medias.length().to_int64() != descs[0] {
     return None
   }
+  // 多段媒体的 mark in/out 之间的关系证不出（段间是否连着），只在恰一段时给
+  if medias.length() != 1 {
+    return None
+  }
   for m in medias {
     let same_name = match m.name {
       Some(n) => n == tname
@@ -1098,7 +1147,7 @@ fn gxf_umf_audio_rate(layout : GxfLayout, track : GxfTrack) -> Int64? {
   if rate <= 0L || rate > 0x7FFFFFFFL {
     return None
   }
-  Some(rate)
+  Some(medias[0])
 }
 
 ///|
@@ -1232,6 +1281,62 @@ fn gxf_fields_per_frame(t : GxfTrack) -> Int64 {
 /// 流完整（EOS、无截断 / 坏包 / 上限 / map 坏）、帧率与每帧场数已知、媒体包从材料首场起、相邻包场号连续无漏无倒退、
 /// 末场 + 每帧场数 恰等于材料末场——否则把已读前缀当时长就是猜，留空。
 fn gxf_video_duration(t : GxfTrack, layout : GxfLayout) -> Duration? {
+  let frames = match gxf_video_frames(t, layout) {
+    None => return None
+    Some(v) => v
+  }
+  guard t.frame_rate_code is Some(code) else { return None }
+  guard gxf_frame_rate(code) is Some(fr) else { return None }
+  let (num, den) = gxf_ratio_parts(fr)
+  if num <= 0L || den <= 0L {
+    return None
+  }
+  if frames > 9223372036854775807L / den {
+    return None
+  }
+  Duration::make(units=frames * den, timescale=num)
+}
+
+///|
+/// 音频轨源时长：恰一段 UMF 媒体描述、mark out > mark in、容器时长成立（场钟已证）时，按材料场钟换算 mark in → mark out。
+fn gxf_audio_duration(layout : GxfLayout, t : GxfTrack) -> Duration? {
+  let m = match gxf_umf_audio_media(layout, t) {
+    None => return None
+    Some(v) => v
+  }
+  if m.mark_out <= m.mark_in ||
+    layout.material_first < 0L ||
+    layout.material_last <= layout.material_first {
+    return None
+  }
+  let videos = layout.tracks.filter(fn(x) { gxf_is_video(x.media_type) })
+  if videos.length() != 1 {
+    return None
+  }
+  let v = videos[0]
+  if gxf_video_duration(v, layout) is None {
+    return None
+  }
+  let per = gxf_fields_per_frame(v)
+  guard per > 0L else { return None }
+  guard v.frame_rate_code is Some(code) else { return None }
+  guard gxf_frame_rate(code) is Some(fr) else { return None }
+  let (num, den) = gxf_ratio_parts(fr)
+  if num <= 0L || den <= 0L {
+    return None
+  }
+  let fields = m.mark_out - m.mark_in
+  // 单位场数 × den、时基 num × per：先比后乘
+  if fields > 9223372036854775807L / den || num > 9223372036854775807L / per {
+    return None
+  }
+  Duration::make(units=fields * den, timescale=num * per)
+}
+
+///|
+/// 视频轨的帧数（与源时长同一证据）：扫完整、恰一条视频轨、媒体包场号连续且首末场与材料对上、每帧场数已知，
+/// 帧数 =（末场 − 首场）÷ 每帧场数 + 1；任一不满足 → None。
+fn gxf_video_frames(t : GxfTrack, layout : GxfLayout) -> Int64? {
   if !gxf_complete(layout) {
     return None
   }
@@ -1243,8 +1348,9 @@ fn gxf_video_duration(t : GxfTrack, layout : GxfLayout) -> Duration? {
   if t.packets == 0L || t.gaps > 0L || t.order_bad || t.step_unknown {
     return None
   }
+  // 帧率代码必须有效（场号连续性按它证）
   guard t.frame_rate_code is Some(code) else { return None }
-  guard gxf_frame_rate(code) is Some(fr) else { return None }
+  guard gxf_frame_rate(code) is Some(_) else { return None }
   let per = gxf_fields_per_frame(t)
   if per < 0L {
     return None
@@ -1255,13 +1361,8 @@ fn gxf_video_duration(t : GxfTrack, layout : GxfLayout) -> Duration? {
   if t.last_field % per != 0L || t.last_field + per != layout.material_last {
     return None
   }
-  let (num, den) = gxf_ratio_parts(fr)
-  if num <= 0L || den <= 0L {
-    return None
-  }
   // 帧数按材料首场起算（首场已核等于材料首场）
-  let frames = (t.last_field - t.first_field) / per + 1L
-  Duration::make(units=frames * den, timescale=num)
+  Some((t.last_field - t.first_field) / per + 1L)
 }
 
 ///|
@@ -1349,6 +1450,57 @@ fn gxf_report(
           }
         None => None
       }
+      // 首个媒体包载荷头的 MPEG-1/2 序列头 + 扩展（mpeg_video_probe.mbt 的 m12_facts）：宽高 / 位深 / 色度 / 逐行 / 档位 / 级别。
+      // 高度与 map 辅助信息的行数代码同现且不同 → 留空；色度 / 扫描类型以序列头为准（场数代码是容器时间线的每帧场数，
+      // PAL 50 场 / 秒不等于隔行扫描），没有序列头才回退到 map
+      let seq = match t.head {
+        Some(h) => m12_facts(h)
+        None => None
+      }
+      let seq_width = match seq {
+        Some(v) if v.width > 0 => Some(v.width)
+        _ => None
+      }
+      let seq_height = match seq {
+        Some(v) if v.height > 0 => Some(v.height)
+        _ => None
+      }
+      let width : Int32 = match seq_width {
+        Some(w) => w
+        None => 0
+      }
+      let height2 : Int32 = match (seq_height, height) {
+        (Some(sh), ah) if ah > 0 && ah != sh => 0
+        (Some(sh), _) => sh
+        (None, ah) => ah
+      }
+      let chroma2 = match seq {
+        Some(v) if v.chroma_subsampling is Some(_) => v.chroma_subsampling
+        _ => chroma
+      }
+      let map_interlaced : Bool? = match t.fields_code {
+        Some(1) => Some(false)
+        Some(2) => Some(true)
+        _ => None
+      }
+      let interlaced = match seq {
+        Some(v) if v.interlaced is Some(_) => v.interlaced
+        _ => map_interlaced
+      }
+      // 采样计时：媒体包覆盖证出的帧数（与源时长同一证据，gxf_video_frames）；一元素一帧、间隔 = 帧率分之一
+      let sampling = match (gxf_video_frames(t, layout), fr) {
+        (Some(frames), Some(f)) if frames > 0L =>
+          match Duration::make(units=f.den, timescale=f.num) {
+            None => None
+            Some(last) =>
+              Some({
+                samples: Some(frames),
+                constant_interval: Some(true),
+                last_interval: Some(last),
+              })
+          }
+        _ => None
+      }
       tracks.push(
         Track::Video({
           id: t.number,
@@ -1359,23 +1511,32 @@ fn gxf_report(
           duration: gxf_video_duration(t, layout),
           playback_duration: None,
           bitrate,
-          width: 0,
-          height,
+          width,
+          height: height2,
           frame_rate: fr,
-          bit_depth: None,
-          chroma_subsampling: chroma,
+          bit_depth: match seq {
+            Some(v) =>
+              match v.bit_depth {
+                Some(d) if d > 0 => Some(d.to_int())
+                _ => None
+              }
+            None => None
+          },
+          chroma_subsampling: chroma2,
           color: None,
           static_hdr: None,
           rotation: None,
-          interlaced: match t.fields_code {
-            Some(1) => Some(false)
-            Some(2) => Some(true)
-            _ => None
-          },
+          interlaced,
           // mp4_timing1：0.5 起视频轨多一个可选键；GXF 没有采样表 → None
-          sampling: None,
-          profile: None,
-          level: None,
+          sampling,
+          profile: match seq {
+            Some(v) => v.profile
+            None => None
+          },
+          level: match seq {
+            Some(v) => v.level
+            None => None
+          },
           tier: None,
           created: None,
           modified: None,
@@ -1394,6 +1555,18 @@ fn gxf_report(
         _ => None
       }
       let rate = gxf_umf_audio_rate(layout, t)
+      // 源时长：UMF 媒体描述的 mark in/out 是材料时间线的场数，按已证实的场钟（容器时长成立 = 恰一条视频轨且媒体包覆盖
+      // 与材料对上）换算；恰一段媒体才给。PCM 码率 = 采样率 × 声道 × 位深（声明常量；先比后乘）
+      let audio_duration = gxf_audio_duration(layout, t)
+      let pcm_bitrate : Int64? = match (rate, channels, bit_depth) {
+        (Some(rt), Some(ch), Some(bd)) if rt > 0L && ch > 0 && bd > 0 =>
+          if rt <= 9223372036854775807L / (ch.to_int64() * bd.to_int64()) {
+            Some(rt * ch.to_int64() * bd.to_int64())
+          } else {
+            None
+          }
+        _ => None
+      }
       tracks.push(
         Track::Audio({
           id: t.number,
@@ -1401,9 +1574,9 @@ fn gxf_report(
           codec_id: Some(codec_id),
           title: t.name,
           language: None,
-          duration: None,
+          duration: audio_duration,
           playback_duration: None,
-          bitrate: None,
+          bitrate: pcm_bitrate,
           channels,
           sample_rate: match rate {
             Some(v) => Some(v.to_int())
@@ -1538,7 +1711,8 @@ fn gxf_report(
     container,
     file_size,
     duration,
-    bitrate: None,
+    // 总码率沿用 ISO / WAV 的口径：整个文件 × 8 ÷ 容器时长（时长已证才有）
+    bitrate: iso_total_bitrate(file_size, duration, tracks),
     tags,
     tracks,
     chapters: [],
