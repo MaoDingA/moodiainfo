@@ -1,0 +1,159 @@
+// Generated file, DON'T EDIT IT
+package "MaoDingA/moodiainfo/web_wasm"
+
+import {
+  "MaoDingA/moodiainfo",
+  "moonbitlang/core/ref",
+}
+
+// Values
+pub fn web_alloc(Int32) -> Int32
+
+pub let web_bad_arg : Int32
+
+pub let web_bad_spec : Int32
+
+pub fn web_buf_len(Int32) -> Int32
+
+pub fn web_buf_ptr(Int32) -> Int32
+
+pub fn web_bytes_cached(Int32) -> Int64
+
+pub fn web_bytes_read(Int32) -> Int64
+
+pub fn web_clear_pages(Int32) -> Int32
+
+pub fn web_close(Int32) -> Int32
+
+pub fn web_compare(Int32, Int32) -> Int32
+
+pub fn web_free(Int32) -> Int32
+
+pub fn web_inv_add(Int32) -> Int32
+
+pub fn web_inv_clear() -> Int32
+
+pub fn web_inv_count() -> Int32
+
+pub fn web_inv_json() -> Int32
+
+pub let web_max_missing : Int32
+
+pub fn web_need_at(Int32) -> Int64
+
+pub fn web_need_len(Int32) -> Int64
+
+pub let web_need_more : Int32
+
+pub let web_no_report : Int32
+
+pub let web_ok : Int32
+
+pub fn web_open(Int32, Int64, Int32) -> Int32
+
+pub fn web_page_count(Int32) -> Int32
+
+pub let web_page_size : Int64
+
+pub fn web_probe(Int32) -> Int32
+
+pub fn web_push_page(Int32, Int64, Int32) -> Int32
+
+pub fn web_result() -> Int32
+
+pub let web_schema_version : String
+
+pub fn web_size(Int32) -> Int64
+
+pub let web_slot_count : Int32
+
+pub fn web_spec_check(Int32, Int32) -> Int32
+
+pub fn web_version() -> Int32
+
+pub fn ww_alloc(Int32) -> Int32
+
+pub fn ww_alloc_text(String) -> Int32
+
+pub fn ww_buf(Int32) -> Bytes
+
+pub fn ww_buf_len(Int32) -> Int32
+
+pub fn ww_bytes_cached(Int32) -> Int64
+
+pub fn ww_bytes_read(Int32) -> Int64
+
+pub fn ww_clear_pages(Int32) -> Int32
+
+pub fn ww_close(Int32) -> Int32
+
+pub fn ww_compare(Int32, Int32) -> Int32
+
+pub fn ww_fill(Int32, Bytes) -> Int32
+
+pub fn ww_free(Int32) -> Int32
+
+pub fn ww_inv_add(Int32) -> Int32
+
+pub fn ww_inv_clear() -> Int32
+
+pub fn ww_inv_count() -> Int32
+
+pub fn ww_inv_json() -> Int32
+
+pub fn ww_need_at(Int32) -> Int64
+
+pub fn ww_need_len(Int32) -> Int64
+
+pub fn ww_open(Int32, Int64, Int32) -> Int32
+
+pub fn ww_page_count(Int32) -> Int32
+
+pub async fn ww_probe(Int32) -> Int32
+
+pub fn ww_probe_sync(Int32) -> Int32
+
+pub fn ww_push_page(Int32, Int64, Int32) -> Int32
+
+pub fn ww_reader(Int32) -> WebReader?
+
+pub fn ww_report(Int32) -> @moodiainfo.Report?
+
+pub fn ww_result() -> Int32
+
+pub fn ww_size(Int32) -> Int64
+
+pub fn ww_slot_info(Int32) -> (String, Int64, Int32, Int64, Int64, Int64)?
+
+pub fn ww_spec_check(Int32, Int32) -> Int32
+
+// Errors
+
+// Types and methods
+pub(all) struct WebPage {
+  at : Int64
+  data : Bytes
+}
+
+pub(all) struct WebReader {
+  slot : @ref.Ref[WebSlot]
+}
+pub async fn WebReader::length(Self) -> Int64 raise @moodiainfo.ReaderError
+pub async fn WebReader::read(Self, at~ : Int64, len~ : Int32) -> Bytes raise @moodiainfo.ReaderError
+pub async fn WebReader::read_exactly(Self, at~ : Int64, len~ : Int32) -> Bytes raise @moodiainfo.ReaderError
+
+pub(all) struct WebSlot {
+  handle : Int32
+  name : String
+  size : Int64
+  pages : Array[WebPage]
+  mut report : @moodiainfo.Report?
+  mut bytes_read : Int64
+  mut missing : Int32
+  mut need_at : Int64
+  mut need_len : Int64
+}
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>moodiainfo 预检台</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="bar">
+    <span class="brand">moodiainfo 预检台</span>
+    <nav class="views" id="views">
+      <button type="button" data-view="facts" class="on">技术参数</button>
+      <button type="button" data-view="spec">规范核对</button>
+      <button type="button" data-view="diff">比对·盘点</button>
+    </nav>
+    <span class="status" id="status">wasm 加载中</span>
+  </header>
+
+  <main>
+    <section class="drop" id="drop">
+      <div class="drop-line">拖入媒体文件或规范 JSON。本地 Wasm 按需读取元数据，文件不出浏览器。</div>
+      <label class="pick">点选文件<input type="file" id="pick" multiple hidden></label>
+    </section>
+
+    <section class="files" id="files" hidden>
+      <table class="grid files-table">
+        <thead><tr><th>文件</th><th>容器</th><th>大小</th><th>已读</th><th>比例</th><th></th></thead>
+        <tbody id="fileRows"></tbody>
+      </table>
+    </section>
+
+    <section class="view" id="view-facts" hidden>
+      <div class="head">
+        <h2 id="factsTitle">技术参数</h2>
+        <div class="exports">
+          <button type="button" data-export="json">JSON</button>
+          <button type="button" data-export="csv">CSV</button>
+          <button type="button" data-export="txt">TXT</button>
+        </div>
+      </div>
+      <div class="facts-grid">
+        <dl class="kv" id="factsKv"></dl>
+        <figure class="frame" id="frame"></figure>
+      </div>
+      <div class="block">
+        <div class="block-title">读取区间 <span class="mono" id="readStat"></span></div>
+        <div class="rangebar" id="rangebar"></div>
+      </div>
+      <div class="block">
+        <div class="block-title">轨道</div>
+        <div class="tracks" id="tracks"></div>
+      </div>
+      <div class="block">
+        <div class="block-title">事实表</div>
+        <table class="grid facts-table">
+          <thead><tr><th>轨</th><th>字段</th><th>值</th></thead>
+          <tbody id="factRows"></tbody>
+        </table>
+      </div>
+      <details class="raw">
+        <summary>原始 JSON</summary>
+        <pre id="rawJson"></pre>
+      </details>
+    </section>
+
+    <section class="view" id="view-spec" hidden>
+      <div class="head">
+        <h2>规范核对</h2>
+        <div class="exports">
+          <button type="button" data-export="spec-json">JSON</button>
+          <button type="button" data-export="spec-csv">CSV</button>
+        </div>
+      </div>
+      <div class="spec-pick" id="specPick"></div>
+      <div class="kv-inline" id="specSummary"></div>
+      <table class="grid checks-table">
+        <thead><tr><th></th><th>规则</th><th>期望</th><th>实际</th></tr>
+        <tbody id="checkRows"></tbody>
+      </table>
+    </section>
+
+    <section class="view" id="view-diff" hidden>
+      <div class="head">
+        <h2>比对·盘点</h2>
+        <div class="exports">
+          <button type="button" data-export="diff-json">差异 JSON</button>
+          <button type="button" data-export="inv-csv">盘点 CSV</button>
+          <button type="button" data-export="inv-json">盘点 JSON</button>
+        </div>
+      </div>
+      <div class="slots">
+        <div class="slot" id="slotA"></div>
+        <div class="slot" id="slotB"></div>
+      </div>
+      <table class="grid diff-table">
+        <thead><tr><th></th><th>字段</th><th>A</th><th>B</th></tr>
+        <tbody id="diffRows"></tbody>
+      </table>
+      <div class="block">
+        <div class="block-title">盘点 <span class="mono" id="invStat"></span></div>
+        <div class="kv-inline" id="invCounts"></div>
+        <table class="grid inv-table">
+          <thead><tr><th>文件</th><th>容器</th><th>大小</th><th>时长</th><th>视频</th><th>宽×高</th><th>帧率</th><th>音频</th><th>采样率</th></tr>
+          <tbody id="invRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

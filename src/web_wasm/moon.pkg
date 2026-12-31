@@ -1,0 +1,23 @@
+import {
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+  "MaoDingA/moodiainfo",
+  "MaoDingA/moodiainfo/spec",
+}
+
+// 探测的同步入口用到 async 运行时（web_wasm_sync.{wasm,js,native}.mbt）；wasm-gc 没有该入口，不引
+#cfg(any(target="native", target="wasm", target="js"))
+import {
+  "moonbitlang/core/async",
+}
+
+import {
+  "moonbitlang/core/async",
+} for "test"
+
+// 供浏览器宿主消费的导出函数（wasm 导出层在 web_wasm_ffi.wasm.mbt）；线性内存以 `memory` 导出给宿主直写缓冲区
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "wasm": { "export-memory-name": "memory" } },
+)
