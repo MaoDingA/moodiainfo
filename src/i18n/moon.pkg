@@ -1,0 +1,8 @@
+import {
+  "MaoDingA/moodiainfo",
+}
+
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/encoding/utf8",
+} for "test"

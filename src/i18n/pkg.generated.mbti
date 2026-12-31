@@ -1,0 +1,44 @@
+// Generated file, DON'T EDIT IT
+package "MaoDingA/moodiainfo/i18n"
+
+import {
+  "MaoDingA/moodiainfo",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn field_label(Locale, String) -> String?
+
+pub fn locale_code(Locale) -> String
+
+pub fn parse_locale(String) -> Locale?
+
+pub fn render_text_localized(@moodiainfo.Report, Locale) -> String
+
+pub fn section_label(Locale, Section) -> String
+
+pub fn supported_field_keys() -> Array[String]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Locale {
+  En
+  Zh
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Section {
+  General
+  Video
+  Audio
+  Subtitle
+  Data
+  Timecode
+  Chapter
+}
+
+// Type aliases
+
+// Traits

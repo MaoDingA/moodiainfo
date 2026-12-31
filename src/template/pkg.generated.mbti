@@ -1,0 +1,45 @@
+// Generated file, DON'T EDIT IT
+package "MaoDingA/moodiainfo/template"
+
+import {
+  "MaoDingA/moodiainfo",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn compile_template(String) -> Result[Template, TemplateError]
+
+pub fn format_with_template(@moodiainfo.Report, String) -> Result[String, TemplateError]
+
+pub fn render_template(@moodiainfo.Report, Template) -> String
+
+pub fn supported_fields() -> Array[String]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct Template {
+  sections : Array[TplSection]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TemplateError {
+  message : String
+  offset : Int32
+}
+pub fn TemplateError::to_string(Self) -> String
+pub impl Show for TemplateError
+
+#derive(Eq, @debug.Debug)
+type TplKind
+
+#derive(Eq, @debug.Debug)
+type TplPart
+
+#derive(Eq, @debug.Debug)
+type TplSection
+
+// Type aliases
+
+// Traits
