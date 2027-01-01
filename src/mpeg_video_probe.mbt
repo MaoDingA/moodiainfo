@@ -87,6 +87,188 @@ fn mpeg12_tc2(v : Int32) -> String {
 }
 
 ///|
+/// 1.6：MPEG-2 图像头 GOP 扫描的预算上限——喂入的字节总数与看过的图像头数；超限按「证不出」给 (None, None)。
+let mpeg2_gop_max_bytes : Int64 = 8388608L
+
+///|
+/// 容器逐元素 / 逐包为 GOP 扫描读的头窗：I 帧的元素以序列头起头（序列头 12 + 扩展 10 + GOP 头 8 = 30 字节之后才是图像头），
+/// 只读 6 字节会漏掉 I 图像头 → 读 64 字节（元素数 × 64 B，总量仍由状态机预算封顶）
+let mpeg2_gop_head_window : Int32 = 64
+
+///|
+let mpeg2_gop_max_pictures : Int32 = 4096
+
+///|
+/// 1.6：MPEG-2 图像头 GOP 扫描（流式状态机，零大内存）：只吃各容器逐 PES / 逐元素 / 逐包读到的头窗字节，按字节找
+/// 00 00 01 00（picture_start_code），读 temporal_reference 10 位之后的 picture_coding_type 3 位（1 I / 2 P / 3 B），
+/// 并核紧跟的 picture_coding_extension（00 00 01 B5，identifier 8）的 picture_structure（H.262 §6.3.5：identifier 4 位、
+/// f_code 4 × 4 位、intra_dc_precision 2 位之后的 2 位，即扩展第 3 字节的低 2 位；帧 = 3）：只有帧图像才计数，场图像
+///（1 / 2）的 GOP 边界不是一帧 → 不给。
+/// 从第 1 个 I 起计数，遇第 2 个 I 停：length = 两 I 之间的图像数（含首 I，不含第二 I：I P×11 I → 12），
+/// b_frames = 期间有没有 B。非法类型 / 截断 / 预算上限 → (None, None)；喂入字节里的其它起始码（序列头 / 扩展 / GOP 头 /
+/// 用户数据）跳过。只在 active 时才需要继续喂。
+priv struct Mpeg2GopScan {
+  mut started : Bool
+  mut count : Int32
+  mut b : Bool
+  /// 看到第二个 I（或已判坏）后不再吃
+  mut done : Bool
+  mut bad : Bool
+  /// 0 找起始码；1 等起始码值；2 等图像头字节 4；3 等字节 5；4 等扩展 identifier（第 1 字节）；5 跳第 2 字节；6 = 第 3 字节
+  mut phase : Int32
+  mut reg : Int32
+  mut n : Int32
+  mut fed : Int64
+  mut pictures : Int32
+}
+
+///|
+fn Mpeg2GopScan::new() -> Mpeg2GopScan {
+  {
+    started: false,
+    count: 0,
+    b: false,
+    done: false,
+    bad: false,
+    phase: 0,
+    reg: 0,
+    n: 0,
+    fed: 0L,
+    pictures: 0,
+  }
+}
+
+///|
+fn Mpeg2GopScan::active(self : Mpeg2GopScan) -> Bool {
+  !self.done && !self.bad
+}
+
+///|
+/// 喂一段头窗字节（任意切法都行：状态机按字节推进，跨段保留 reg / phase）。
+fn Mpeg2GopScan::feed(self : Mpeg2GopScan, chunk : Bytes) -> Unit {
+  if !self.active() {
+    return
+  }
+  for i in 0..<chunk.length() {
+    if self.fed >= mpeg2_gop_max_bytes {
+      self.bad = true
+      self.done = true
+      return
+    }
+    self.fed = self.fed + 1L
+    let byte = chunk[i].to_int()
+    match self.phase {
+      0 => {
+        self.reg = ((self.reg << 8) | byte) & 0xFFFFFF
+        if self.n < 3 {
+          self.n = self.n + 1
+        }
+        if self.n == 3 && self.reg == 1 {
+          self.phase = 1
+        }
+      }
+      1 => {
+        self.reg = 0
+        self.n = 0
+        if byte == 0x00 {
+          self.phase = 2
+        } else if byte == 0xB5 {
+          self.phase = 4
+        } else {
+          self.phase = 0
+        }
+      }
+      2 => self.phase = 3
+      3 => {
+        // 图像头第 2 字节：bit 5..3 = picture_coding_type（1 I / 2 P / 3 B）。内联（结构体方法的 self 按值传入，
+        // 嵌套 self.xxx() 的写回会丢，只有直接接收者有 copy-out）
+        self.phase = 0
+        self.pictures = self.pictures + 1
+        if self.pictures > mpeg2_gop_max_pictures {
+          self.bad = true
+          self.done = true
+          return
+        }
+        let kind = (byte >> 3) & 7
+        if kind < 1 || kind > 3 {
+          self.bad = true
+          self.done = true
+          return
+        }
+        if kind == 1 {
+          if self.started {
+            self.done = true
+          } else {
+            // 起算：首个 I 自己算 1（GOP 长度含首 I：I P×11 I → 12）
+            self.started = true
+            self.count = 1
+          }
+        } else if self.started {
+          self.count = self.count + 1
+          if kind == 3 {
+            self.b = true
+          }
+        }
+      }
+      4 =>
+        // 扩展 identifier 在高 4 位；只有图像编码扩展（8）带 picture_structure
+        self.phase = if byte >> 4 == 8 { 5 } else { 0 }
+      5 => self.phase = 6
+      6 => {
+        self.phase = 0
+        // 第 3 字节：高 6 位 = f_code[1][1] 4 位 + intra_dc_precision 2 位，低 2 位 = picture_structure
+        if (byte & 3) != 3 {
+          // 场图像：上下场各有一个图像头，GOP 边界不是一帧 → 不给
+          self.bad = true
+          self.done = true
+        }
+      }
+      _ => ()
+    }
+    if !self.active() {
+      return
+    }
+  }
+}
+
+///|
+/// 两 I 之间的图像数（含首 I）；没收口 / 坏 → None
+fn Mpeg2GopScan::length(self : Mpeg2GopScan) -> Int32? {
+  if self.done && !self.bad && self.started {
+    Some(self.count)
+  } else {
+    None
+  }
+}
+
+///|
+/// 期间有没有 B 帧；没收口 / 坏 → None
+fn Mpeg2GopScan::b_frames(self : Mpeg2GopScan) -> Bool? {
+  if self.done && !self.bad && self.started {
+    Some(self.b)
+  } else {
+    None
+  }
+}
+
+///|
+/// 头窗是不是 MPEG-1/2 视频流（序列头 / 扩展 / GOP 头 / 图像头任一起始码）：容器决定要不要为 GOP 扫描多读元素头
+fn mpeg2_video_head(head : Bytes?) -> Bool {
+  let h = match head {
+    None => return false
+    Some(v) => v
+  }
+  if h.length() < 4 {
+    return false
+  }
+  if h[0] != 0 || h[1] != 0 || h[2] != 1 {
+    return false
+  }
+  let c = h[3].to_int()
+  c == 0xB3 || c == 0xB5 || c == 0xB8 || c == 0x00
+}
+
+///|
 /// MPEG-1/2 的 VBV 缓冲区大小（字节；H.262 §6.3.3）：序列头（起点 00 00 01 B3）bit_rate 18 位 + marker 之后是
 /// vbv_buffer_size_value 10 位（bit 83）；MPEG-2 的 sequence_extension（B5，identifier = 1）里 marker_bit 之后是
 /// vbv_buffer_size_extension 8 位（扩展起点 +4 字节再 +32 位）。两者拼成 18 位整数：extension 占 bit 10..17、value 占
@@ -252,6 +434,9 @@ fn m12_facts(head : Bytes) -> VideoTrack? {
       None => None
     },
     vbv_buffer_size,
+    // 1.6：裸流只看 512 字节头窗，没有第二个 I 可收口 → 不扫 GOP
+    mpeg2_gop_length: None,
+    mpeg2_b_frames: None,
   })
 }
 

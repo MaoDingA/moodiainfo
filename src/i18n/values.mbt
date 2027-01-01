@@ -469,6 +469,8 @@ fn tr_video_value(
     "Mpeg2GopTimecode" => v.mpeg2_gop_timecode
     "Mpeg2FirstGopClosed" => v.mpeg2_first_gop_closed.map(tr_bool_text)
     "VbvBufferSize" => v.vbv_buffer_size.map(fn(n) { tr_unit_bytes(locale, n) })
+    "Mpeg2GopLength" => v.mpeg2_gop_length.map(fn(n) { n.to_string() })
+    "Mpeg2BFrames" => v.mpeg2_b_frames.map(tr_bool_text)
     "Default" => v.default.map(tr_bool_text)
     "AlternateGroup" => v.alternate_group.map(fn(n) { n.to_string() })
     "StreamSize" => v.stream_size.map(fn(n) { tr_unit_bytes(locale, n) })

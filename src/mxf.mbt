@@ -3833,6 +3833,15 @@ fn mxf_report(
                         layout,
                         tr.track_number,
                       ),
+                      // 1.6：图像头 GOP 长度与 B 帧标志（逐元素 6 字节头扫描）
+                      mpeg2_gop_length: mxf_essence_mpeg_gop_scan(
+                        layout,
+                        tr.track_number,
+                      ).0,
+                      mpeg2_b_frames: mxf_essence_mpeg_gop_scan(
+                        layout,
+                        tr.track_number,
+                      ).1,
                       alternate_group: None,
                       stream_size: None,
                       default: None,

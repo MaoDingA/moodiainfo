@@ -184,7 +184,7 @@ video	Video	BitDepth_String	-	text	longtail	out_of_scope	BitDepth 的显示版�
 video	Video	BitRate_Mode_String	-	text	longtail	out_of_scope	BitRate_Mode 的显示版（同一事实，BitRate_Mode 行进分母）
 video	Video	BitRate_String	-	text	longtail	out_of_scope	BitRate 的显示版（同一事实，BitRate 行进分母）
 video	Video	BitsPixel_Frame	-	text	longtail	out_of_scope	MediaInfo 的估算值或估算精度区间，不是文件里的事实
-video	Video	BufferSize	track.vbv_buffer_size	int	longtail	map	MPEG-1/2 序列头 vbv_buffer_size_value + sequence_extension 的 vbv_buffer_size_extension（× 32），单位 16 × 1024 bit = 2048 字节（H.262 §6.3.3）；裸流 / MXF / GXF / PS 同一解析；全 0 不给
+video	Video	BufferSize	track.vbv_buffer_size	int	longtail	map	MPEG-1/2 序列头 vbv_buffer_size_value 与 sequence_extension 的 vbv_buffer_size_extension 按 (extension << 10) | value 拼 18 位，单位 16 × 1024 bit = 2048 字节（H.262 §6.3.3）；裸流 / MXF / GXF / PS 同一解析；全 0 不给
 video	Video	ChromaSubsampling_String	-	text	longtail	out_of_scope	ChromaSubsampling 的显示版（同一事实，ChromaSubsampling 行进分母）
 video	Video	Compression_Mode	track.codec	compression_mode	core	map	与音频轨同一换算：无损名单内的 codec 记 Lossless，其余 Lossy（名单在 oracle.mbtx，rawvideo 不在其中 → y4m 记 diff，见 KNOWN_DIFFERENCES）
 video	Video	Compression_Mode_String	-	text	longtail	out_of_scope	Compression_Mode 的显示版（同一事实，Compression_Mode 行进分母）
@@ -211,9 +211,9 @@ video	Video	Duration_String5	-	text	longtail	out_of_scope	Duration 的显示版�
 video	Video	FirstPacketOrder	-	text	longtail	pending	交织里首包顺序统计；解析器未统计
 video	Video	Forced	-	text	longtail	map	轨道的默认 / 强制标志（Matroska FlagDefault / FlagForced、ISO BMFF tkhd flags）；Report 无 default / forced 字段（与 Audio.Default 同一写法）
 video	Video	Format_Commercial	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
-video	Video	Format_Settings_BVOP	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
+video	Video	Format_Settings_BVOP	track.mpeg2_b_frames	yes_no	longtail	map	MPEG-2 图像头扫描：第 1 个 I 到第 2 个 I 之间有没有 B 帧（picture_coding_type = 3）；只认帧图像；PS / MXF / GXF 逐 PES / 逐元素 / 逐包有界扫头窗，没收口 / 非法 / 截断不给
 video	Video	Format_Settings_BVOP_String	-	text	longtail	out_of_scope	Format_Settings_BVOP 的显示版（同一事实，Format_Settings_BVOP 行进分母）
-video	Video	Format_Settings_GOP	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
+video	Video	Format_Settings_GOP	track.mpeg2_gop_length	mpeg2_gop_text	longtail	map	MPEG-2 图像头扫描：第 1 个 I 到第 2 个 I 之间的图像数（含首 I）→ "N=n"；只在无 B 帧时给（有 B 帧的 "M=…, N=…" 写法无样片可核，不臆造）
 video	Video	Format_Settings_Matrix	track.matrix_default	matrix_default_text	longtail	map	MPEG-2 序列头两个量化矩阵装载标志都为 0 → Default，任一装载 → Custom；裸流 / GXF / MXF 已读（GXF、MXF 两份与对照工具一致）；MPEG-PS 的序列头 +11 字节未读 → 记漏报，后续源码批补
 video	Video	Format_Settings_Matrix_String	-	text	longtail	out_of_scope	Format_Settings_Matrix 的显示版（同一事实，Format_Settings_Matrix 行进分母）
 video	Video	Format_Settings_Wrapping	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露

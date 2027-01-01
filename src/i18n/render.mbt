@@ -22,6 +22,7 @@ fn tr_video_keys() -> Array[String] {
     "FrameCount", "ConstantFrameRate", "Rotation", "BitRate", "Duration", "DurationMs",
     "RefFrames", "MatrixDefault", "Default", "AlternateGroup", "StreamSize", "Cabac",
     "Forced", "BitrateMode", "Mpeg2GopTimecode", "Mpeg2FirstGopClosed", "VbvBufferSize",
+    "Mpeg2GopLength", "Mpeg2BFrames",
   ]
 }
 

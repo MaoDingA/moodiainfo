@@ -184,8 +184,8 @@ async test "1.1 省略键：FLAC 音轨无 AC-3 / MP3 / AAC / 块对齐事实 �
     ] {
     assert_false(j.contains("\"\{k}\""), msg="不应写键 \{k}：\{j}")
   }
-  assert_true(j.has_prefix("{\"schema_version\":\"1.5\",\"container\":"))
-  assert_eq(@moodiainfo.schema_version, "1.5")
+  assert_true(j.has_prefix("{\"schema_version\":\"1.6\",\"container\":"))
+  assert_eq(@moodiainfo.schema_version, "1.6")
 }
 
 ///|
@@ -294,7 +294,7 @@ test "1.1 同步·音轨八个新键：有值才写、按固定顺序紧跟 samp
 }
 
 ///|
-test "1.1 同步·视频轨两个新键：有值才写且在 tier 之后；全 None 不写；schema_version 为 1.5、顶层键序不变" {
+test "1.1 同步·视频轨两个新键：有值才写且在 tier 之后；全 None 不写；schema_version 为 1.6、顶层键序不变" {
   let v : @moodiainfo.VideoTrack = {
     id: 1,
     codec: Some("h264"),
@@ -330,6 +330,8 @@ test "1.1 同步·视频轨两个新键：有值才写且在 tier 之后；全 N
     mpeg2_gop_timecode: None,
     mpeg2_first_gop_closed: None,
     vbv_buffer_size: None,
+    mpeg2_gop_length: None,
+    mpeg2_b_frames: None,
   }
   let j0 = x11_track_json(Video(v))
   assert_true(j0.contains("\"tier\":null}"), msg=j0)
@@ -345,8 +347,8 @@ test "1.1 同步·视频轨两个新键：有值才写且在 tier 之后；全 N
   )
   assert_true(
     j2.has_prefix(
-      "{\"schema_version\":\"1.5\",\"container\":{\"kind\":\"unknown\",\"label\":\"Unknown\"},\"file_size\":0,",
+      "{\"schema_version\":\"1.6\",\"container\":{\"kind\":\"unknown\",\"label\":\"Unknown\"},\"file_size\":0,",
     ),
   )
-  assert_eq(@moodiainfo.schema_version, "1.5")
+  assert_eq(@moodiainfo.schema_version, "1.6")
 }

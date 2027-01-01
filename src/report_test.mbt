@@ -58,6 +58,8 @@ fn full_report() -> @moodiainfo.Report {
         mpeg2_gop_timecode: None,
         mpeg2_first_gop_closed: None,
         vbv_buffer_size: None,
+        mpeg2_gop_length: None,
+        mpeg2_b_frames: None,
       }),
       @moodiainfo.Track::Audio({
         id: 2,
@@ -186,7 +188,7 @@ fn json_kind(track : @json.Json) -> String raise {
 /// 完整报告的 JSON（indent=0）。手工写死，锁住 schema 的形状：
 /// 键序固定、`None` 是 `null`、Int64 原样写成数字（2^53+1 也不丢）。
 let full_report_json : String =
-  #|{"schema_version":"1.5","container":{"kind":"isobmff","label":"MP4","brands":["isom","iso2","avc1","mp41"]},"file_size":9007199254740993,"duration":{"units":150000,"timescale":30000},"bitrate":2000000,"profile":null,"is_streamable":null,"created":null,"modified":null,"tags":[{"key":"©ART","value":"某人"},{"key":"©nam","value":"某片"}],"tracks":[{"kind":"video","id":1,"codec":"h264","codec_id":"avc1","title":null,"language":"und","duration":{"units":150000,"timescale":30000},"playback_duration":{"units":147000,"timescale":30000},"bitrate":null,"created":null,"modified":null,"width":1920,"height":1080,"frame_rate":{"num":30000,"den":1001},"bit_depth":8,"chroma_subsampling":"4:2:0","color":{"primaries":1,"transfer":1,"matrix":1,"full_range":null},"static_hdr":null,"rotation":0,"interlaced":false,"sampling":null,"profile":null,"level":null,"tier":null},{"kind":"audio","id":2,"codec":"aac","codec_id":"mp4a","title":null,"language":null,"duration":{"units":150000,"timescale":30000},"playback_duration":{"units":150000,"timescale":30000},"bitrate":128000,"created":null,"modified":null,"channels":2,"sample_rate":48000,"bit_depth":null,"samples":null},{"kind":"subtitle","id":3,"codec":"tx3g","codec_id":"tx3g","title":"中字","language":"zho","duration":{"units":150000,"timescale":30000},"playback_duration":null,"bitrate":null,"created":null,"modified":null},{"kind":"data","id":4,"codec":null,"codec_id":"meta","title":null,"language":null,"duration":null,"playback_duration":null,"bitrate":null,"created":null,"modified":null,"handler":"meta"},{"kind":"timecode","id":5,"codec":"tmcd","codec_id":"tmcd","title":null,"language":null,"duration":{"units":150000,"timescale":30000},"playback_duration":null,"bitrate":null,"created":null,"modified":null,"start_frame":0,"timescale":30000,"frame_duration":1001,"frame_count":150,"flags":0},{"kind":"chapter","id":6,"codec":null,"codec_id":"text","title":null,"language":null,"duration":{"units":150000,"timescale":30000},"playback_duration":null,"bitrate":null,"created":null,"modified":null}],"chapters":[{"title":"开场","start":{"units":150000,"timescale":30000},"end":null}]}
+  #|{"schema_version":"1.6","container":{"kind":"isobmff","label":"MP4","brands":["isom","iso2","avc1","mp41"]},"file_size":9007199254740993,"duration":{"units":150000,"timescale":30000},"bitrate":2000000,"profile":null,"is_streamable":null,"created":null,"modified":null,"tags":[{"key":"©ART","value":"某人"},{"key":"©nam","value":"某片"}],"tracks":[{"kind":"video","id":1,"codec":"h264","codec_id":"avc1","title":null,"language":"und","duration":{"units":150000,"timescale":30000},"playback_duration":{"units":147000,"timescale":30000},"bitrate":null,"created":null,"modified":null,"width":1920,"height":1080,"frame_rate":{"num":30000,"den":1001},"bit_depth":8,"chroma_subsampling":"4:2:0","color":{"primaries":1,"transfer":1,"matrix":1,"full_range":null},"static_hdr":null,"rotation":0,"interlaced":false,"sampling":null,"profile":null,"level":null,"tier":null},{"kind":"audio","id":2,"codec":"aac","codec_id":"mp4a","title":null,"language":null,"duration":{"units":150000,"timescale":30000},"playback_duration":{"units":150000,"timescale":30000},"bitrate":128000,"created":null,"modified":null,"channels":2,"sample_rate":48000,"bit_depth":null,"samples":null},{"kind":"subtitle","id":3,"codec":"tx3g","codec_id":"tx3g","title":"中字","language":"zho","duration":{"units":150000,"timescale":30000},"playback_duration":null,"bitrate":null,"created":null,"modified":null},{"kind":"data","id":4,"codec":null,"codec_id":"meta","title":null,"language":null,"duration":null,"playback_duration":null,"bitrate":null,"created":null,"modified":null,"handler":"meta"},{"kind":"timecode","id":5,"codec":"tmcd","codec_id":"tmcd","title":null,"language":null,"duration":{"units":150000,"timescale":30000},"playback_duration":null,"bitrate":null,"created":null,"modified":null,"start_frame":0,"timescale":30000,"frame_duration":1001,"frame_count":150,"flags":0},{"kind":"chapter","id":6,"codec":null,"codec_id":"text","title":null,"language":null,"duration":{"units":150000,"timescale":30000},"playback_duration":null,"bitrate":null,"created":null,"modified":null}],"chapters":[{"title":"开场","start":{"units":150000,"timescale":30000},"end":null}]}
 
 ///|
 test "JSON：完整报告，键序固定，None 是 null，Int64 原样" {
@@ -275,7 +277,7 @@ test "JSON：schema_version 跟着常量走" {
     fail("missing schema_version")
   }
   assert_eq(version, @moodiainfo.schema_version)
-  assert_eq(version, "1.5")
+  assert_eq(version, "1.6")
 }
 
 ///|
@@ -346,7 +348,7 @@ test "JSON：带缩进时每层两个空格，斜杠不转义" {
     report.to_json_string(indent=2),
     (
       #|{
-      #|  "schema_version": "1.5",
+      #|  "schema_version": "1.6",
       #|  "container": {
       #|    "kind": "isobmff",
       #|    "label": "MP4",

@@ -754,7 +754,7 @@ async test "probe·WTV：识别为 Wtv，零轨、无时长 / 码率、file_size
   let j = r.to_json_string(indent=0)
   assert_true(j.contains("\"kind\":\"wtv\",\"label\":\"WTV\""), msg=j)
   assert_true(j.contains("\"tracks\":[]"), msg=j)
-  assert_true(j.contains("\"schema_version\":\"1.5\""), msg=j)
+  assert_true(j.contains("\"schema_version\":\"1.6\""), msg=j)
 }
 
 ///|

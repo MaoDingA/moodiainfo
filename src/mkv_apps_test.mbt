@@ -112,7 +112,7 @@ async fn a_tags_json(segment_children : Bytes) -> String {
 async test "mkvapps 未写：Info 没有 MuxingApp / WritingApp 也没有 Title → tags 空；容器键不变、schema 1.1（无轨）" {
   let json = a_json(a_info(a_el(0x2AD7B1, a_u(1000000L))))
   assert_eq(json.contains("\"tags\":[]"), true)
-  assert_eq(json.contains("\"schema_version\":\"1.5\""), true)
+  assert_eq(json.contains("\"schema_version\":\"1.6\""), true)
   assert_eq(json.contains("MuxingApp") || json.contains("WritingApp"), false)
 }
 

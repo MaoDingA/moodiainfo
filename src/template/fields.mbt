@@ -470,6 +470,8 @@ fn tf_video_value(v : @moodiainfo.VideoTrack, name : String) -> String? {
     "Mpeg2GopTimecode" => v.mpeg2_gop_timecode
     "Mpeg2FirstGopClosed" => v.mpeg2_first_gop_closed.map(tf_bool)
     "VbvBufferSize" => v.vbv_buffer_size.map(fn(n) { n.to_string() })
+    "Mpeg2GopLength" => v.mpeg2_gop_length.map(fn(n) { n.to_string() })
+    "Mpeg2BFrames" => v.mpeg2_b_frames.map(tf_bool)
     "Default" => v.default.map(tf_bool)
     "AlternateGroup" => v.alternate_group.map(fn(n) { n.to_string() })
     "StreamSize" => v.stream_size.map(fn(n) { n.to_string() })

@@ -3216,6 +3216,8 @@ fn iso_make_track(
         mpeg2_gop_timecode: None,
         mpeg2_first_gop_closed: None,
         vbv_buffer_size: None,
+        mpeg2_gop_length: None,
+        mpeg2_b_frames: None,
       })
     }
     // esds 里的 AAC-LC 采样率 / 声道数只在条目固定头没写（0）时补，且只在首条目确实适用时借（stsc + 分片描述选择 + stsd 可信，与视觉轨同口径）；

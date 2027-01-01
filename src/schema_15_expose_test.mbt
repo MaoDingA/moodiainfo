@@ -18,7 +18,7 @@ fn ac3x_frame_words_18_48k() -> Int32 {
 }
 
 ///|
-async test "1.5 裸 AC-3：bsmod 7 + acmod 2 → ac3_service_kind K；bsmod 0 → CM；JSON 在 encoder 之后、缺证不写；schema_version 1.5" {
+async test "1.5 裸 AC-3：bsmod 7 + acmod 2 → ac3_service_kind K；bsmod 0 → CM；JSON 在 encoder 之后、缺证不写；schema_version 1.6" {
   let (r, _) = ac3x_probe(s15e_frame(7) + s15e_frame(7) + s15e_frame(7))
   guard r.tracks[0] is Audio(a) else { fail("应有一条音频轨") }
   assert_eq(a.codec, Some("ac3"))
@@ -31,7 +31,7 @@ async test "1.5 裸 AC-3：bsmod 7 + acmod 2 → ac3_service_kind K；bsmod 0 �
     ),
     msg=j,
   )
-  assert_true(j.has_prefix("{\"schema_version\":\"1.5\","), msg=j)
+  assert_true(j.has_prefix("{\"schema_version\":\"1.6\","), msg=j)
   let (r2, _) = ac3x_probe(s15e_frame(0) + s15e_frame(0) + s15e_frame(0))
   guard r2.tracks[0] is Audio(a2) else { fail("应有一条音频轨") }
   assert_eq(a2.ac3_service_kind, Some("CM"))

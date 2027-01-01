@@ -89,6 +89,7 @@ fn gxf_wb_track(
     first_field: -1L,
     last_field: -1L,
     head: None,
+    gop: Mpeg2GopScan::new(),
     picture_len: -1L,
     first_valid_sample: -1L,
     last_valid_sample: -1L,

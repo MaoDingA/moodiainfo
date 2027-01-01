@@ -29,7 +29,7 @@
 ///     report.to_json_string(),
 ///     content=(
 ///       #|{
-///       #|  "schema_version": "1.5",
+///       #|  "schema_version": "1.6",
 ///       #|  "container": {
 ///       #|    "kind": "isobmff",
 ///       #|    "label": "QuickTime",
@@ -393,6 +393,8 @@ pub extend VideoSampling with ToJson::{to_json}
 ///     mpeg2_gop_timecode: None,
 ///     mpeg2_first_gop_closed: None,
 ///     vbv_buffer_size: None,
+///     mpeg2_gop_length: None,
+///     mpeg2_b_frames: None,
 ///   }
 ///   inspect(
 ///     ToJson::to_json(v).stringify(),
@@ -447,7 +449,10 @@ pub impl ToJson for VideoTrack with fn to_json(self) {
     json_opt_str_key("mpeg2_gop_timecode", self.mpeg2_gop_timecode) +
     json_opt_bool_key("mpeg2_first_gop_closed", self.mpeg2_first_gop_closed) +
     // 1.5：MPEG-1/2 的 VBV 缓冲区大小（字节），只在有值时输出
-    json_opt_i64_key("vbv_buffer_size", self.vbv_buffer_size),
+    json_opt_i64_key("vbv_buffer_size", self.vbv_buffer_size) +
+    // 1.6：MPEG-2 图像头 GOP 长度与 B 帧标志，只在有值时输出
+    json_opt_i32_key("mpeg2_gop_length", self.mpeg2_gop_length) +
+    json_opt_bool_key("mpeg2_b_frames", self.mpeg2_b_frames),
   )
 }
 

@@ -144,6 +144,8 @@ pub fn field_label(locale : Locale, key : String) -> String? {
     "Mpeg2GopTimecode" => Some("First GOP timecode")
     "Mpeg2FirstGopClosed" => Some("First GOP closed")
     "VbvBufferSize" => Some("VBV buffer size")
+    "Mpeg2GopLength" => Some("MPEG-2 GOP length")
+    "Mpeg2BFrames" => Some("MPEG-2 B frames")
     "Ac3Acmod" => Some("AC-3 acmod")
     "Ac3Lfeon" => Some("AC-3 lfeon")
     "Ac3Bsid" => Some("AC-3 bsid")
@@ -229,6 +231,8 @@ pub fn field_label(locale : Locale, key : String) -> String? {
     "Mpeg2GopTimecode" => Some("首个 GOP 时间码")
     "Mpeg2FirstGopClosed" => Some("首个 GOP 闭合")
     "VbvBufferSize" => Some("VBV 缓冲区大小")
+    "Mpeg2GopLength" => Some("MPEG-2 GOP 长度")
+    "Mpeg2BFrames" => Some("MPEG-2 B 帧")
     "Ac3Acmod" => Some("AC-3 声道模式码")
     "Ac3Lfeon" => Some("AC-3 低频效应")
     "Ac3Bsid" => Some("AC-3 流标识")
@@ -277,8 +281,8 @@ pub fn supported_field_keys() -> Array[String] {
     "Timescale", "FrameDuration", "Index", "Start", "End", "StartMs", "EndMs", "ContainerVersion",
     "HeaderSize", "DataSize", "FooterSize", "StreamSize", "BitrateMode", "RefFrames",
     "MatrixDefault", "Default", "AlternateGroup", "Cabac", "Forced", "Mpeg2GopTimecode",
-    "Mpeg2FirstGopClosed", "VbvBufferSize", "Ac3Acmod", "Ac3Lfeon", "Ac3Bsid", "MpegAudioVersion",
-    "MpegAudioLayer", "AacProfile", "AacObjectType", "SamplesPerFrame", "BlockAlign",
-    "Sbr", "Encoder", "Ac3ServiceKind",
+    "Mpeg2FirstGopClosed", "VbvBufferSize", "Mpeg2GopLength", "Mpeg2BFrames", "Ac3Acmod",
+    "Ac3Lfeon", "Ac3Bsid", "MpegAudioVersion", "MpegAudioLayer", "AacProfile", "AacObjectType",
+    "SamplesPerFrame", "BlockAlign", "Sbr", "Encoder", "Ac3ServiceKind",
   ]
 }

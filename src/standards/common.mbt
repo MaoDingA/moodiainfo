@@ -610,6 +610,11 @@ fn std_nf_video(v : @moodiainfo.VideoTrack) -> StdNewFacts {
   )
   f.add_bool(label="default quantizer matrix", v.matrix_default)
   f.add_i64(label="VBV buffer size (bytes)", v.vbv_buffer_size)
+  f.add_i64(
+    label="MPEG-2 GOP length (pictures between two I, incl. first)",
+    v.mpeg2_gop_length.bind(fn(x) { Some(x.to_int64()) }),
+  )
+  f.add_bool(label="MPEG-2 B frames present", v.mpeg2_b_frames)
   f.add_bool(label="CABAC", v.cabac)
   f
 }

@@ -49,6 +49,8 @@ test "完整音视频报告：精确帧率、色彩、源和播放时长、原�
         mpeg2_gop_timecode: None,
         mpeg2_first_gop_closed: None,
         vbv_buffer_size: None,
+        mpeg2_gop_length: None,
+        mpeg2_b_frames: None,
       }),
       Audio({
         id: 9,

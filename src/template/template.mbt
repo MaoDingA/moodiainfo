@@ -375,7 +375,8 @@ pub fn supported_fields() -> Array[String] {
     "Kind", "Language", "Level", "Matrix", "MaxCLL", "MaxFALL", "Modified", "OverallBitRate",
     "Profile", "Rotation", "SampleRate", "Samples", "ScanType", "Start", "StartFrame",
     "StartMs", "StartTimecode", "Streamable", "Tier", "TimecodeDropFrame", "Timescale",
-    "Title", "TrackCount", "Transfer", "VbvBufferSize", "Width", "FileSize",
+    "Title", "TrackCount", "Transfer", "VbvBufferSize", "Mpeg2GopLength", "Mpeg2BFrames",
+    "Width", "FileSize",
     // schema 1.1–1.4 新增（容器 6 / 视频 10 / 音频 15，同名键按节解析，清单去重后 25 个）
      "ContainerVersion", "HeaderSize", "DataSize", "FooterSize", "StreamSize", "BitrateMode",
     "RefFrames", "MatrixDefault", "Default", "AlternateGroup", "Cabac", "Forced",

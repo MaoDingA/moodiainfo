@@ -22,6 +22,10 @@ let ps_video_cap : Int32 = 166
 let ps_video_pes_max : Int64 = 64L
 
 ///|
+/// 1.6：GOP 扫描每次从 PES 载荷续读的块长（字节）；总字节由状态机预算 mpeg2_gop_max_bytes 封顶
+let ps_video_gop_chunk : Int32 = 8192
+
+///|
 priv struct PsVideo {
   /// 第一个视频流 ID（-1 = 还没见到）
   mut sid : Int32
@@ -43,6 +47,8 @@ priv struct PsVideo {
   mut gop_closed : Bool?
   /// 1.5：VBV 缓冲区大小（字节）；未读到 → None
   mut vbv_buffer_size : Int64?
+  /// 1.6：图像头 GOP 扫描（拿到序列头事实后，逐 PES 载荷有界续喂；收口 / 坏即停；喂 = 拷出 → 推进 → 写回）
+  mut gop : Mpeg2GopScan
   /// 帧率（表值 × (n+1)/(d+1)，精确有理数；只在序列头有 frame_rate_code 时有）
   mut frame_rate : Rational?
   /// 放弃原因（诊断）
@@ -69,6 +75,7 @@ fn ps_video_default() -> PsVideo {
     gop_timecode: None,
     gop_closed: None,
     vbv_buffer_size: None,
+    gop: Mpeg2GopScan::new(),
     frame_rate: None,
     reject: None,
     others: 0L,
@@ -375,6 +382,33 @@ async fn ps_video_feed(
     v.reject = Some("scrambled")
     return
   }
+  if v.state == 1 && v.gop.active() {
+    // 1.6：事实已得，但 GOP 还没收口 → 只为扫描续读本包视频载荷（分块 ≤ ps_video_gop_chunk，总字节由状态机预算封顶；
+    // 加扰 / 多流已在前面拒掉）；读不齐按截断停扫，不影响已得事实
+    if scramble == 0 && v.pes <= ps_video_pes_max {
+      let pay_at = 9 + hdl
+      let avail = len - 3 - hdl
+      let mut off = 0
+      while v.gop.active() && off < avail {
+        let step = if avail - off < ps_video_gop_chunk {
+          avail - off
+        } else {
+          ps_video_gop_chunk
+        }
+        let end = pay_at + off + step
+        let chunk = ps_ensure(r, size, pos, end, win, layout, budget)
+        if chunk.length() < end {
+          v.gop = { ..v.gop, bad: true, done: true, }
+          return
+        }
+        let g = v.gop
+        g.feed(chunk[pay_at + off:end].to_owned())
+        v.gop = g
+        off = off + step
+      }
+    }
+    return
+  }
   if v.state != 0 {
     return
   }
@@ -415,6 +449,10 @@ async fn ps_video_feed(
     v.gop_timecode = p.gop_timecode
     v.gop_closed = p.gop_closed
     v.vbv_buffer_size = p.vbv_buffer_size
+    // 1.6：本包缓冲（含首个 I 之后的图像）先喂给 GOP 扫描
+    let g0 = v.gop
+    g0.feed(v.buf)
+    v.gop = g0
     // 帧率：序列头表值 × 扩展倍数（与裸流 m12_facts 同一口径）
     v.frame_rate = match m12_frame_rate(p.fps_code) {
       Some((num, den)) =>
@@ -597,6 +635,9 @@ fn ps_video_track(v : PsVideo, layout : PsLayout) -> Track {
     mpeg2_gop_timecode: v.gop_timecode,
     mpeg2_first_gop_closed: v.gop_closed,
     vbv_buffer_size: v.vbv_buffer_size,
+    // 1.6：图像头 GOP 长度与 B 帧标志（没收口 / 坏 → None）
+    mpeg2_gop_length: v.gop.length(),
+    mpeg2_b_frames: v.gop.b_frames(),
     alternate_group: None,
     stream_size: None,
     default: None,

@@ -48,6 +48,8 @@ fn nf_video() -> @moodiainfo.VideoTrack {
     mpeg2_gop_timecode: None,
     mpeg2_first_gop_closed: None,
     vbv_buffer_size: None,
+    mpeg2_gop_length: None,
+    mpeg2_b_frames: None,
   }
 }
 

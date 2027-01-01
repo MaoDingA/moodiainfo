@@ -447,13 +447,13 @@ async test "m5-7）四格式端到端：CSV / JSON / HTML / XML rc 0 且内容�
   let csv_full = s.out[s.out.length() - 1]
   assert_true(csv_full.contains(",track,1,1,audio,title,\r\n"), msg=csv_full)
   assert_true(csv_full.report_count("\r\n") > csv.report_count("\r\n"))
-  // JSON：单个 Report，schema_version 1.5，与库 to_json 同形
+  // JSON：单个 Report，schema_version 1.6，与库 to_json 同形
   assert_eq(d2_run(s, ["--Output=JSON", path]), 0)
   let json = s.out[s.out.length() - 1]
   guard @json.parse(json) is @json.Json::Object(fields) else {
     fail("应解析为对象")
   }
-  assert_eq(m5_opt_string(fields.get("schema_version")), "\"1.5\"")
+  assert_eq(m5_opt_string(fields.get("schema_version")), "\"1.6\"")
   assert_eq(fields.get("file_size").unwrap().stringify(), "1644")
   // 多文件 JSON 数组
   assert_eq(d2_run(s, ["--Output=JSON", path, path]), 0)
@@ -627,7 +627,7 @@ async test "m5-11）旧 --json 与新选项组合：--json --Full / --json --Lan
   guard @json.parse(j1) is @json.Json::Object(f1) else {
     fail("应解析为对象")
   }
-  assert_eq(m5_opt_string(f1.get("schema_version")), "\"1.5\"")
+  assert_eq(m5_opt_string(f1.get("schema_version")), "\"1.6\"")
   assert_eq(f1.get("file_size").unwrap().stringify(), "1644")
   assert_false(j1.contains("容器："), msg="不是文本报告")
   // --json --Language=en 同上

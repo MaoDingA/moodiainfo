@@ -390,6 +390,8 @@ pub(all) struct VideoTrack {
   mpeg2_gop_timecode : String?
   mpeg2_first_gop_closed : Bool?
   vbv_buffer_size : Int64?
+  mpeg2_gop_length : Int32?
+  mpeg2_b_frames : Bool?
 }
 pub fn VideoTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for VideoTrack

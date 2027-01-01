@@ -175,6 +175,7 @@ test "mxf_essence 派生：码率 = 载荷 × 8 ÷ 时长（iso_bitrate_of 口�
     units: 50L,
     bytes: 384000L,
     first: None,
+    gop: Mpeg2GopScan::new(),
   })
   let d = Duration::make(units=50, timescale=25).unwrap()
   assert_eq(
@@ -281,6 +282,7 @@ test "mxf_essence MPEG 档位：首元素 64 字节 MPEG-2 序列头 + 扩展（
     units: 1L,
     bytes: 64L,
     first: Some(seq),
+    gop: Mpeg2GopScan::new(),
   })
   let (profile, level) = mxf_essence_mpeg_grade(
     layout,

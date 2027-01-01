@@ -38,6 +38,9 @@ priv struct MxfEssence {
   mut bytes : Int64
   /// 该轨首个元素的载荷头副本（≤ mxf_essence_head_cap）
   mut first : Bytes?
+  /// 1.6：MPEG-2 视频的图像头 GOP 扫描（首元素头整段喂，之后每个元素只读 64 字节载荷头喂——I 帧元素以序列头起头，
+  /// 图像头在 +30；收口 / 坏即停；喂 = 拷出 → 推进 → 写回）
+  mut gop : Mpeg2GopScan
 }
 
 ///|
@@ -160,6 +163,7 @@ async fn mxf_essence_scan(
             units: 0L,
             bytes: 0L,
             first: None,
+            gop: Mpeg2GopScan::new(),
           })
           layout.essence[layout.essence.length() - 1]
         }
@@ -178,6 +182,30 @@ async fn mxf_essence_scan(
           mxf_essence_head_cap
         }
         e.first = Some(mp3_read(r, head, value_at, want, budget))
+        // 1.6：MPEG-1/2 视频本质（OP1a 一编辑单元一元素 = 一帧图像）：首元素头整段喂给 GOP 扫描
+        match e.first {
+          Some(h) =>
+            if mpeg2_video_head(Some(h)) {
+              let g = e.gop
+              g.feed(h)
+              e.gop = g
+            }
+          None => ()
+        }
+      } else if e.gop.active() &&
+        mpeg2_video_head(e.first) &&
+        len >= 6L &&
+        e.gop.fed < mpeg2_gop_max_bytes {
+        // 之后每个元素只读 64 字节（I 帧元素以序列头起头，图像头在 +30），不足 6 字节按截断停扫
+        let h6 = mp3_read(r, head, value_at, mpeg2_gop_head_window, budget)
+        let g = e.gop
+        if h6.length() < 6 {
+          g.bad = true
+          g.done = true
+        } else {
+          g.feed(h6)
+        }
+        e.gop = g
       }
     }
   }
@@ -322,6 +350,22 @@ fn mxf_essence_mpeg_matrix_default(
     None => None
     Some(v) => v.matrix_default
   }
+}
+
+///|
+/// 1.6：MPEG-2 视频本质的图像头 GOP 长度与 B 帧标志（走查完整且扫描收口才有）；否则 (None, None)
+fn mxf_essence_mpeg_gop_scan(
+  layout : MxfLayout,
+  track_number : Bytes?,
+) -> (Int32?, Bool?) {
+  if !layout.essence_complete {
+    return (None, None)
+  }
+  let e = match mxf_essence_of(layout, track_number) {
+    None => return (None, None)
+    Some(v) => v
+  }
+  (e.gop.length(), e.gop.b_frames())
 }
 
 ///|

@@ -20,10 +20,13 @@
 /// `mpeg2_first_gop_closed`（首个 GOP 头的 closed_gop）；裸流 / MXF / GXF / PS 同一解析。既有键名与语义一字不变；
 /// 值变化说明：GXF 的时间码轨 `kind` 由 `data` 改为 `timecode`（它本来就是时间码 Data Definition，此前归错类；0.x 语义修正，非加法）。
 /// 1.5（加法，口径同 1.1–1.4，缺证省略键）：视频轨 `vbv_buffer_size`（MPEG-1/2 序列头 vbv_buffer_size_value 与
-/// sequence_extension 的 vbv_buffer_size_extension：H.262 §6.3.3 的 value + 32 × extension，单位 16 × 1024 bit = 2048 字节；
+/// sequence_extension 的 vbv_buffer_size_extension：H.262 §6.3.3 的 (extension << 10) | value，单位 16 × 1024 bit = 2048 字节；
 /// 裸流 / MXF / GXF / PS 同一解析）、音频轨 `ac3_service_kind`（AC-3 同步帧头 bsmod 3 位按 A/52 表 5.7 的服务类型：
-/// CM / ME / VI / HI / D / C / E，7 按 acmod 分 VO（1/0）或 K；E-AC-3 标准帧头无此字段，不给）。既有键名与语义一字不变。
-pub let schema_version : String = "1.5"
+/// CM / ME / VI / HI / D / C / E，7 按 acmod 分 VO（1/0）或 K；E-AC-3 标准帧头无此字段，不给）。
+/// 1.6（加法，缺证省略键）：视频轨 `mpeg2_gop_length`（MPEG-2 图像头扫描：第 1 个 I 到第 2 个 I 之间的图像数，含首 I，
+/// 如 I P×11 I → 12）与 `mpeg2_b_frames`（期间有没有 B 帧）；PS / MXF / GXF 逐 PES / 逐元素 / 逐包有界扫头窗，
+/// 没扫到第 2 个 I、非法 coding_type、场图像、截断 → 不给；裸流只看 512 字节头窗，不给。既有键名与语义一字不变。
+pub let schema_version : String = "1.6"
 
 ///|
 /// 一个文件的读取结果：容器、文件级的事实、标签、轨道、章节。
@@ -214,6 +217,11 @@ pub(all) struct VideoTrack {
   /// 1.5（可选，缺证省略键）：MPEG-1/2 的 VBV 缓冲区大小（字节）= ((vbv_buffer_size_extension << 10) | vbv_buffer_size_value) × 2048
   ///（H.262 §6.3.3：extension 占 18 位值的 bit 10..17），value 与 extension 全 0 时不给；非 MPEG-1/2 不给
   vbv_buffer_size : Int64?
+  /// 1.6（可选，缺证省略键）：MPEG-2 图像头扫描得到的 GOP 长度——第 1 个 I 到第 2 个 I 之间的图像数（含首 I，不含第二 I）；
+  /// 只认帧图像；没收口 / 非法 / 截断 → 不给
+  mpeg2_gop_length : Int32?
+  /// 1.6（可选，缺证省略键）：同一 GOP 内有没有 B 帧（picture_coding_type = 3）；与 mpeg2_gop_length 同收同缺
+  mpeg2_b_frames : Bool?
 }
 
 ///|

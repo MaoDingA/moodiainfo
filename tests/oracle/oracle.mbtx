@@ -2239,6 +2239,15 @@ fn convert_ours(
       _ => ConvNone
     }
   }
+  if convert == "mpeg2_gop_text" {
+    // MPEG-2 图像头 GOP 长度 → "N=n"；只在同一轨的 B 帧标志为 false 时给（有 B 帧的 "M=…, N=…" 写法无样片可核，不臆造）
+    guard jint(Some(v)) is Some(n) else { return ConvNone }
+    guard track is Some(t) else { return ConvNone }
+    return match jobj(t, "mpeg2_b_frames") {
+      Some(Json::False) => ConvText("N=\{n}")
+      _ => ConvNone
+    }
+  }
   if convert == "audio_frame_count" {
     // 帧数 = 采样数 ÷ 每帧采样数，整除才给（每帧采样数只有帧长恒定的编码才有；PCM / Opus 不给）
     let samples = jint(Some(v))

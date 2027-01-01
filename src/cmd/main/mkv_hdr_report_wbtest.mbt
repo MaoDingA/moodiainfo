@@ -144,7 +144,7 @@ async test "旧无 HDR：没有 Colour → 文本不出任何 MaxCLL / 母版字
   assert_false(t.contains("MaxFALL"))
   assert_false(t.contains("母版"))
   let j = mhc_json(data)
-  assert_true(j.contains("\"schema_version\":\"1.5\""))
+  assert_true(j.contains("\"schema_version\":\"1.6\""))
   assert_true(j.contains("\"static_hdr\":null"))
   assert_true(j.contains("\"width\":64,\"height\":64"))
 }

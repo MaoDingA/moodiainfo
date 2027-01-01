@@ -72,6 +72,9 @@ priv struct GxfTrack {
   mut last_field : Int64
   /// 视频轨首个媒体包的载荷头副本（≤ gxf_media_head_cap；MPEG 序列头 + 扩展用）
   mut head : Bytes?
+  /// 1.6：MPEG-2 视频的图像头 GOP 扫描（首包头整段喂，之后每个媒体包只读 64 字节载荷头喂——I 帧包以序列头起头，
+  /// 图像头在 +30；收口 / 坏即停；喂 = 拷出 → 推进 → 写回）
+  mut gop : Mpeg2GopScan
   /// 首个媒体包的场信息：MPEG 视频取字节 1–3 = 图长；音频取首 / 末有效样本号（§7.4.2.1.4）
   mut picture_len : Int64
   mut first_valid_sample : Int64
@@ -636,6 +639,7 @@ fn gxf_parse_tracks(
       tc_drop: None,
       tc_color: None,
       packets: 0L,
+      gop: Mpeg2GopScan::new(),
       first_field: -1L,
       last_field: -1L,
       head: None,
@@ -1052,6 +1056,37 @@ async fn gxf_walk(
                 budget,
               ),
             )
+            // 1.6：MPEG-1/2 视频轨（§7.4：一个媒体包一幅图像 / 一场）首包头整段喂给 GOP 扫描
+            match t.head {
+              Some(h) =>
+                if mpeg2_video_head(Some(h)) {
+                  let g = t.gop
+                  g.feed(h)
+                  t.gop = g
+                }
+              None => ()
+            }
+          } else if t.gop.active() &&
+            mpeg2_video_head(t.head) &&
+            len >= 38L &&
+            t.gop.fed < mpeg2_gop_max_bytes {
+            // 之后每个媒体包只读 preamble 后的 64 字节（I 帧包以序列头起头，图像头在 +30），不足 6 字节按截断停扫
+            let h6 = gxf_read(
+              r,
+              size,
+              pos + 32L,
+              probe_clamp(mpeg2_gop_head_window, len - 32L),
+              layout,
+              budget,
+            )
+            let g = t.gop
+            if h6.length() < 6 {
+              g.bad = true
+              g.done = true
+            } else {
+              g.feed(h6)
+            }
+            t.gop = g
           }
         }
       }
@@ -1559,6 +1594,9 @@ fn gxf_report(
             Some(v) => v.vbv_buffer_size
             None => None
           },
+          // 1.6：图像头 GOP 长度与 B 帧标志（逐媒体包 6 字节头扫描；没收口 / 坏 → None）
+          mpeg2_gop_length: t.gop.length(),
+          mpeg2_b_frames: t.gop.b_frames(),
           alternate_group: None,
           stream_size: None,
           default: None,
