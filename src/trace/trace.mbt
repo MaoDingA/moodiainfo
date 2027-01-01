@@ -32,7 +32,8 @@ pub(all) struct TraceField {
 /// 一个结构元素（盒 / 块 / EBML 元素 / 元数据块 / 帧区）。
 #derive(Debug, Eq)
 pub(all) struct TraceNode {
-  /// 元素种类：`"box"`（ISO BMFF）/ `"chunk"`（RIFF）/ `"list"`（RIFF LIST）/ `"ebml"` / `"block"`（FLAC）/ `"frames"`（FLAC 音频帧区）。
+  /// 元素种类：`"box"`（ISO BMFF）/ `"chunk"`（RIFF / RealMedia）/ `"list"`（RIFF LIST）/ `"ebml"` / `"block"`（FLAC）/ `"frames"`（FLAC 音频帧区）/
+  /// `"packet"`（TS / M2TS）/ `"klv"`（MXF）/ `"page"`（Ogg）/ `"object"`（ASF）/ `"header"`（FLV 文件头）/ `"tag"`（FLV）。
   kind : String
   /// 名字：fourcc / chunk id / EBML 元素名 / FLAC 块名。
   name : String
@@ -57,7 +58,7 @@ pub(all) struct TraceNode {
 #derive(Debug, Eq)
 pub(all) struct TraceReport {
   schema_version : String
-  /// `"isobmff"` / `"riff"` / `"ebml"` / `"flac"` / `"unknown"`。
+  /// `"isobmff"` / `"riff"` / `"ebml"` / `"flac"` / `"mpegts"` / `"m2ts"` / `"mxf"` / `"ogg"` / `"asf"` / `"flv"` / `"realmedia"` / `"unknown"`。
   format : String
   /// 输入总大小（异步入口为读取器声明的长度）。
   total_size : Int64
@@ -75,7 +76,9 @@ pub(all) struct TraceReport {
 
 ///|
 /// 按魔数识别格式：字节 4..8 是已知 ISO BMFF 顶层 fourcc → `isobmff`；`RIFF` / `RF64` → `riff`；
-/// `1A 45 DF A3` → `ebml`；`fLaC` → `flac`；其它 → `unknown`。
+/// `1A 45 DF A3` → `ebml`；`fLaC` → `flac`；`06 0E 2B 34` + 合法 BER → `mxf`；`OggS` → `ogg`；
+/// ASF Header GUID → `asf`；`FLV` → `flv`；`.RMF` → `realmedia`；
+/// `0x47` 在 4 / 196 / 388（192 字节包）→ `m2ts`；`0x47` 在 0 / 188 / 376（188 字节包）→ `mpegts`；其它 → `unknown`。
 pub fn detect_format(data : BytesView) -> String {
   let n = data.length()
   if n >= 12 {
@@ -95,8 +98,38 @@ pub fn detect_format(data : BytesView) -> String {
     if head == b"fLaC" {
       return "flac"
     }
+    if data[0:3] == b"FLV"[:] {
+      return "flv"
+    }
+    if head == b".RMF" {
+      return "realmedia"
+    }
+    if head == b"OggS" {
+      return "ogg"
+    }
+    if head == b"\x06\x0E\x2B\x34" {
+      return "mxf"
+    }
+    if head == b"\x30\x26\xB2\x75" &&
+      n >= 16 &&
+      tr_is_asf_header_guid(data[0:16]) {
+      return "asf"
+    }
+  }
+  // M2TS 先于 TS：192 字节包的 0x47 在 +4；188 字节包的 0x47 在 +0。要求连续三个同步字节都对，避免把载荷里的 0x47 当包起点
+  if n >= 576 && data[4] == 0x47 && data[196] == 0x47 && data[388] == 0x47 {
+    return "m2ts"
+  }
+  if n >= 564 && data[0] == 0x47 && data[188] == 0x47 && data[376] == 0x47 {
+    return "mpegts"
   }
   "unknown"
+}
+
+///|
+/// 前 16 字节是否 ASF Header Object GUID（小端字节序）
+fn tr_is_asf_header_guid(guid : BytesView) -> Bool {
+  guid == b"\x30\x26\xB2\x75\x8E\x66\xCF\x11\xA6\xD9\x00\xAA\x00\x62\xCE\x6C"[:]
 }
 
 ///|
@@ -129,6 +162,12 @@ pub fn trace_bytes(
     "riff" => tr_riff_top(data, state, nodes)
     "ebml" => tr_ebml_top(data, state, nodes)
     "flac" => tr_flac_top(data, state, nodes)
+    "mpegts" | "m2ts" => tr_ts_top(data, state, nodes, fmt)
+    "mxf" => tr_mxf_top(data, state, nodes)
+    "ogg" => tr_ogg_top(data, state, nodes)
+    "asf" => tr_asf_top(data, state, nodes)
+    "flv" => tr_flv_top(data, state, nodes)
+    "realmedia" => tr_rm_top(data, state, nodes)
     _ => ()
   }
   if state.invalid && state.stop_reason is None {
