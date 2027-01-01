@@ -17,7 +17,7 @@ JPEG 2000 同时认 JP2 签名盒（`00 00 00 0C 6A 50 20 20 0D 0A 87 0A`）与�
 裸 TrueHD（`.thd`）的采样率与声道数取 major sync（ratebits；主呈现 5 位声道图按组求和）；Matroska 内的 TrueHD 走容器元数据。
 IVF 的视频轨码率按文件大小（含 32 字节文件头与各帧的 12 字节帧头）折算，对照工具按去帧头的流字节数报，两者相差帧头开销；ASF 的音频轨码率取 WAVEFORMATEX 声明的平均字节率（WAV / BWF 的轨码率仍按实际数据载荷算）。
 
-报告结构是 Schema 1.0（`schema/report.schema.json`，`schema_version = "1.0"`，已冻结）：含 `is_streamable`（moov 在 mdat 前）、文件与各轨的 `created` / `modified`（Unix 秒）、容器 `profile`、视频轨的 `profile` / `level` / `tier`，以及视频轨 `color`（H.273 四元组：primaries / transfer / matrix / range）；取不到的键缺省 null。
+报告结构是 Schema 1.4（`schema/report.schema.json`，`schema_version = "1.4"`；1.0 冻结，1.1–1.4 **只新增可选键**（`T?`、缺证省略键、进 `properties` 不进 `required`），消费方按「未知键忽略」即兼容；**值变化**：GXF 时间码轨 `kind` 自 1.4 起为 `timecode`，此前 `data`）：含 `is_streamable`（moov 在 mdat 前）、文件与各轨的 `created` / `modified`（Unix 秒）、容器 `profile`、视频轨的 `profile` / `level` / `tier`，以及视频轨 `color`（H.273 四元组：primaries / transfer / matrix / range）；取不到的键缺省 null。1.1–1.4 新增的可选键按版次：1.1 的 `ref_frames` / `matrix_default` / `stream_size` 等；1.2 的 ISO BMFF 容器层（轨 `default` / `alternate_group` / `stream_size`，Report 的 `header_size` / `data_size` / `footer_size` / `stream_size`）；1.3 的码流层与 Matroska（`aac_object_type` / `sbr` / `bitrate_mode` / `encoder` / `cabac` / `forced` / `container_version`）；1.4 的 MPEG-2 首 GOP（`mpeg2_gop_timecode` / `mpeg2_first_gop_closed`）。变更日志见 `CHANGELOG.md`。
 
 ## 子包
 
@@ -41,7 +41,7 @@ IVF 的视频轨码率按文件大小（含 32 字节文件头与各帧的 12 �
 | `MaoDingA/moodiainfo/web_wasm` | 浏览器端桥接核心（页缓存按需取字节，文件不上传） | wasm |
 | `MaoDingA/moodiainfo/codecs` | 长尾音频编码与字幕流的独立只读解析：WavPack / Monkey's Audio / DSF / DSDIFF / AMR / PGS .sup / VobSub .idx（同步纯函数，四目标含 wasm-gc；未接入主报告 `Report` 与 CLI） | 全部 |
 
-`trace` 与 `standards` 只到元素级 / 映射级：`trace` 不解码 Essence、不解析 TS 的 PSI 表与 MXF 的 Header Metadata 内部，MPEG-PS / AIFF / CAF / DPX / GXF / LXF / WTV / 裸流 / 光盘镜像按 `unknown` 返回；`standards` 中 MPEG-7 没有色彩元素、用注释节点如实记，EBUCore / FIMS / reVTMD 的 schema 站点不可达时走通用技术属性扩展点，README 逐项标明把握。
+`trace` 与 `standards` 只到元素级 / 映射级：`trace` 不解码 Essence、不解析 TS 的 PSI 表与 MXF 的 Header Metadata 内部，MPEG-PS / AIFF / CAF / DPX（容器层读定长头出 1 条 `dpx` 视频轨，trace 层按元素级）/ GXF / LXF / WTV / 裸流 / 光盘镜像按 `unknown` 返回；`standards` 中 MPEG-7 没有色彩元素、用注释节点如实记，EBUCore / FIMS / reVTMD 的 schema 站点不可达时走通用技术属性扩展点，README 逐项标明把握。
 
 ## 怎么用
 
@@ -58,7 +58,7 @@ IVF 的视频轨码率按文件大小（含 32 字节文件头与各帧的 12 �
 | 选项 | 做什么 |
 |---|---|
 | `<文件>...` | 逐个打印中文媒体报告 |
-| `--json <文件>` | 只输出 JSON 报告（Schema 1.0） |
+| `--json <文件>` | 只输出 JSON 报告（Schema 1.4） |
 | `--Output=JSON\|CSV\|HTML\|XML` | 对应格式的报告 |
 | `--Inform=<字段清单>` / `--Full` | 字段清单 / 全字段 |
 | `--Language=<en\|zh>` / `--ParseSpeed` | 显示语言 / 解析速度档（兼容常见工具的开关名） |
@@ -79,7 +79,7 @@ IVF 的视频轨码率按文件大小（含 32 字节文件头与各帧的 12 �
 
 ## 对照与边界
 
-`tests/oracle/` 下有一套逐字段对照工装（基线版本 26.12，字段名只出现在该目录、不进公开 API，说明见 `tests/oracle/README.md`）。默认 14 份语料核心表 523/546、扩展 37 份语料核心表 743/844；有意差异登记在 `tests/oracle/KNOWN_DIFFERENCES.md`，取不到的事实一律留空、不补默认值、不猜。
+`tests/oracle/` 下有一套逐字段对照工装（基线版本 26.12，字段名只出现在该目录、不进公开 API，说明见 `tests/oracle/README.md`）。默认 14 份语料核心表 533/546、长尾 177/363，扩展 37 份语料核心表 784/861、长尾 212/687（相等 ÷ 可验证，只算映射表里 map / pending 的行；0 格变差逐批推进）。按对照工具 26.12 官方 **1825 个参数条目**逐条计（按（流类型, 参数名）数）：等值对齐 **64**、有差异已登记 **17**、缺证或待接 **108**、无样本未验证 **5**、无规则或按设计不比对 **1631**（其中语料出现但未登记 **0**；五类之和 1825 = 被规则覆盖 263 + 没规则 1562）。有意差异登记在 `tests/oracle/KNOWN_DIFFERENCES.md`，取不到的事实一律留空、不补默认值、不猜。
 
 ## 许可证
 
