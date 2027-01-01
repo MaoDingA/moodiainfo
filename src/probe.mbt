@@ -1171,6 +1171,94 @@ async fn mp3_walk(
       None => ()
     }
   }
+  // 没有可信索引：走有界帧链（每帧只读 4 字节帧头、按帧长跳，不解码、不读帧体）
+  if !layout.indexed {
+    layout.chain = mp3_frame_chain(r, head, audio, audio_span, budget)
+  }
+}
+
+///|
+/// MPEG 音频有界帧链：从 `audio` 起每帧只读 4 字节帧头、按帧长跳，最多 mp3_chain_max_frames 帧、帧头读量最多
+/// mp3_chain_max_bytes 字节（`meter`）。每一帧头都要有效，且版本 / 层 / 采样率 / 声道与首帧一致（码率索引可逐帧不同）。
+/// 链只在「走到音频区间末尾正好用尽 `span`、帧数 ≥ 2、没碰上限」时给：帧数、帧字节和、是否全部帧同一码率（严格 CBR）
+/// 及其声明码率；中途坏头、参数变化、区间不够、读量用尽、帧数到顶都不给。帧体不读；reader 的 I/O 错误原样抛出。
+async fn mp3_frame_chain(
+  r : &Reader,
+  head : Bytes,
+  audio : Int64,
+  span : Int64,
+  budget : ProbeBudget,
+) -> Mp3Chain? raise ReaderError {
+  mp3_frame_chain_capped(
+    r,
+    head,
+    audio,
+    span,
+    budget,
+    max_frames=mp3_chain_max_frames,
+    max_bytes=mp3_chain_max_bytes,
+  )
+}
+
+///|
+/// 同上，上限由调用方给（生产路径 mp3_frame_chain 传 mp3_chain_max_frames / mp3_chain_max_bytes；白盒测试用小上限核
+/// 「到顶诚实停止」：帧数到顶或帧头读量用尽 → 链不给，不按已数到的帧数冒充时长 / 采样数）
+async fn mp3_frame_chain_capped(
+  r : &Reader,
+  head : Bytes,
+  audio : Int64,
+  span : Int64,
+  budget : ProbeBudget,
+  max_frames~ : Int64,
+  max_bytes~ : Int64,
+) -> Mp3Chain? raise ReaderError {
+  let meter : ProbeBudget = { left: max_bytes, }
+  let mut pos = 0L
+  let mut frames = 0L
+  let mut bytes = 0L
+  let mut first : Mp3Frame? = None
+  let mut cbr = true
+  let mut bitrate = 0L
+  let mut broken = false
+  while frames < max_frames && pos + 4L <= span && meter.left >= 4L && !broken {
+    let h = mp3_read(r, head, audio + pos, 4, budget)
+    meter.left = meter.left - h.length().to_int64()
+    match mp3_parse_header(h) {
+      None => broken = true
+      Some(f) => {
+        match first {
+          None => {
+            first = Some(f)
+            bitrate = f.bitrate
+          }
+          Some(g) =>
+            if f.version != g.version ||
+              f.layer != g.layer ||
+              f.sample_rate != g.sample_rate ||
+              f.channels != g.channels {
+              broken = true
+            }
+        }
+        if !broken {
+          if f.bitrate != bitrate {
+            cbr = false
+          }
+          if f.frame_len <= 0L || pos + f.frame_len > span {
+            broken = true
+          } else {
+            pos = pos + f.frame_len
+            bytes = bytes + f.frame_len
+            frames = frames + 1L
+          }
+        }
+      }
+    }
+  }
+  if broken || frames < 2L || frames >= max_frames || pos != span {
+    None
+  } else {
+    Some({ frames, bytes, cbr, bitrate, })
+  }
 }
 
 ///|

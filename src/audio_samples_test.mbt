@@ -149,23 +149,23 @@ async test "samples·MP3：Info 100 帧 × 1152 = 115200 源采样 → samples 1
 }
 
 ///|
-async test "samples·MP3：Xing 40 帧（VBR）= 46080 源采样；无索引的裸 CBR → samples None（不拿首帧推）" {
+async test "samples·MP3：Xing 40 帧（VBR）= 46080 源采样；无索引的裸 CBR 帧链正好收完 2 帧 → samples 2304、时长 2304/44100" {
   let xing = mp3_xing(tag=b"Xing", frames=40L, bytes=5021L)
   let data = mp3_stream(mp3_frame(xing~), frames=40L)
   assert_eq(a_s_audio(mp3_probe(data)).samples, Some(46080L))
-  // 裸 CBR（无 Xing / Info / VBRI）：产品只认首帧一致，不给帧数
+  // 裸 CBR（无 Xing / Info / VBRI）：有界帧链正好收完音频区间 → 帧数 × 每帧采样
   let plain = mp3_header() +
     Bytes::make(mp3_frame_len_128().to_int() - 4, b'\x00')
   let a = a_s_audio(mp3_probe(plain + plain))
-  assert_eq(a.samples, None)
-  assert_eq(a.duration, None)
+  assert_eq(a.samples, Some(2304L))
+  assert_eq(a.duration, Some({ units: 2304, timescale: 44100, }))
 }
 
 ///|
-async test "samples·MP3：索引帧数 0（Xing 给 0）→ samples None" {
+async test "samples·MP3：索引帧数 0（Xing 给 0）→ 索引不采信；无索引口径下帧链正好收完 2 帧 → samples 2304" {
   let xing = mp3_xing(tag=b"Xing", frames=0L, bytes=0L)
   let data = mp3_stream(mp3_frame(xing~), frames=2L)
-  assert_eq(a_s_audio(mp3_probe(data)).samples, None)
+  assert_eq(a_s_audio(mp3_probe(data)).samples, Some(2304L))
 }
 
 ///|

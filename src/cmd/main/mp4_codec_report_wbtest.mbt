@@ -128,18 +128,24 @@ async test "mp4_codec1 文本 / JSON 整件导出（C01 vide apco / C02 vide vp0
 }
 
 ///|
-/// mp4_codec2 校核（复核）：in24 → 「未知」（撤回端序臆测，原预期 pcm_s24le 错）；其余照旧
-async test "mp4_codec1 CLI 文本与 JSON：vide apco → 「编码：prores  编码标识：「apco」」/ \"codec\":\"prores\"；vide vp09 → vp9；soun alac → alac；soun alaw → pcm_alaw + 位深 8；soun in24 → 未知 + 位深 24（mp4_codec2 撤回端序臆测）；APCH → 未知；分辨率 / 声道 / 采样率行不变" {
-  let cases : Array[(Bool, Bytes, Int32, String, String)] = [
-    (true, b"apco", 16, "prores", "apco"),
-    (true, b"vp09", 16, "vp9", "vp09"),
-    (false, b"alac", 16, "alac", "alac"),
-    (false, b"alaw", 8, "pcm_alaw", "alaw"),
-    (false, b"in24", 24, "未知", "in24"),
-    (true, b"APCH", 16, "未知", "APCH"),
+/// mp4_codec1 · in24 / in32 / fl32 / fl64 按条目标识的规范定义命名（QuickTime File Format「Sound Sample Descriptions」：
+/// in24 = 24 位小端整数、in32 = 32 位小端整数、fl32 = 32 位 IEEE float、fl64 = 64 位 IEEE float；位深按标识，samplesize 不可信）
+async test "mp4_codec1 CLI 文本与 JSON：vide apco → 「编码：prores  编码标识：「apco」」；vide vp09 → vp9；soun alac → alac；soun alaw → pcm_alaw + 位深 8；soun in24 → pcm_s24le + 位深 24（samplesize 写 16 也按标识）；soun in32 / fl32 / fl64 → pcm_s32le / pcm_f32le / pcm_f64le + 32 / 32 / 64；APCH → 未知；分辨率 / 声道 / 采样率行不变" {
+  let cases : Array[(Bool, Bytes, Int32, String, String, String)] = [
+    (true, b"apco", 16, "prores", "apco", "16"),
+    (true, b"vp09", 16, "vp9", "vp09", "16"),
+    // alac 不在 PCM 名单：位深不从 samplesize 取 → 文本无「位深」行（depth 给 "-" 表示不核）
+    (false, b"alac", 16, "alac", "alac", "-"),
+    (false, b"alaw", 8, "pcm_alaw", "alaw", "8"),
+    (false, b"in24", 24, "pcm_s24le", "in24", "24"),
+    (false, b"in24", 16, "pcm_s24le", "in24", "24"),
+    (false, b"in32", 16, "pcm_s32le", "in32", "32"),
+    (false, b"fl32", 32, "pcm_f32le", "fl32", "32"),
+    (false, b"fl64", 64, "pcm_f64le", "fl64", "64"),
+    (true, b"APCH", 16, "未知", "APCH", "16"),
   ]
   for c in cases {
-    let (video, typ, size, want, idname) = c
+    let (video, typ, size, want, idname, depth) = c
     let f = mcu_file(video, typ, size~)
     let r = @moodiainfo.probe(@moodiainfo.memory_reader(f))
     let t = text_report("codec.mp4", r)
@@ -158,6 +164,12 @@ async test "mp4_codec1 CLI 文本与 JSON：vide apco → 「编码：prores  �
         mac_has(t, s, e, "声道数：2"),
         msg=t,
       )
+      if depth != "-" {
+        assert_true(
+          mac_has(t, s, e, "位深：\{depth}"),
+          msg="位深 \{depth}：\{t}",
+        )
+      }
     }
     let j = r.to_json_string(indent=0)
     let kw = if want == "未知" {

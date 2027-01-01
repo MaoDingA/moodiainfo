@@ -273,13 +273,20 @@ fn iso_video_codec_new(fourcc : String) -> String? {
 
 ///|
 /// 本单新增的音频编码名（mp4_codec1）：alac → alac（MKV A_ALAC / CAF 同名）、alaw → pcm_alaw、ulaw → pcm_mulaw（WAV 6 / 7 与 CAF 同名）。
-/// in24 / in32 / fl32 / fl64 的编码名暂不补（cmd/main 的既有白盒断言「in24 → 未知」在红线目录内，本单不改；
-/// 规范定义见 iso_pcm_inherent_depth 的注释，编码名恢复留下一单）；mp4a / 未知 / 加密（enca）不动
+/// 非整数 16 位 PCM 按条目标识的规范定义命名（Apple QuickTime File Format「Sound Sample Descriptions」：
+/// in24 = 24 位小端整数、in32 = 32 位小端整数、fl32 = 32 位 IEEE float、fl64 = 64 位 IEEE float；ISO/IEC 14496-12 注册同名；
+/// 真实样本 mov_prores_pcm_tc_df2997.mov 由 ffmpeg 以 pcm_s24le 写出、条目标识即 in24）：
+/// in24 → pcm_s24le、in32 → pcm_s32le、fl32 → pcm_f32le、fl64 → pcm_f64le（字节序与格式是标识定义的一部分，不是猜测）。
+/// mp4a / 未知 / 加密（enca）不动
 fn iso_audio_codec_new(fourcc : String) -> String? {
   match fourcc {
     "alac" => Some("alac")
     "alaw" => Some("pcm_alaw")
     "ulaw" => Some("pcm_mulaw")
+    "in24" => Some("pcm_s24le")
+    "in32" => Some("pcm_s32le")
+    "fl32" => Some("pcm_f32le")
+    "fl64" => Some("pcm_f64le")
     _ => None
   }
 }

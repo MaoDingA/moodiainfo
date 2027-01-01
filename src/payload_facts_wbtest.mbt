@@ -1,41 +1,64 @@
 ///|
-test "ts_pts_val_add / ts_pts_interval：B 帧重排按值升序收、不同间隔 → None、唯一 → 该值、超上限 → 溢出不给" {
-  let g : TsTsSeg = {
-    stream_type: 0x1B,
-    why: "start",
-    pts_count: 0L,
-    dts_count: 0L,
-    pts_first: 0L,
-    pts_last: 0L,
-    dts_first: 0L,
-    dts_last: 0L,
-    wraps: 0L,
-    pts_reorder: 0L,
-    dts_reorder: 0L,
-    pts_before_dts: 0L,
-    pts_vals: [],
-    pts_vals_overflow: false,
+test "ts_pts_val_add / ts_pts_cadence（经 ts_timing_stamp 真实路径）：B 帧重排按值升序收、min / max / 锚点 gcd 流式更新；唯一间隔 → 该值；不同间隔 → None；重复值 → 跨度对不上 → None；超过 65 值上限后仍精确（集合溢出不影响）；回绕后 cadence 仍按解回绕值算" {
+  let st = tac3_timing(0x1B)
+  let g0 = match ts_seg_cur(st) {
+    Some(g) => g
+    None => fail("应有段")
   }
-  assert_eq(ts_pts_interval(g), None)
   // 块序 ≠ 显示序：0、200ms、100ms（90 kHz）→ 升序 0 / 9000 / 18000，唯一间隔 9000
-  ts_pts_val_add(g, 0L)
-  ts_pts_val_add(g, 18000L)
-  ts_pts_val_add(g, 9000L)
-  assert_eq(g.pts_vals, [0L, 9000L, 18000L])
-  assert_eq(ts_pts_interval(g), Some(9000L))
-  // 重复值不收
-  ts_pts_val_add(g, 9000L)
-  assert_eq(g.pts_vals.length(), 3)
-  // 间隔不唯一 → None
-  ts_pts_val_add(g, 27001L)
-  assert_eq(ts_pts_interval(g), None)
-  // 不同值超上限 → 溢出
-  let o : TsTsSeg = { ..g, pts_vals: [], pts_vals_overflow: false, }
-  for i in 0L..<(ts_pts_vals_cap.to_int64() + 1L) {
-    ts_pts_val_add(o, i)
+  ts_timing_stamp(st, 0L, is_pts=true)
+  ts_timing_stamp(st, 18000L, is_pts=true)
+  ts_timing_stamp(st, 9000L, is_pts=true)
+  assert_eq(g0.pts_vals, [0L, 9000L, 18000L])
+  assert_eq((g0.pts_min, g0.pts_max, g0.pts_gcd), (0L, 18000L, 9000L))
+  assert_eq(ts_pts_cadence(g0), Some(9000L))
+  // 不同间隔 → None
+  ts_timing_stamp(st, 27001L, is_pts=true)
+  assert_eq(ts_pts_cadence(g0), None)
+  // 新段：重复值 → 个数多于格点数 → 跨度对不上 → None
+  ts_seg_end(st, why="remap")
+  ts_timing_stamp(st, 0L, is_pts=true)
+  ts_timing_stamp(st, 9000L, is_pts=true)
+  ts_timing_stamp(st, 9000L, is_pts=true)
+  let g1 = match ts_seg_cur(st) {
+    Some(g) => g
+    None => fail("应有段")
   }
-  assert_true(o.pts_vals_overflow)
-  assert_eq(ts_pts_interval(o), None)
+  assert_eq((g1.pts_count, g1.pts_min, g1.pts_max), (3L, 0L, 9000L))
+  assert_eq(ts_pts_cadence(g1), None)
+  // 新段：66 个不同值（超过精确集合上限）→ 集合溢出，cadence 仍精确
+  ts_seg_end(st, why="remap")
+  let g2 = match ts_seg_cur(st) {
+    Some(g) => g
+    None => fail("应有段")
+  }
+  for i in 0L..<66L {
+    ts_timing_stamp(st, i * 3600L, is_pts=true)
+  }
+  assert_true(g2.pts_vals_overflow)
+  assert_eq((g2.pts_count, g2.pts_min, g2.pts_max), (66L, 0L, 65L * 3600L))
+  assert_eq(ts_pts_cadence(g2), Some(3600L))
+  // 回绕：33 位周期附近两个值 → 解回绕后间隔 3600
+  ts_seg_end(st, why="remap")
+  let g3 = match ts_seg_cur(st) {
+    Some(g) => g
+    None => fail("应有段")
+  }
+  ts_timing_stamp(st, ts_pts_modulus - 1800L, is_pts=true)
+  ts_timing_stamp(st, 1800L, is_pts=true)
+  assert_eq(
+    (g3.wraps, g3.pts_min, g3.pts_max),
+    (1L, ts_pts_modulus - 1800L, ts_pts_modulus + 1800L),
+  )
+  assert_eq(ts_pts_cadence(g3), Some(3600L))
+  // 不足两个值 → None
+  ts_seg_end(st, why="remap")
+  let g4 = match ts_seg_cur(st) {
+    Some(g) => g
+    None => fail("应有段")
+  }
+  ts_timing_stamp(st, 5L, is_pts=true)
+  assert_eq(ts_pts_cadence(g4), None)
 }
 
 ///|

@@ -949,3 +949,114 @@ test "mpeg2video 命名·按标签不按描述符种类：51h 的键改成 CDCI 
     None,
   )
 }
+
+///|
+/// 把 4 字节大端整数展开成 (偏移, 字节) 补丁
+fn ofx_be32_patches(at : Int32, v : Int32) -> Array[(Int32, Byte)] {
+  [
+    (at, ((v >> 24) & 0xFF).to_byte()),
+    (at + 1, ((v >> 16) & 0xFF).to_byte()),
+    (at + 2, ((v >> 8) & 0xFF).to_byte()),
+    (at + 3, (v & 0xFF).to_byte()),
+  ]
+}
+
+///|
+/// 把 16 字节 UL 展开成 (偏移, 字节) 补丁
+fn ofx_ul_patches(at : Int32, hex : String) -> Array[(Int32, Byte)] {
+  let u = ofx_hex(hex)
+  let out : Array[(Int32, Byte)] = []
+  for i in 0..<u.length() {
+    out.push((at + i, u[i]))
+  }
+  out
+}
+
+///|
+fn ofx_video_track(r : Report) -> VideoTrack raise {
+  for t in r.tracks {
+    match t {
+      Track::Video(v) => return v
+      _ => ()
+    }
+  }
+  fail("没有视频轨")
+}
+
+///|
+test "cdci VC-3 / DNxHR：32.01 = 06.0E.2B.34.04.01.01.0A.04.01.02.02.71.26.00.00（ffmpeg 以 dnxhr_hq 写出的 DNxHR HQ 本质编码标签）→ codec vc3、标签照旧；宽高取 Display 矩形（Stored 320×240 不动、Display 改 1920×1080）→ 1920×1080；端到端报告同；同一 VC-3 组的 Application 字节 01 变体同样 vc3；相邻但不同的组仍不命名" {
+  // 32.09 Display Width @4687、32.08 Display Height @4695、32.01 Picture Essence Coding @4815（夹具 of_meta_hex 的字节偏移）
+  let label = "060e2b340401010a0401020271260000"
+  let patches = ofx_be32_patches(4687, 1920) +
+    ofx_be32_patches(4695, 1080) +
+    ofx_ul_patches(4815, label)
+  let layout = ofx_layout_patched(patches)
+  let i = ofx_find_desc(layout, 0x51)
+  assert_true(i >= 0, msg="no 0x51 in descs")
+  let d = layout.descs[i]
+  assert_eq(d.picture_coding, Some(ofx_hex(label)))
+  assert_eq(
+    mxf_codec(d),
+    (Some("vc3"), Some("06.0E.2B.34.04.01.01.0A.04.01.02.02.71.26.00.00")),
+  )
+  // 宽高：Display 矩形优先（Stored 320×240 / Sampled 320×240 不动）
+  assert_eq(mxf_video_rect(d), Some((1920, 1080)))
+  assert_eq(mxf_frame_height(d.frame_layout, 1080), Some(1080))
+  let r = mxf_report(container=Container::Mxf, file_size=900153L, layout~)
+  let v = ofx_video_track(r)
+  assert_eq(v.codec, Some("vc3"))
+  assert_eq((v.width, v.height), (1920, 1080))
+  // Application 字节 01 的同组变体（ffmpeg 解复用表里的 13 字节前缀）→ 同样 vc3
+  let p2 = ofx_ul_patches(4815, "060e2b34040101010401020271010000")
+  let l2 = ofx_layout_patched(p2)
+  let j = ofx_find_desc(l2, 0x51)
+  assert_eq(mxf_codec(l2.descs[j]).0, Some("vc3"))
+  // 相邻但不同的组（…04.01.02.02.03 = JPEG 2000）→ 不命名（本单只补 VC-3）
+  let p3 = ofx_ul_patches(4815, "060e2b34040101070401020203010100")
+  let l3 = ofx_layout_patched(p3)
+  let k = ofx_find_desc(l3, 0x51)
+  assert_eq(mxf_codec(l3.descs[k]).0, None)
+}
+
+///|
+/// 视频矩形 0 值守卫：Display 为 0×0 / 0×1080 / 1920×0 → 不是合法矩形，退回 Sampled；Sampled 也为 0 → 退回 Stored。
+/// 夹具 of_meta_hex 的偏移：32.05 Sampled Width @4655、32.04 Sampled Height @4663、32.09 Display Width @4687、
+/// 32.08 Display Height @4695（Stored 32.03/32.02 保持 320×240）
+test "mxf_video_rect 0 值守卫：Display 0×0 / 0×1080 / 1920×0 → 退回 Sampled 320×240；Sampled 也 0 → 退回 Stored 320×240；端到端报告同" {
+  // Display 0×0
+  let p0 = ofx_be32_patches(4687, 0) + ofx_be32_patches(4695, 0)
+  let l0 = ofx_layout_patched(p0)
+  let d0 = l0.descs[ofx_find_desc(l0, 0x51)]
+  assert_eq((d0.display_w, d0.display_h), (Some(0), Some(0)))
+  assert_eq(mxf_video_rect(d0), Some((320, 240)))
+  // Display 0×1080（宽为 0）
+  let p1 = ofx_be32_patches(4687, 0) + ofx_be32_patches(4695, 1080)
+  let l1 = ofx_layout_patched(p1)
+  assert_eq(mxf_video_rect(l1.descs[ofx_find_desc(l1, 0x51)]), Some((320, 240)))
+  // Display 1920×0（高为 0）
+  let p2 = ofx_be32_patches(4687, 1920) + ofx_be32_patches(4695, 0)
+  let l2 = ofx_layout_patched(p2)
+  assert_eq(mxf_video_rect(l2.descs[ofx_find_desc(l2, 0x51)]), Some((320, 240)))
+  // Display 0×0 且 Sampled 0×0 → 退回 Stored 320×240；端到端轨宽高同
+  let p3 = ofx_be32_patches(4687, 0) +
+    ofx_be32_patches(4695, 0) +
+    ofx_be32_patches(4655, 0) +
+    ofx_be32_patches(4663, 0)
+  let l3 = ofx_layout_patched(p3)
+  let d3 = l3.descs[ofx_find_desc(l3, 0x51)]
+  assert_eq(
+    (d3.sampled_w, d3.sampled_h, d3.stored_w, d3.stored_h),
+    (Some(0), Some(0), Some(320), Some(240)),
+  )
+  assert_eq(mxf_video_rect(d3), Some((320, 240)))
+  let r = mxf_report(container=Container::Mxf, file_size=900153L, layout=l3)
+  let v = ofx_video_track(r)
+  assert_eq((v.width, v.height), (320, 240))
+  // 合法 Display 1920×1080 仍优先（不被守卫误伤）
+  let p4 = ofx_be32_patches(4687, 1920) + ofx_be32_patches(4695, 1080)
+  let l4 = ofx_layout_patched(p4)
+  assert_eq(
+    mxf_video_rect(l4.descs[ofx_find_desc(l4, 0x51)]),
+    Some((1920, 1080)),
+  )
+}

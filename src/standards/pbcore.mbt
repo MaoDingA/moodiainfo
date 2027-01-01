@@ -206,7 +206,8 @@ fn pbcore_audio_track(w : XmlWriter, a : @moodiainfo.AudioTrack) -> Unit {
     a.created,
     a.modified,
   )
-  w.leaf_opt("essenceTrackSampleRate", std_opt_i32(a.sample_rate))
+  // PBCore 2.1 XSD：pbcoreEssenceTrack/essenceTrackSamplingRate（属性 units）
+  w.leaf_opt("essenceTrackSamplingRate", std_opt_i32(a.sample_rate))
   w.leaf_opt("essenceTrackBitDepth", std_opt_i32(a.bit_depth))
   pbcore_annotation(w, kind="channels", std_opt_i32(a.channels))
   pbcore_annotation(

@@ -1,7 +1,7 @@
 ///|
 // mp4_pcm_test.mbt — QuickTime / MP4 的非 16 位 PCM（in24 / in32 / fl32 / fl64）：位深按条目标识的规范定义
 //（Apple QuickTime File Format「Sound Sample Descriptions」：in24 = 24 位小端整数、in32 = 32 位小端整数、fl32 = 32 位 IEEE float、
-// fl64 = 64 位 IEEE float；ISO/IEC 14496-12 注册的四字符码同义）。编码名暂留空（cmd/main 既有白盒断言在红线目录，编码名恢复留下一单）。SoundDescription 的 samplesize 字段对 in24 恒写 16
+// fl64 = 64 位 IEEE float；ISO/IEC 14496-12 注册的四字符码同义）。编码名按同一规范定义：pcm_s24le / pcm_s32le / pcm_f32le / pcm_f64le。SoundDescription 的 samplesize 字段对 in24 恒写 16
 //（真实样本 mov_prores_pcm_tc_df2997.mov：69 6E 32 34 … 00 10）→ 位深不再取它。
 // 每声道采样数：stsz 统一尺寸恰等于「声道数 × 每样本字节」且样本数与 stts 总数一致时 = 样本数（一样本一帧，与 WAV / AIFF 同口径）。
 // 黑盒经公开 probe；助手复用 mp4_colr_test / mp4_stts_test / trex_bitrate_test。
@@ -63,7 +63,7 @@ fn mp_pcm_facts(
 }
 
 ///|
-async test "in24：SoundDescription samplesize 写 16（真实 ffmpeg 写法）→ 编码名暂空、位深 24 按标识；单声道 48 kHz、stsz 统一 3 字节 × 96000、stts (96000, 1) → samples 96000、时长 96000/48000" {
+async test "in24：SoundDescription samplesize 写 16（真实 ffmpeg 写法）→ codec pcm_s24le、位深 24 按标识；单声道 48 kHz、stsz 统一 3 字节 × 96000、stts (96000, 1) → samples 96000、时长 96000/48000" {
   let f = mp_pcm_file(
     "in24",
     channels=1,
@@ -76,7 +76,7 @@ async test "in24：SoundDescription samplesize 写 16（真实 ffmpeg 写法）�
   )
   let r = probe_bytes(f)
   let (c, bd, sp, u, t) = mp_pcm_facts(r)
-  assert_eq(c, "none")
+  assert_eq(c, "pcm_s24le")
   assert_eq(bd, Some(24))
   assert_eq(sp, Some(96000L))
   // 时长按原始 (units, timescale) = (样本数, 采样率)，不约分
@@ -86,7 +86,7 @@ async test "in24：SoundDescription samplesize 写 16（真实 ffmpeg 写法）�
 }
 
 ///|
-async test "in32 / fl32 / fl64：编码名暂空、位深 32 / 32 / 64 按标识；采样数按 stsz 统一尺寸 = 声道 × 每样本字节" {
+async test "in32 / fl32 / fl64：pcm_s32le / pcm_f32le / pcm_f64le，位深 32 / 32 / 64 按标识；采样数按 stsz 统一尺寸 = 声道 × 每样本字节" {
   // in32 双声道：8 字节 × 48000 样本 → 1 s
   let i32 = probe_bytes(
     mp_pcm_file(
@@ -100,7 +100,10 @@ async test "in32 / fl32 / fl64：编码名暂空、位深 32 / 32 / 64 按标识
       stsz_count=48000,
     ),
   )
-  assert_eq(mp_pcm_facts(i32), ("none", Some(32), Some(48000L), 48000L, 48000L))
+  assert_eq(
+    mp_pcm_facts(i32),
+    ("pcm_s32le", Some(32), Some(48000L), 48000L, 48000L),
+  )
   // fl32 双声道：8 字节
   let f32 = probe_bytes(
     mp_pcm_file(
@@ -114,7 +117,10 @@ async test "in32 / fl32 / fl64：编码名暂空、位深 32 / 32 / 64 按标识
       stsz_count=44100,
     ),
   )
-  assert_eq(mp_pcm_facts(f32), ("none", Some(32), Some(44100L), 44100L, 44100L))
+  assert_eq(
+    mp_pcm_facts(f32),
+    ("pcm_f32le", Some(32), Some(44100L), 44100L, 44100L),
+  )
   // fl64 单声道：8 字节
   let f64 = probe_bytes(
     mp_pcm_file(
@@ -128,7 +134,10 @@ async test "in32 / fl32 / fl64：编码名暂空、位深 32 / 32 / 64 按标识
       stsz_count=96000,
     ),
   )
-  assert_eq(mp_pcm_facts(f64), ("none", Some(64), Some(96000L), 96000L, 48000L))
+  assert_eq(
+    mp_pcm_facts(f64),
+    ("pcm_f64le", Some(64), Some(96000L), 96000L, 48000L),
+  )
 }
 
 ///|
@@ -148,7 +157,7 @@ async test "PCM 采样数反例：stsz 统一尺寸 ≠ 声道 × 每样本字�
   )
   assert_eq(
     (mp_pcm_facts(bad_unit).0, mp_pcm_facts(bad_unit).1),
-    ("none", Some(24)),
+    ("pcm_s24le", Some(24)),
   )
   assert_true(mp_pcm_facts(bad_unit).2 is None)
   // 变长 stsz

@@ -1351,9 +1351,12 @@ async fn ts_walk(
           win_at + win.length().to_int64() == size {
           layout.timing.stop = "trailing"
           layout.timing.trailing_bytes = left
-        } else if layout.timing.payload_scan &&
+        } else if (
+            layout.timing.payload_scan || ts_payload_wanted(layout, size)
+          ) &&
           win_at + win.length().to_int64() == size {
-          // 载荷扫描走到文件尾、窗口正好是整包：覆盖完整
+          // 载荷扫描走到文件尾、窗口正好是整包：覆盖完整。短文件（载荷全部落在头窗后的第一个窗口里）在窗口末尾才收齐 PSI、
+          // payload_scan 没机会置位，但这一遍同样走到了文件尾：载荷事实要统计的流同样记 trailing（覆盖完整）
           layout.timing.stop = "trailing"
           layout.timing.trailing_bytes = 0L
         } else {
@@ -1511,14 +1514,78 @@ fn ts_payload_timing(layout : TsLayout, pid : Int32) -> TsPidTiming? {
 }
 
 ///|
-/// 这条基本流的载荷统计（私有）：扫到文件尾（stop = trailing，非 capped）且恰一个时间戳段时才有。
-fn ts_payload_of(layout : TsLayout, pid : Int32) -> TsTsSeg? {
+/// 私有：一条基本流的 PTS 链事实（最小 / 最大显示时间戳、不同值个数、唯一间隔 tick），已通过完美格点证明
+priv struct TsPtsChain {
+  first : Int64
+  last : Int64
+  interval : Int64
+}
+
+///|
+/// 这条基本流的 PTS 链（扫到文件尾、非 capped、唯一绑定）：单段直接按 ts_pts_cadence 证明；多段只在
+/// (1) 第 2 段起全是 time_base 分段（首个 PCR 带 discontinuity 标志的复用器会这样切；remap 等其它原因不合并）、
+/// (2) 各段都没有回绕、(3) 合并后仍是完美格点时成立——合并后的 gcd = gcd(各段 gcd, 相邻两段锚点之差)
+///（两段值交错 / B 帧乱序都不影响：两集合两两之差的 gcd 等于 gcd(内部 gcd₁, 内部 gcd₂, 锚点差)），
+/// 再核 总跨度 == g × (总个数 − 1)；任一步不成立 → None
+fn ts_pts_chain(layout : TsLayout, pid : Int32) -> TsPtsChain? {
   if layout.capped || layout.timing.stop != "trailing" {
     return None
   }
   for st in layout.timing.pids {
-    if st.pid == pid && st.bound && st.segs.length() == 1 {
-      return Some(st.segs[0])
+    if st.pid == pid && st.bound {
+      if st.segs.length() == 0 {
+        return None
+      }
+      if st.segs.length() == 1 {
+        // 单段：直接按段内格点证明
+        let seg = st.segs[0]
+        let g1 = match ts_pts_cadence(seg) {
+          None => return None
+          Some(v) => v
+        }
+        return Some({ first: seg.pts_min, last: seg.pts_max, interval: g1, })
+      }
+      let mut first = st.segs[0].pts_min
+      let mut last = st.segs[0].pts_max
+      let mut count = 0L
+      let mut g = 0L
+      let mut prev_anchor = 0L
+      for i, seg in st.segs {
+        if i > 0 && seg.why != "time_base" {
+          return None
+        }
+        if seg.wraps != 0L || seg.pts_count <= 0L {
+          return None
+        }
+        if i == 0 {
+          first = seg.pts_min
+        }
+        last = seg.pts_max
+        if count > 9223372036854775807L - seg.pts_count {
+          return None
+        }
+        count = count + seg.pts_count
+        g = if g == 0L { seg.pts_gcd } else { ts_int64_gcd(g, seg.pts_gcd) }
+        if i > 0 {
+          let d = if seg.pts_anchor >= prev_anchor {
+            seg.pts_anchor - prev_anchor
+          } else {
+            prev_anchor - seg.pts_anchor
+          }
+          g = if g == 0L { d } else { ts_int64_gcd(g, d) }
+        }
+        prev_anchor = seg.pts_anchor
+      }
+      if g <= 0L || count < 2L {
+        return None
+      }
+      if count - 1L > 9223372036854775807L / g {
+        return None
+      }
+      if last - first != g * (count - 1L) {
+        return None
+      }
+      return Some({ first, last, interval: g, })
     }
   }
   None
@@ -1539,19 +1606,30 @@ fn ts_payload_bytes_of(layout : TsLayout, pid : Int32) -> Int64? {
 }
 
 ///|
-/// 视频轨时长：排序后 PTS 跨度 + 唯一间隔（ISO/IEC 13818-1 90 kHz 时基）；PTS 不足两个 / 间隔不唯一 → None。
+/// 视频轨时长：PTS 跨度 + 唯一间隔（ISO/IEC 13818-1 90 kHz 时基）；链见 ts_pts_chain（time_base 分段可合并、不受 65 值上限影响）；
+/// 不足两个 / 间隔不唯一 → None。先比后加不回绕
 fn ts_payload_duration(layout : TsLayout, pid : Int32) -> Duration? {
-  let g = match ts_payload_of(layout, pid) {
+  let c = match ts_pts_chain(layout, pid) {
     None => return None
     Some(v) => v
   }
-  let interval = match ts_pts_interval(g) {
+  if c.interval <= 0L || c.last - c.first > 9223372036854775807L - c.interval {
+    return None
+  }
+  Duration::make(units=c.last - c.first + c.interval, timescale=90000L)
+}
+
+///|
+/// 视频 PES 的呈现时间戳节奏（帧 / 秒 = 90000 ÷ 唯一间隔）：与 SPS VUI 的 timing_info 无关的容器层事实
+fn ts_payload_frame_rate(layout : TsLayout, pid : Int32) -> Rational? {
+  let c = match ts_pts_chain(layout, pid) {
     None => return None
     Some(v) => v
   }
-  let first = g.pts_vals[0]
-  let last = g.pts_vals[g.pts_vals.length() - 1]
-  Duration::make(units=last - first + interval, timescale=90000L)
+  if c.interval <= 0L {
+    return None
+  }
+  Rational::make(num=90000L, den=c.interval)
 }
 
 ///|
@@ -1597,9 +1675,14 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
           Some(e) => e.height
           None => 0
         },
+        // 帧率：SPS VUI timing_info 优先（精确声明），没有就取 PES 呈现时间戳节奏（ts_payload_frame_rate）
         frame_rate: match s.es {
-          Some(e) => e.frame_rate
-          None => None
+          Some(e) =>
+            match e.frame_rate {
+              Some(v) => Some(v)
+              None => ts_payload_frame_rate(layout, s.pid)
+            }
+          None => ts_payload_frame_rate(layout, s.pid)
         },
         bit_depth: match s.es {
           Some(e) => if e.bit_depth >= 0 { Some(e.bit_depth) } else { None }

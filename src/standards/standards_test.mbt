@@ -630,7 +630,7 @@ async test "pbcore 2.1: instantiation facts, essence tracks, timecode annotation
   assert_true(xml.contains("<essenceTrackType>Audio</essenceTrackType>"))
   assert_true(xml.contains("<essenceTrackEncoding>aac</essenceTrackEncoding>"))
   assert_true(
-    xml.contains("<essenceTrackSampleRate>48000</essenceTrackSampleRate>"),
+    xml.contains("<essenceTrackSamplingRate>48000</essenceTrackSamplingRate>"),
   )
   // AAC-LC 的 ASC 不带位深、avc1 条目无 avcC → 根包不给位深 / 色度，这里就不能出现
   assert_false(xml.contains("<essenceTrackBitDepth>"))
@@ -641,7 +641,7 @@ async test "pbcore 2.1: instantiation facts, essence tracks, timecode annotation
   assert_true(xml.contains("annotationType=\"timecode\">00:00:00;24<"))
   assert_true(xml.contains("annotationType=\"timecode start frame\">24<"))
   // 缺失字段不造假：视频没有采样率 / 位深，音频没有帧率
-  assert_eq(sb_count(xml, "<essenceTrackSampleRate>"), 1)
+  assert_eq(sb_count(xml, "<essenceTrackSamplingRate>"), 1)
   assert_eq(sb_count(xml, "<essenceTrackFrameRate>"), 1)
   assert_eq(sb_count(xml, "<essenceTrackAspectRatio>"), 1)
   assert_false(xml.contains("instantiationLanguage"))
@@ -882,7 +882,7 @@ async test "wav pcm: audio-only facts land in every standard without video eleme
     pb.contains("<essenceTrackEncoding>pcm_s24le</essenceTrackEncoding>"),
   )
   assert_true(
-    pb.contains("<essenceTrackSampleRate>48000</essenceTrackSampleRate>"),
+    pb.contains("<essenceTrackSamplingRate>48000</essenceTrackSamplingRate>"),
   )
   assert_true(pb.contains("<essenceTrackBitDepth>24</essenceTrackBitDepth>"))
   assert_false(pb.contains("<essenceTrackType>Video</essenceTrackType>"))

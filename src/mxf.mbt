@@ -2368,6 +2368,29 @@ let mxf_mpeg2_video_leaves : Array[(Byte, Byte)] = [
 ]
 
 ///|
+/// VC-3 本质编码标签（RP 224 标签组 `04.01.02.02.71`，字节 8–12；Application 字节 4–7 有 01 与 0A 两种通行写法：
+/// ffmpeg 解复用表前缀 01、复用器写 DNxHD / DNxHR 用 0A）；后缀（变体 / 档位）不解释。长度 ≠ 16 → false
+fn mxf_is_vc3_label(u : Bytes) -> Bool {
+  if u.length() != 16 {
+    return false
+  }
+  if u[8:13] != mxf_vc3_group {
+    return false
+  }
+  let app = u[4:8]
+  app == mxf_vc3_app_01 || app == mxf_vc3_app_0a
+}
+
+///|
+let mxf_vc3_group : Bytes = b"\x04\x01\x02\x02\x71"
+
+///|
+let mxf_vc3_app_01 : Bytes = b"\x04\x01\x01\x01"
+
+///|
+let mxf_vc3_app_0a : Bytes = b"\x04\x01\x01\x0A"
+
+///|
 /// 32.01 Picture Essence Coding 是否恰为登记表里 12 个 MPEG-2 视频叶项之一（16 字节整、前 13 字节逐字节同、字节 14–15 在表内、字节 16 = 00）。
 /// 线性查找：每比一个叶项算一步（总工作量闸；解析期调用方传 layout 一样计）。
 fn mxf_is_mpeg2_video_label(u : Bytes) -> Bool {
@@ -2394,7 +2417,10 @@ fn mxf_is_mpeg2_video_label(u : Bytes) -> Bool {
 /// 编码名 / 编码标识（只报可证的事实）：
 /// · 视频（Picture / CDCI / RGBA / MPEG Video）：编码标识只认 32.01 Picture Essence Coding（行 8747 / 10609，UL 16 字节）；没写 → None。
 ///   30.04 Essence Container 是封装、30.05 Codec UL 是工具（行 8528 Note 3），都不当编码标识。
-///   编码名：32.01 恰为登记表 12 个 MPEG-2 视频叶项之一 → `mpeg2video`（mxf_mpeg_name1）；其余（未知 / 节点 / MPEG-1 / MPEG-4 / 中段字节错）→ None。
+///   编码名：32.01 恰为登记表 12 个 MPEG-2 视频叶项之一 → `mpeg2video`（mxf_mpeg_name1）；32.01 是 VC-3 本质编码标签
+///   （RP 224 标签组 04.01.02.02.71，Application 字节 01 / 0A 两种写法；ffmpeg 的解复用表以 13 字节前缀
+///   `06.0E.2B.34.04.01.01.01.04.01.02.02.71` 记为「SMPTE VC-3/DNxHD」，复用器写 DNxHD / DNxHR 时用 0A）→ `vc3`，
+///   只到族名：DNxHD / DNxHR 的具体档位在标签后缀里没有可引的登记表原文、也不读帧头，不猜；其余（未知 / 节点 / MPEG-1 / MPEG-4 / 中段字节错）→ None。
 /// · 声音（Generic Sound / Wave）：Sound Essence Coding 3D.06 **缺失** → 按规范缺省非压缩（行 9034–9036：RP 224 Label
 ///   06.0E.2B.34.04.01.01.0A + Item 04.02.02.01.01.00.00.00 = AES31-2 / BWF 逐位打包，小端，ST 382 行 321）；
 ///   等于缺省 UL → 同上。**损坏**（长度不是 16，含冲突占位空串）→ 既不取缺省也不任选：不给名、不给标识。
@@ -2413,9 +2439,10 @@ fn mxf_codec(desc : MxfDesc) -> (String?, String?) {
       Some(u) if u.length() == 16 => Some(mxf_ul_hex(u))
       _ => None
     }
-    // 编码名只给登记表明确的 MPEG-2 视频叶项（按标签、不按描述符种类）；其余图片族仍留空、只给标签
+    // 编码名只给登记表明确的 MPEG-2 视频叶项与 VC-3 本质编码标签（按标签、不按描述符种类）；其余图片族仍留空、只给标签
     let name = match desc.picture_coding {
       Some(u) if mxf_is_mpeg2_video_label(u) => Some("mpeg2video")
+      Some(u) if mxf_is_vc3_label(u) => Some("vc3")
       _ => None
     }
     return (name, id)
@@ -2533,17 +2560,20 @@ fn mxf_set_add(
 }
 
 ///|
-/// 视频尺寸取自同一个矩形（Stored 宽高都有 → 用 Stored；否则 Sampled 都有 → Sampled；否则 Display 都有 → Display），
+/// 视频尺寸取自同一个矩形（Display 宽高都有 → 用 Display；否则 Sampled 都有 → Sampled；否则 Stored 都有 → Stored），
 /// 返回 (宽, 矩形高)；没有一个矩形宽高齐全 → None。不拼接不同矩形的宽高。
+/// 显示矩形优先：`height` 是给人看的画面高——VC-3 / AVC 等 16 对齐编码的 StoredHeight 会比画面多出存储行
+///（1080 视频的 Stored 1088、Display 1080，ST 377-1 三张高度表同构）；Stored / Sampled 是没写 Display 时的退路。
+/// 三个矩形都要求宽高 > 0：写了但为 0（0×0 / 0×1080 / 1920×0）不是合法矩形，不当「有」、退回下一级；都不合法 → None。
 fn mxf_video_rect(desc : MxfDesc) -> (Int32, Int32)? {
-  match (desc.stored_w, desc.stored_h) {
-    (Some(w), Some(h)) => Some((w, h))
+  match (desc.display_w, desc.display_h) {
+    (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h))
     _ =>
       match (desc.sampled_w, desc.sampled_h) {
-        (Some(w), Some(h)) => Some((w, h))
+        (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h))
         _ =>
-          match (desc.display_w, desc.display_h) {
-            (Some(w), Some(h)) => Some((w, h))
+          match (desc.stored_w, desc.stored_h) {
+            (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h))
             _ => None
           }
       }
@@ -3700,7 +3730,7 @@ fn mxf_report(
         desc.kind == mxf_kind_rgba ||
         desc.kind == mxf_kind_mpeg_video {
         // 尺寸与帧率按 Frame Layout（32.0C）核：
-        // · 宽高必须来自同一个矩形（Stored → Sampled → Display），不拼接；三个矩形各自成对、各自按表换算；
+        // · 宽高必须来自同一个矩形（Display → Sampled → Stored，显示矩形优先），不拼接；三个矩形各自成对、各自按表换算；
         // · 三张高度表同构（Stored 行 9565 / Sampled 9592 / Display 9676）：布局 1/2 → 矩形高是场高，帧高 = 2 × 场高；0/3/4 → 就是帧高；
         //   布局缺失 / 非 0–4 / 非 1 字节 → 不猜，不出轨；
         // · 帧率取描述符的 30.01 Sample Rate（G.2.2）：布局 0/2/3（矩形 = 帧）→ Sample Rate；1/4（矩形 = 场）→ Sample Rate / 2；

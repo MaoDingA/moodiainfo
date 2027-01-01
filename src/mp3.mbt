@@ -1,8 +1,10 @@
 // mp3.mbt — MPEG 音频（MP3 / MP2 / MP1）帧头与 VBR 索引（Xing / Info / VBRI）的解析，同步纯函数。
 //
 // 只读元数据不解码：probe 层在音频起点读 4 字节帧头核验，读首帧里最多 mp3_index_window 字节的索引窗口，
-// 核第二帧头一致，再读 ID3v1 尾标；音频载荷一律不扫。时长只由索引证出的帧数 × 每帧采样数 ÷ 采样率给出，
-// 没有索引的裸 CBR 留空——不拿首帧推整段。码率同理：只有索引给了字节数才算（字节数 × 8 ÷ 时长）。
+// 核第二帧头一致，再读 ID3v1 尾标；音频载荷不解码、不读帧体。时长由索引证出的帧数 × 每帧采样数 ÷ 采样率给出；
+// 没有索引时走有界帧链（probe 层：每帧只读 4 字节帧头、按帧长跳，帧数 / 读量封顶）：链正好收完音频区间（去掉已证标签）才给
+// 帧数 × 每帧采样 → 时长 / 采样数；全部帧同一码率索引（严格 CBR 互证）→ 码率 = 帧头声明值，否则实测字节 × 8 ÷ 时长；
+// 链收不到区间末尾（尾部垃圾 / 坏头 / 截断 / 碰上限）一律留空。码率：索引给了字节数就算（字节数 × 8 ÷ 时长）。
 // 保留值（版本 / 层 / 码率索引 0、15 / 采样率索引 3 / emphasis 10）、帧长越界、第二帧不一致且无索引
 // 的「随机同步字」都不认轨。Xing（VBR）/ Info（CBR 带）/ VBRI 只在 Layer III、帧数和字节数都与音频区间
 // 相容时采信（mp3_index_trusted）：字节数不能超过去掉 ID3 后的音频区间，帧数 × 最小帧长必须装得进区间，
@@ -14,6 +16,13 @@
 ///|
 /// 帧长上限：超过的不当帧头。
 let mp3_frame_len_cap : Int64 = 8192
+
+///|
+/// 无索引时的有界帧链上限：最多数这么多帧（每帧只读 4 字节帧头）、帧头读量最多这么多字节；任一到顶 → 链不给
+let mp3_chain_max_frames : Int64 = 200000L
+
+///|
+let mp3_chain_max_bytes : Int64 = 524288L
 
 ///|
 /// 首帧索引窗口：4 字节帧头 + 边信息（最多 32）+ Xing（最多 4+4+4+4+100+4）+ 紧跟的 LAME 扩展（120）= 276，
@@ -57,6 +66,21 @@ priv struct Mp3Frame {
   samples_per_frame : Int64
   /// 帧长，字节（含填充）。
   frame_len : Int64
+  /// 帧头声明的码率（bit/s，按版本 / 层的码率表）。
+  bitrate : Int64
+}
+
+///|
+/// 无索引时的有界帧链结果（私有结构，不进报告接口）：链正好收完音频区间才有。
+priv struct Mp3Chain {
+  /// 帧数（≥ 2）。
+  frames : Int64
+  /// 帧字节之和（= 音频区间长度）。
+  bytes : Int64
+  /// 全部帧同一码率索引（严格 CBR 互证）。
+  cbr : Bool
+  /// CBR 时的帧头声明码率；非 CBR 为 0。
+  bitrate : Int64
 }
 
 ///|
@@ -80,6 +104,8 @@ priv struct Mp3Layout {
   /// ID3v2 之后的音频起点是 ADTS 形状（同步字 + 层位 00）：容器按 ADTS 报，哪怕帧头没过校验（无轨）。
   mut adts_shape : Bool
   mut adts_chain : AdtsChain?
+  /// 无索引时的有界帧链（probe 层填）：正好收完音频区间才有。
+  mut chain : Mp3Chain?
 }
 
 ///|
@@ -95,6 +121,7 @@ fn mp3_layout_default() -> Mp3Layout {
     adts: None,
     adts_shape: false,
     adts_chain: None,
+    chain: None,
   }
 }
 
@@ -303,6 +330,7 @@ fn mp3_parse_header(b : Bytes) -> Mp3Frame? {
     },
     samples_per_frame: mp3_samples_per_frame(version~, layer~),
     frame_len,
+    bitrate,
   })
 }
 
@@ -556,7 +584,7 @@ fn mp3_report(
   let mut samples : Int64? = None
   match layout.frame {
     Some(f) =>
-      if layout.consistent || layout.indexed {
+      if layout.consistent || layout.indexed || layout.chain is Some(_) {
         if layout.indexed && layout.index_frames > 0L {
           let total = layout.index_frames * f.samples_per_frame
           samples = Some(total)
@@ -572,6 +600,21 @@ fn mp3_report(
           }
           if layout.index_bytes > 0L {
             track_bitrate = iso_bitrate_of(layout.index_bytes, duration)
+          }
+        } else if layout.chain is Some(c) {
+          // 无索引：链正好收完音频区间 → 帧数 × 每帧采样（先比后乘）；没有 LAME 延迟 / 填充信息，播放时长 = 源时长；
+          // 严格 CBR（全部帧同一码率索引）→ 帧头声明码率，否则实测字节 × 8 ÷ 时长
+          if c.frames >= 2L &&
+            c.frames <= 9223372036854775807L / f.samples_per_frame {
+            let total = c.frames * f.samples_per_frame
+            samples = Some(total)
+            duration = Duration::make(units=total, timescale=f.sample_rate)
+            playback = duration
+            track_bitrate = if c.cbr && c.bitrate > 0L {
+              Some(c.bitrate)
+            } else {
+              iso_bitrate_of(c.bytes, duration)
+            }
           }
         }
         let codec = match f.layer {

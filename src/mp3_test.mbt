@@ -257,7 +257,7 @@ async test "MP3 CBR 带 Info 索引：索引帧数 / 字节数与音频区间自
 }
 
 ///|
-async test "矛盾索引不采信：593 字节文件里的 Info 100 帧 / 41700 字节——有轨（第二帧一致）、时长 / 码率留空；各种越界 / 截断 / 错位同" {
+async test "矛盾索引不采信：593 字节文件里的 Info 100 帧 / 41700 字节——有轨（第二帧一致）；索引不用，帧链正好收完时按链给时长 / 码率，收不完留空；各种越界 / 截断 / 错位同" {
   // 真实首败（M/验证记录/25）：ID3 44 + 帧 417 + 第二帧头 4 + ID3v1 128 = 593，音频区间只有 421 字节
   let info = mp3_xing(tag=b"Info", frames=100L, bytes=41700L)
   let v2 = mp3_id3v2(
@@ -303,12 +303,20 @@ async test "矛盾索引不采信：593 字节文件里的 Info 100 帧 / 41700 
   // 帧数与字节数互相矛盾：100 帧至少 10400 字节，却只说 2000（文件够大也不认）
   let contradiction = mp3_xing(frames=100L, bytes=2000L)
   let report = mp3_probe(mp3_stream(mp3_frame(xing=contradiction), frames=100L))
-  assert_eq(wv_audio(report).duration, None)
-  assert_eq(wv_audio(report).bitrate, None)
+  // 索引不采信 → 无索引口径：有界帧链正好收完 100 帧 → 时长 100 × 1152、码率 = 帧头声明（全部帧同一码率索引）
+  assert_eq(
+    wv_audio(report).duration,
+    Some({ units: 115200, timescale: 44100, }),
+  )
+  assert_eq(wv_audio(report).bitrate, Some(128000L))
   // 字节数大于帧数能装下的上限：2 帧最多 2090，却说 4000（文件够大也不认）
   let too_many_bytes = mp3_xing(frames=2L, bytes=4000L)
   let report = mp3_probe(mp3_stream(mp3_frame(xing=too_many_bytes), frames=10L))
-  assert_eq(wv_audio(report).duration, None)
+  // 索引不采信 → 帧链正好收完 10 帧
+  assert_eq(
+    wv_audio(report).duration,
+    Some({ units: 11520, timescale: 44100, }),
+  )
   // Layer II 帧里没有 Xing 索引这回事：不认
   let l2 = mp3_header(layer=2) +
     Bytes::make(32, b'\x00') +
@@ -316,14 +324,20 @@ async test "矛盾索引不采信：593 字节文件里的 Info 100 帧 / 41700 
     Bytes::make(522 - 4 - 32 - 16, b'\x00')
   let report = mp3_probe(l2 + l2)
   assert_eq(wv_audio(report).codec, Some("mp2"))
-  assert_eq(wv_audio(report).duration, None)
+  // Layer II 没有 Xing 索引这回事 → 无索引口径：帧链正好收完 2 帧（Layer II 每帧 1152 采样）、码率 = 帧头声明 160000
+  assert_eq(wv_audio(report).duration, Some({ units: 2304, timescale: 44100, }))
+  assert_eq(wv_audio(report).bitrate, Some(160000L))
   // VBRI 放在帧起点 +32（旧错位）：找不到索引
   let misplaced = mp3_header() +
     Bytes::make(28, b'\x00') +
     mp3_vbri(frames=100L, bytes=41700L) +
     Bytes::make(417 - 4 - 28 - 18, b'\x00')
   let report = mp3_probe(mp3_stream(misplaced, frames=100L))
-  assert_eq(wv_audio(report).duration, None)
+  // VBRI 错位找不到索引 → 帧链正好收完 100 帧
+  assert_eq(
+    wv_audio(report).duration,
+    Some({ units: 115200, timescale: 44100, }),
+  )
   // 第二帧采样率不同：不一致；没有可信索引就不认轨
   let report = mp3_probe(
     mp3_frame() + mp3_header(sr_idx=1) + Bytes::make(16, b'\x00'),
@@ -368,7 +382,9 @@ async test "MP3 VBR 带 Xing 索引（含 TOC）；VBRI 索引在帧起点 +36�
     mp3_xing(frames=100L, bytes=41700L) +
     Bytes::make(417 - 4 - 32 - 16, b'\x00')
   let report = mp3_probe(mp3_frame() + second_xing + second_xing)
-  assert_eq(wv_audio(report).duration, None)
+  // 索引不采信 → 帧链正好收完 3 帧 → 时长 3 × 1152、码率 = 帧头声明
+  assert_eq(wv_audio(report).duration, Some({ units: 3456, timescale: 44100, }))
+  assert_eq(wv_audio(report).bitrate, Some(128000L))
 }
 
 ///|
@@ -791,8 +807,9 @@ async test "Xing 可选字段：按 flags 必须整段落在首帧内（TOC 截�
   let data = mp3_tiny_stream(mp3_tiny_frame(xing=toc_cut), frames=50L)
   let report = mp3_probe(data)
   assert_eq(wv_audio(report).channels, Some(2))
-  assert_eq(wv_audio(report).duration, None)
-  assert_eq(wv_audio(report).bitrate, None)
+  // TOC 截断不采信 → 帧链正好收完 50 × 72 字节 → 时长 50 × 576 / 8000、码率 = 帧头声明 8000
+  assert_eq(wv_audio(report).duration, Some({ units: 28800, timescale: 8000, }))
+  assert_eq(wv_audio(report).bitrate, Some(8000L))
   // flags 3（帧、字节）37 字节 ≤ 72：采信；50 × 72 = 3600 = 音频区间
   let ok = mp3_xing_flags(flags=3L, frames=50L, bytes=3600L)
   let data = mp3_tiny_stream(mp3_tiny_frame(xing=ok), frames=50L)
@@ -803,7 +820,9 @@ async test "Xing 可选字段：按 flags 必须整段落在首帧内（TOC 截�
   // 显式 0 字节（flags 3、bytes 0）是矛盾：不采信；未给字节数（flags 1）只核帧数容量：采信，码率留空
   let zero = mp3_xing_flags(flags=3L, frames=50L, bytes=0L)
   let report = mp3_probe(mp3_tiny_stream(mp3_tiny_frame(xing=zero), frames=50L))
-  assert_eq(wv_audio(report).duration, None)
+  // 显式 0 字节矛盾：索引不采信 → 帧链正好收完 50 帧（时长同、码率按帧头声明）
+  assert_eq(wv_audio(report).duration, Some({ units: 28800, timescale: 8000, }))
+  assert_eq(wv_audio(report).bitrate, Some(8000L))
   let none = mp3_xing_flags(flags=1L, frames=50L)
   let report = mp3_probe(mp3_tiny_stream(mp3_tiny_frame(xing=none), frames=50L))
   assert_eq(wv_audio(report).duration, Some({ units: 28800, timescale: 8000, }))
@@ -1125,18 +1144,19 @@ async test "LAME 扩展不采信的情形：缺失（无编码器前缀）、未
   let a = wv_audio(report)
   assert_eq(a.duration, Some({ units: 28800, timescale: 8000, }))
   assert_eq(a.playback_duration, Some({ units: 28800, timescale: 8000, }))
-  // 无索引：首帧里只有 LAME 字节、没有 Xing / Info → 两帧一致有轨，时长 / 播放时长都留空
+  // 无索引：首帧里只有 LAME 字节、没有 Xing / Info → LAME 延迟 / 填充不采信；帧链正好收完 2 帧 → 时长 = 播放时长 = 2 × 1152
   let lame_only = mp3_frame(xing=mp3_lame())
   let report = mp3_probe(lame_only + mp3_frame())
   let a = wv_audio(report)
-  assert_eq(a.duration, None)
-  assert_eq(a.playback_duration, None)
+  assert_eq(a.duration, Some({ units: 2304, timescale: 44100, }))
+  assert_eq(a.playback_duration, Some({ units: 2304, timescale: 44100, }))
   // 索引矛盾（显式 0 字节）：索引不采信 → LAME 也不单独采信
   let bad = mp3_xing(tag=b"Info", frames=2L, bytes=0L) + mp3_lame()
   let report = mp3_probe(mp3_frame(xing=bad) + mp3_frame())
   let a = wv_audio(report)
-  assert_eq(a.duration, None)
-  assert_eq(a.playback_duration, None)
+  // 索引不采信 → LAME 不单独采信；帧链正好收完 2 帧：播放时长 = 源时长（延迟 / 填充无依据）
+  assert_eq(a.duration, Some({ units: 2304, timescale: 44100, }))
+  assert_eq(a.playback_duration, Some({ units: 2304, timescale: 44100, }))
   // 首帧装不下用到的 24 字节：MPEG2 22.05 kHz 16 kbps 立体声帧只有 52 字节（边信息 17 → Info 在 21，
   // flags 3 共 16 字节 → LAME 在 37），编码器串 9 字节放得下、延迟 / 填充在帧外 → 不采信
   let h52 = mp3_header(version=2, br_idx=2, sr_idx=0)

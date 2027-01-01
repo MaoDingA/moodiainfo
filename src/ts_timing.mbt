@@ -52,6 +52,12 @@ priv struct TsTsSeg {
   /// 超过 ts_pts_vals_cap 个不同值 → pts_vals_overflow（之后的跨度 / 间隔不给）
   pts_vals : Array[Int64]
   mut pts_vals_overflow : Bool
+  /// 流式事实（每个解回绕后的 PTS 都更新，与上面有界集合无关）：最小 / 最大显示时间戳、锚点（首个值）、
+  /// 「全部值 − 锚点」的 gcd（段内格点间距；只有一个点时为 0）——给 ts_pts_cadence 的精确证明用
+  mut pts_min : Int64
+  mut pts_max : Int64
+  mut pts_anchor : Int64
+  mut pts_gcd : Int64
 }
 
 ///|
@@ -615,19 +621,31 @@ fn ts_pts_val_add(g : TsTsSeg, v : Int64) -> Unit {
 }
 
 ///|
-/// 段内排序后 PTS 的唯一间隔（90 kHz tick）：值 ≥ 2、未溢出、只有一个不同间隔才有；其它 None。
-fn ts_pts_interval(g : TsTsSeg) -> Int64? {
-  if g.pts_vals_overflow || g.pts_vals.length() < 2 {
+/// 二进制 gcd（非负输入；任一为 0 → 另一方）
+fn ts_int64_gcd(a : Int64, b : Int64) -> Int64 {
+  let mut x = a
+  let mut y = b
+  while y != 0L {
+    let t = x % y
+    x = y
+    y = t
+  }
+  x
+}
+
+///|
+/// 段内唯一 PTS 间隔的精确证明（与 ts_pts_vals 的 65 值上限无关）：值 ≥ 2 个、全部落在以 g（锚点 gcd）为间距的格点上、
+/// 且 max − min == g × (count − 1)（每个格点恰有一个值；重复值 → 差 0 → g 不变但跨度对不上）→ Some(g)；否则 None。
+/// 块顺序 ≠ 显示顺序（B 帧）不影响：只用 min / max / gcd / 计数
+fn ts_pts_cadence(g : TsTsSeg) -> Int64? {
+  if g.pts_count < 2L || g.pts_gcd <= 0L {
     return None
   }
-  let interval = g.pts_vals[1] - g.pts_vals[0]
-  for i in 2..<g.pts_vals.length() {
-    if g.pts_vals[i] - g.pts_vals[i - 1] != interval {
-      return None
-    }
+  if g.pts_count - 1L > 9223372036854775807L / g.pts_gcd {
+    return None
   }
-  if interval > 0L {
-    Some(interval)
+  if g.pts_max - g.pts_min == g.pts_gcd * (g.pts_count - 1L) {
+    Some(g.pts_gcd)
   } else {
     None
   }
@@ -765,6 +783,10 @@ fn ts_seg_new(st : TsPidTiming) -> TsTsSeg {
     pts_before_dts: 0L,
     pts_vals: [],
     pts_vals_overflow: false,
+    pts_min: 0L,
+    pts_max: 0L,
+    pts_anchor: 0L,
+    pts_gcd: 0L,
   }
 }
 
@@ -816,6 +838,11 @@ fn ts_timing_stamp(
       st.pts_raw_last = raw
       g.pts_count = 1L
       ts_pts_val_add(g, raw)
+      // 流式事实：首点即最小 / 最大 / 锚点，gcd 记 0（还没有差值）
+      g.pts_min = raw
+      g.pts_max = raw
+      g.pts_anchor = raw
+      g.pts_gcd = 0L
       if has_dts && raw < dts_unw {
         g.pts_before_dts = g.pts_before_dts + 1L
       }
@@ -834,6 +861,23 @@ fn ts_timing_stamp(
     st.pts_raw_last = raw
     g.pts_count = g.pts_count + 1L
     ts_pts_val_add(g, unw)
+    // 流式事实：min / max / 锚点 gcd（差值按绝对值）
+    if unw < g.pts_min {
+      g.pts_min = unw
+    }
+    if unw > g.pts_max {
+      g.pts_max = unw
+    }
+    let diff = if unw >= g.pts_anchor {
+      unw - g.pts_anchor
+    } else {
+      g.pts_anchor - unw
+    }
+    g.pts_gcd = if g.pts_gcd == 0L {
+      diff
+    } else {
+      ts_int64_gcd(g.pts_gcd, diff)
+    }
     if has_dts && unw < dts_unw {
       g.pts_before_dts = g.pts_before_dts + 1L
     }

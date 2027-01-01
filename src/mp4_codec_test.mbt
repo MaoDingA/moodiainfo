@@ -114,7 +114,7 @@ async test "mp4_codec1 正例 · 视频：apco / ap4x → prores（既有 apch /
 ///|
 /// mp4_codec2 校核（复核）：in24 / in32 只凭标识补小端无依据（MKV 的 A_PCM/INT/LIT 不能证明 MOV 字节序）→ 按 S 旧行为回退为 codec None，
 /// 位深（sample_size 24 / 32）/ 采样率 / 声道不变；alac / alaw / ulaw 与 sowt / twos / mp4a 的预期照旧
-async test "mp4_codec1 正例 · 音频：alac → alac；alaw → pcm_alaw（位深 8 仍走 sample_size）；ulaw → pcm_mulaw；in24 / in32 → codec None（编码名恢复留下一单；位深 24 / 32 按标识）；既有 sowt / twos / mp4a 不变；声道 / 采样率不变" {
+async test "mp4_codec1 正例 · 音频：alac → alac；alaw → pcm_alaw（位深 8 仍走 sample_size）；ulaw → pcm_mulaw；in24 / in32 → pcm_s24le / pcm_s32le（QuickTime 条目标识的规范定义；位深 24 / 32 按标识）；既有 sowt / twos / mp4a 不变；声道 / 采样率不变" {
   let al = probe_bytes(mc_afile("alac"))
   assert_eq(mc_audio(al), ("alac", "alac", "48000", "2", "none"))
   let la = probe_bytes(mc_afile("alaw", size=8))
@@ -122,9 +122,9 @@ async test "mp4_codec1 正例 · 音频：alac → alac；alaw → pcm_alaw（�
   let lu = probe_bytes(mc_afile("ulaw", size=8))
   assert_eq(mc_audio(lu), ("pcm_mulaw", "ulaw", "48000", "2", "8"))
   let i24 = probe_bytes(mc_afile("in24", size=24))
-  assert_eq(mc_audio(i24), ("none", "in24", "48000", "2", "24"))
+  assert_eq(mc_audio(i24), ("pcm_s24le", "in24", "48000", "2", "24"))
   let i32 = probe_bytes(mc_afile("in32", size=32))
-  assert_eq(mc_audio(i32), ("none", "in32", "48000", "2", "32"))
+  assert_eq(mc_audio(i32), ("pcm_s32le", "in32", "48000", "2", "32"))
   let so = probe_bytes(mc_afile("sowt"))
   assert_eq(mc_audio(so), ("pcm_s16le", "sowt", "48000", "2", "16"))
   let tw = probe_bytes(mc_afile("twos"))
@@ -135,7 +135,7 @@ async test "mp4_codec1 正例 · 音频：alac → alac；alaw → pcm_alaw（�
   assert_eq(mc_audio(mp), ("aac", "mp4a", "48000", "2", "none"))
   let j = i24.to_json_string(indent=0)
   assert_true(
-    j.contains("\"codec\":null") && j.contains("\"bit_depth\":24"),
+    j.contains("\"codec\":\"pcm_s24le\"") && j.contains("\"bit_depth\":24"),
     msg=j,
   )
 }
@@ -157,11 +157,11 @@ async test "mp4_codec1 轨种 / 大小写 / 未知 / 加密：apch 挂 soun → 
   assert_eq(mc_video(enc), ("none", "encv", 1920, 1080))
   let enca = probe_bytes(mc_afile("enca"))
   assert_eq(mc_audio(enca), ("none", "enca", "48000", "2", "none"))
-  // fl32 / fl64：IEEE float，编码名暂空（同 in24），位深按标识 32 / 64（samplesize 不可信）
+  // fl32 / fl64：IEEE float，pcm_f32le / pcm_f64le，位深按标识 32 / 64（samplesize 不可信）
   let fl = probe_bytes(mc_afile("fl32", size=32))
-  assert_eq(mc_audio(fl), ("none", "fl32", "48000", "2", "32"))
+  assert_eq(mc_audio(fl), ("pcm_f32le", "fl32", "48000", "2", "32"))
   let fl64 = probe_bytes(mc_afile("fl64", size=64))
-  assert_eq(mc_audio(fl64), ("none", "fl64", "48000", "2", "64"))
+  assert_eq(mc_audio(fl64), ("pcm_f64le", "fl64", "48000", "2", "64"))
 }
 
 ///|
