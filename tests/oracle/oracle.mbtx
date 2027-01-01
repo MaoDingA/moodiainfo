@@ -2233,6 +2233,52 @@ fn convert_ours(
       _ => ConvNone
     }
   }
+
+  if convert == "channel_positions" {
+    // 声道数 → 对照工具的位置串：语料只核过 1 / 2 声道；其它声道数的位置写法没核过，不给
+    return match jint(Some(v)) {
+      Some(1L) => ConvText("Front: C")
+      Some(2L) => ConvText("Front: L R")
+      _ => ConvNone
+    }
+  }
+  if convert == "channel_layout" {
+    // 声道数 → 对照工具的布局串：语料核过 2 → L R、1 → M（QuickTime 主品牌的单声道写 C，换算拿不到容器品牌，登记为差异）
+    return match jint(Some(v)) {
+      Some(1L) => ConvText("M")
+      Some(2L) => ConvText("L R")
+      _ => ConvNone
+    }
+  }
+  if convert == "dar_dims" {
+    // 显示比例 = 宽 ÷ 高 ×（可选像素比，缺省 1:1），与 dar 行同一 dec3 口径（千分位半进位、三位定长）；
+    // 高 / 比例非正不给；对照工具对没有 pasp 的 ISO 文件按 1.000 报像素比，本行不借它
+    let w = jint(Some(v))
+    let h = match track {
+      Some(t) => jint(jobj(t, "height"))
+      None => None
+    }
+    // 像素比：没有（缺键 / null）按 1:1；有对象但值坏（分母 0 / 非整数）→ 不给，不当 1:1
+    let par : Fr? = match track {
+      Some(t) =>
+        match jobj(t, "pixel_aspect_ratio") {
+          Some(Json::Null) => Some(fr_make(1L, 1L))
+          Some(Json::Object(_)) => as_fraction(jobj(t, "pixel_aspect_ratio"))
+          None => Some(fr_make(1L, 1L))
+          _ => None
+        }
+      None => Some(fr_make(1L, 1L))
+    }
+    return match (w, h, par) {
+      (Some(wv), Some(hv), Some(p)) =>
+        if wv > 0L && hv > 0L && p.num > 0L && p.den > 0L {
+          ConvText(dec3(fr_mul(fr_make(wv, hv), p)))
+        } else {
+          ConvNone
+        }
+      _ => ConvNone
+    }
+  }
   if convert == "duration_ms" {
     let ts = jint(jobj(v, "timescale"))
     let units = jint(jobj(v, "units"))
@@ -6723,6 +6769,57 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
       fc_of("0", Some("1536")) == "?",
     ),
   )
+  // H10 schema 1.2 的容器层事实换算（纯函数，语料实值）：声道数 → 位置串 / 布局串（只给语料核过的 1 / 2 声道）、
+  //     宽高（可选像素比）→ 显示比例三位定长半进位；其它声道数、零高、坏比例一律不给
+  let cp_of = fn(n : String) -> String {
+    match convert_ours("channel_positions", Some(pj(n)), None) {
+      ConvText(s) => s
+      _ => "?"
+    }
+  }
+  checks.push(
+    (
+      "H10 channel_positions：1 → Front: C、2 → Front: L R；6 / 8 / 0 → 不给",
+      cp_of("1") == "Front: C" &&
+      cp_of("2") == "Front: L R" &&
+      cp_of("6") == "?" &&
+      cp_of("8") == "?" &&
+      cp_of("0") == "?",
+    ),
+  )
+  let cl_of = fn(n : String) -> String {
+    match convert_ours("channel_layout", Some(pj(n)), None) {
+      ConvText(s) => s
+      _ => "?"
+    }
+  }
+  checks.push(
+    (
+      "H10 channel_layout：2 → L R、1 → M；6 / 0 → 不给",
+      cl_of("2") == "L R" && cl_of("1") == "M" && cl_of("6") == "?" && cl_of("0") == "?",
+    ),
+  )
+  let dar_of = fn(w : String, h : String, par : String) -> String {
+    let track = Some(
+      pj("{\"kind\": \"video\", \"height\": " + h + ", \"pixel_aspect_ratio\": " + par + "}"),
+    )
+    match convert_ours("dar_dims", Some(pj(w)), track) {
+      ConvText(s) => s
+      _ => "?"
+    }
+  }
+  checks.push(
+    (
+      "H10 dar_dims：320×240 → 1.333、1280×720 → 1.778、720×576 → 1.250、1×1 → 1.000；PAR 2:1 的 320×240 → 2.667；高 0 / 比例 den 0 → 不给",
+      dar_of("320", "240", "null") == "1.333" &&
+      dar_of("1280", "720", "null") == "1.778" &&
+      dar_of("720", "576", "null") == "1.250" &&
+      dar_of("1", "1", "null") == "1.000" &&
+      dar_of("320", "240", "{\"num\": 2, \"den\": 1}") == "2.667" &&
+      dar_of("320", "0", "null") == "?" &&
+      dar_of("320", "240", "{\"num\": 1, \"den\": 0}") == "?",
+    ),
+  )
   // K. 映射补接三行的兼容性窄门（M2）：只在可靠 ISO 轨上改判；显式值优先；非 ISO / data 轨 / 非 tmcd 一律保根原判定。
   //    合成输入复用 H 组的 mi_h / ours_h_s，每条只改我方一处。
   // K1 显式 frame_rate {24,1} 与 timescale/frame_duration(25) 不同 → **显式值优先**：FrameRate 按显式 24 比对 MI 25 → diff（不用 timescale 顶掉）
@@ -7569,8 +7666,20 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
   let resF1b = compare_sample(ctx, mi_doc, Some(ours_noderiv), "")
   checks.push(
     (
-      "F1 缺 PAR / 每帧样本数 → DAR、音频帧率记 missing，不冒充",
-      find(resF1b, "DisplayAspectRatio")[0].result == "missing" &&
+      "F1 缺 PAR → 像素比行不冒充（夹具的对照件不报该键 → na；报了则 missing；既不 equal 也不 diff）",
+      find(resF1b, "PixelAspectRatio")[0].result != "equal" &&
+      find(resF1b, "PixelAspectRatio")[0].result != "diff",
+    ),
+  )
+  checks.push(
+    (
+      "F1 缺 PAR → 显示比按宽高 1:1 算（对照工具对无像素比文件的口径），不记 missing、不 diff",
+      find(resF1b, "DisplayAspectRatio")[0].result == "equal",
+    ),
+  )
+  checks.push(
+    (
+      "F1 缺每帧采样数 → 音频帧率记 missing，不冒充",
       find(resF1b, "FrameRate", mi_type="Audio")[0].result == "missing",
     ),
   )

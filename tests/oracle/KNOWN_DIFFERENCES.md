@@ -89,13 +89,28 @@
 |---|---|---|---|---|
 | h264_ac3_chapters.mkv | Audio.extra.acmod / lfeon / bsid、SamplesPerFrame、FrameCount、FrameRate | 2 / 0 / 8；1536；null；31.250 | null | Matroska 内的 AC-3 不解同步帧头（Report 只在裸流 / TS / PS 读 AC-3 帧头）；采样数也不从时长推算。记漏报，后续源码批补帧头读取。 |
 | mpeg2_ac3_ps.mpg、mpeg2_ac3_vob.vob | Video.Format_Settings_Matrix | Default | null | MPEG-PS 的序列头 +11 字节（两个量化矩阵装载标志）未读；裸流 / GXF / MXF 已读且相等。记漏报，后续源码批补。 |
-| mpeg2_pcm_op1a.mxf | Audio.extra.BlockAlignment、SamplesPerFrame、FrameCount | 4；1920；50 | null | MXF 的 PCM 块对齐与块长是本质容器事实（每包 1920 采样 = 一帧），我方 PCM 不给每帧采样数、`block_align` 只在 WAV 读。记漏报。WAV 的 `block_align` 我方有值而 MediaInfo 不报，成多报（不进分母）。 |
+| mpeg2_pcm_op1a.mxf | Audio.extra.BlockAlignment、SamplesPerFrame、FrameCount | 4；1920；50 | null | MXF 的 PCM 块对齐与块长是本质容器事实（每包 1920 采样 = 一帧），我方 PCM 不给每帧采样数、`block_align` 只在 WAV 读。记漏报。WAV 的 `block_align` 我方有值而 MediaInfo 不报，成多报（不进分母）。两套语料分开看：14 份（全 ISO）MediaInfo 不报 `extra.BlockAlignment`（0 格，我方 `block_align` 也只在 WAV 给）；37 份里只有 MXF 的 PCM 报 `4`（1 格漏报），WAV 不报。 |
 | caf_alac.caf | Audio.FrameCount | 11 | null | ALAC 帧长 4096 不整除 44100，MediaInfo 取整；我方只给整除的帧数，不猜。记漏报。 |
 | aac_id3.adts、aac_lc.adts | Audio.Format_Version | 4 | null | 这是 AAC 的版本（MPEG-4），我方 `mp3_version` 只对 MPEG 音频给；不借字段硬凑。记漏报。 |
 | aifc_f32be.aifc | Audio.Format_Profile | Float | null | PCM 的 Float 由 codec 可推但 `mp3_layer` 对非 MPEG 音频不给；记漏报。 |
 | aac_id3.adts、mp3_cbr.mp3、mp3_vbr.mp3 | General.Encoded_Library | Lavf63.1.102 / Lavc63.1. | null | ADTS 的 ID3 `TSSE` 与 MP3 的 LAME 扩展串我方不读；Matroska / WebM 的 14 格与 `Encoded_Application` 同一标签事实，已相等。记漏报。 |
 
 纯工装对齐的口径说明：`mp3_version` 外露的是解析器归一值（1 / 2 / 25），工装写回 MediaInfo 的 `1` / `2` / `2.5`（语料只有 1）；`extra.lfeon` 的 `0` / `1` 是布尔换算；`Format_Settings_Matrix` 的 `Default` / `Custom` 由 `matrix_default` 布尔换算（语料只有 Default）；`Audio.FrameCount` = 采样数 ÷ 每帧采样数、整除才给（语料 11 格全整除、全相等）；`Format_AdditionalFeatures` 的 `LC` 来自 ADTS 的 profile 1（MP4 / MKV 内的 AAC 不解帧头，10 格仍漏报）。按语料实值登记（与此前预估不同的三项）：`extra.BlockAlignment` MediaInfo 只在 MXF PCM 报、不在 WAV 报；MKV 内 AC-3 三键省略；`Encoded_Library` 的 MKV / WebM 是 14 格而非 15。
+
+### Report schema 1.2 的容器层事实接入后的差异（14 份）与不给的格
+
+接入 `default` / `alternate_group` / `stream_size`（轨与 Report）/ `header_size` / `data_size` / `footer_size` 与两条声道换算、显示比换算后，14 份长尾 +106 格相等、37 份 +45 格；下面是接入后仍与 MediaInfo 不同或没有值的格，全部按语料实值登记：
+
+| 样片 | MediaInfo 轨.字段 | MediaInfo | 我方 | 依据与结论 |
+|---|---|---|---|---|
+| audio_m4a、h264_aac_mp4_faststart / tail_moov、hevc_mp4、subs_mov_text、timecode_mov_qt、trunc_moov（7 格） | Audio.StreamSize | 17401 | 17636 | MediaInfo 按编辑表窗口（`media_time = 1024` 采样的 priming 帧）计载荷；我方 = stbl 全部样本字节之和（Σstsz = 17636，首帧 256 B、末帧 5 B）。17401 也不等于 Σ − 首帧（17380），窗口口径不可复现；无编辑表的 fMP4 两份 17636 与 MediaInfo 一致。我方为完整载荷，不对齐。 |
+| timecode_mov_qt.mov | General.StreamSize | 3362 | 3358 | 顶层 `ftyp(20) + wide(8) + mdat(90976) + moov(3322)`；我方 = 文件 − Σmdat 载荷 = 3358；MediaInfo 的 H(28) + D(90976) + F(3322) 恰等于文件，而 StreamSize 3362 对应载荷 90964（比盒法少 4 字节，疑与 `wide` 盒相关）。内部口径不可复现，不对齐。 |
+| dnxhd_mov_qt、prores_mov_qt、timecode_mov_qt（3 格） | Audio.ChannelLayout | C | M | 三份主品牌 `qt  ` 的单声道，MediaInfo 写 `C`；其余 MP4 / M4A 单声道（9）写 `M`。「主品牌 `qt  ` → `C`」在语料 12/12 成立，但工装换算拿不到容器品牌且只有 3 例，不按品牌猜；待 Report 给规范来源（QuickTime 声道布局标签）的 `channel_layout` 再消解。 |
+| fmp4_frag、fmp4_sep_moof | General.DataSize / FooterSize | 49482 / 46950；40330 / 56422 | null | MediaInfo 按「首个 mdat 为数据、其后全算尾部」拆分片文件；我方的四尺寸只在非分片 ISO 文件上按走查给（分片轨的 mdat 边界与 moof 交织，不给），记漏报。 |
+| empty、trunc_ftyp、trunc_mdat、trunc_moov | General.StreamSize / HeaderSize / DataSize / FooterSize | 0；12；2692 / 2685 / 90971 / 0；2692 / 40 / 90972 / 2644 | null 或 3358 | 无 mdat 且走查不到尾 / mdat 越界 / moov 越界的文件，四尺寸一律不给（截断文件不做部分汇总）；trunc_mdat 的 Audio.StreamSize 同理不给。记漏报。 |
+| 全部 ISO（11 格） | Video.PixelAspectRatio | 1.000 | null | ISO 文件没有 `pasp` 盒，MediaInfo 按 1.000 报属其缺省假设；我方 `pixel_aspect_ratio` 只在 pasp 存在时给。DisplayAspectRatio 则按宽高 1:1 算（MediaInfo 同样报 1.000 的像素比），11 格相等。像素比行诚实留 missing。 |
+
+纯工装对齐的口径说明：`Audio.Default` = tkhd 的 enabled 且 in_movie（12/12）；`AlternateGroup` 原值（0 = 无组时双方都不报）；`Video.StreamSize` 11/11 等于 stsz 求和；`Audio.ChannelPositions` 1 → `Front: C`、2 → `Front: L R`（24/24）；`ChannelLayout` 2 → `L R`（12/12）、1 → `M`（9/12，`C` ×3 见上表）；`DisplayAspectRatio` = 宽 ÷ 高 ×（可选像素比）千分位半进位（32/32）。37 份里 `Default` / `AlternateGroup` / `StreamSize` / 四尺寸在非 ISO 容器上没有 Report 字段，维持漏报（MKV 的 FlagDefault / FlagForced 与各容器载荷字节留后续批次）。
 
 ## 三、已对齐（原待核三项）
 
