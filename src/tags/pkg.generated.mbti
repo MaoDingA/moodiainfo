@@ -1,0 +1,56 @@
+// Generated file, DON'T EDIT IT
+package "MaoDingA/moodiainfo/tags"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn id3v1_genre_name(Int32) -> String?
+
+pub fn parse_apev2(Bytes) -> TagBlock?
+
+pub fn parse_id3v1(Bytes) -> TagBlock?
+
+pub fn parse_id3v2(Bytes) -> TagBlock?
+
+pub fn parse_lyrics3(Bytes) -> TagBlock?
+
+pub fn parse_vorbis_comment(Bytes) -> TagBlock?
+
+pub let tags_schema_version : String
+
+pub fn tags_to_json(Array[TagBlock]) -> @json.Json
+
+pub fn tags_to_json_string(Array[TagBlock], indent? : Int32) -> String
+
+pub fn tags_to_text(Array[TagBlock]) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct TagBlock {
+  kind : String
+  offset : Int64
+  size : Int64
+  version : Int32
+  flags : Int64
+  entries : Array[TagEntry]
+  truncated : Bool
+  stop_reason : String?
+  skipped : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TagEntry {
+  key : String
+  value : String
+  binary : Bool
+}
+pub fn TagEntry::new(key~ : String, value~ : String, binary? : Bool) -> Self
+
+// Type aliases
+
+// Traits
