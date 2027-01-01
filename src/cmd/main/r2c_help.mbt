@@ -90,6 +90,19 @@ fn cli_help_text() -> String {
     "                                                                  元素级结构追踪（四个 --trace-* 须与 --trace 同给）",
   )
   lines.push("")
+  lines.push(
+    "三个子包的输出模式（两两互斥，也不与上面各组及 --json / --disc 组合；退出码：参数错 2、文件读失败或未识别 1）",
+  )
+  lines.push(
+    "  --tags [--tags-format=text|json] <文件>...                        标签块：ID3v1 / ID3v2 / APEv2 / Lyrics3 / FLAC VorbisComment（默认文本）",
+  )
+  lines.push(
+    "  --codecs [--codecs-format=text|json] [--codecs-max-items=1..1000000] <文件>...   编码 / 字幕码流：WavPack / Monkey's Audio / DSD / AMR / PGS / VobSub 索引",
+  )
+  lines.push(
+    "  --package [--package-format=text|json] <目录>                     目录包：Blu-ray / DVD-Video / P2 / XDCAM（递归枚举，深度 / 条目 / 字节有上限；路径任一段为符号链接即拒）",
+  )
+  lines.push("")
   lines.push("通用规则")
   lines.push(
     "  -- 之后一律当文件路径（含 --help / --json 这类写法）；不带新选项的旧分发没有这一语义",

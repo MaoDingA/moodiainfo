@@ -5,10 +5,13 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "MaoDingA/moodiainfo",
+  "MaoDingA/moodiainfo/codecs",
+  "MaoDingA/moodiainfo/dir",
   "MaoDingA/moodiainfo/file",
   "MaoDingA/moodiainfo/i18n",
   "MaoDingA/moodiainfo/spec",
   "MaoDingA/moodiainfo/standards",
+  "MaoDingA/moodiainfo/tags",
   "MaoDingA/moodiainfo/template",
   "MaoDingA/moodiainfo/trace",
 }

@@ -43,6 +43,15 @@ async fn dn_main_dispatch(
     out(cli_help_text())
     return 0
   }
+  // 标签块 / 编码码流 / 目录包（三个子包）：只有明确出现 --tags / --codecs / --package 才进这里；互斥在 r8a_parse 里报
+  match r8a_parse(args) {
+    Err(message) => {
+      err(message)
+      return 2
+    }
+    Ok(Some(o)) => return r8a_run(o, out, err)
+    Ok(None) => ()
+  }
   // 外部标准 / 多语言 / 模板 / 追踪：只有明确出现本组选项才进这里；本组内互斥与跨组互斥都在 r4c_run 里报
   match r4c_parse(args) {
     Err(message) => {
