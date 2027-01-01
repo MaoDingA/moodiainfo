@@ -113,6 +113,40 @@ priv struct Mp3Layout {
 }
 
 ///|
+/// 1.4 带索引时的轨码率（对照工具口径，37 份语料 mp3_cbr / mp3_vbr 两类各实证）：Info 索引（LAME 约定的 CBR 带）→ 首帧头声明码率
+///（128000，不用索引字节 ÷ 时长的 127997）；Xing / VBRI（VBR）→ **音频帧字节 × 8 ÷ 精确源时长**，音频帧字节 = 索引字节数 − 索引帧本身
+///（索引帧是一帧合法的 MPEG 帧，帧长由首帧头算出：mp3_vbr 4942 − 182 = 4760 → 36444）。声明码率 0 / 音频帧字节 ≤ 0 → None
+fn mp3_indexed_bitrate(
+  layout : Mp3Layout,
+  f : Mp3Frame,
+  duration : Duration?,
+) -> Int64? {
+  if layout.index_is_info {
+    if f.bitrate > 0L {
+      return Some(f.bitrate)
+    }
+    return None
+  }
+  let audio_bytes = layout.index_bytes - f.frame_len
+  if audio_bytes <= 0L {
+    return None
+  }
+  // 对照工具对 VBR 取四舍五入（4760 × 8 × 44100 ÷ 46080 = 36443.75 → 36444）；iso_bitrate_of 是截断，这里按 (bits × ts × 2 + units) ÷ (units × 2)
+  // 自算，乘积上限 audio_bytes ≤ 2^30、timescale ≤ 2^24 时不会溢出；超出退回截断口径
+  match duration {
+    None => None
+    Some(d) =>
+      if d.units <= 0L || d.timescale <= 0L {
+        None
+      } else if audio_bytes <= 1073741824L && d.timescale <= 16777216L {
+        Some((audio_bytes * 8L * d.timescale * 2L + d.units) / (d.units * 2L))
+      } else {
+        iso_bitrate_of(audio_bytes, duration)
+      }
+  }
+}
+
+///|
 fn mp3_layout_default() -> Mp3Layout {
   {
     frame: None,
@@ -658,7 +692,7 @@ fn mp3_report(
             None => ()
           }
           if layout.index_bytes > 0L {
-            track_bitrate = iso_bitrate_of(layout.index_bytes, duration)
+            track_bitrate = mp3_indexed_bitrate(layout, f, duration)
           }
         } else if layout.chain is Some(c) {
           // 无索引：链正好收完音频区间 → 帧数 × 每帧采样（先比后乘）；没有 LAME 延迟 / 填充信息，播放时长 = 源时长；
@@ -739,7 +773,12 @@ fn mp3_report(
     container,
     file_size,
     duration,
-    bitrate: iso_total_bitrate(file_size, duration, tracks),
+    // 1.4：单轨 MPEG 音频且轨码率为声明值 / 公式值（带索引）时，容器码率 = 轨码率（对照工具 OverallBitRate 同口径）；
+    // 无索引（轨码率来自帧链字节）仍按整文件 × 8 ÷ 时长
+    bitrate: match tracks {
+      [Audio(a)] if layout.indexed && a.bitrate is Some(_) => a.bitrate
+      _ => iso_total_bitrate(file_size, duration, tracks)
+    },
     tags: layout.tags,
     tracks,
     chapters: [],

@@ -1102,13 +1102,16 @@ fn iso_parse_stbl(
                         info,
                       )
                     }
-                    // 音频条目（mp4a）子盒区从体内 +28 起，只在条目版本（体内 +8 的 u16）为 0（ISO 布局）时读 esds（mp4_aac.mbt：
-                    // 只补条目没写的采样率 / 声道数；QuickTime 版本 1 / 2 扩展头布局本地无原文，不读）
-                    if esize >= entry_hdr + 28L &&
+                    // 音频条目（mp4a）子盒区：条目版本（体内 +8 的 u16）0（ISO 布局）从体内 +28 起；1 再加 16 字节的 v1 扩展
+                    //（samplesPerPacket / bytesPerPacket / bytesPerFrame / bytesPerSample 各 u32，ISO 14496-12；QuickTime 风格条目的 esds
+                    // 放在 wave 子盒里，mp4_aac.mbt 会进 wave 走查）从 +44 起；版本 2 的头更长，本地无原文不读
+                    let entry_version = iso_uint(data, body + 8, 2)
+                    let sub_at = if entry_version == 1L { 44 } else { 28 }
+                    if esize >= entry_hdr + sub_at.to_int64() &&
                       info.codec_id == "mp4a" &&
                       !stsd_over &&
-                      iso_uint(data, body + 8, 2) == 0L {
-                      iso_parse_entry_esds(data, body + 28, eend, info)
+                      (entry_version == 0L || entry_version == 1L) {
+                      iso_parse_entry_esds(data, body + sub_at, eend, info)
                     }
                   }
               }
@@ -3210,6 +3213,8 @@ fn iso_make_track(
         },
         forced: None,
         bitrate_mode: iso_video_bitrate_mode(info),
+        mpeg2_gop_timecode: None,
+        mpeg2_first_gop_closed: None,
       })
     }
     // esds 里的 AAC-LC 采样率 / 声道数只在条目固定头没写（0）时补，且只在首条目确实适用时借（stsc + 分片描述选择 + stsd 可信，与视觉轨同口径）；
@@ -3269,8 +3274,10 @@ fn iso_make_track(
         mp3_version: None,
         mp3_layer: None,
         aac_profile: None,
-        // 1.3：AAC-LC（AOT 2）、frameLengthFlag=0 且未显式声明 SBR → 1024 采样 / 帧；SBR 显式为真时 2048 属规范推断、无语料不猜
-        samples_per_frame: if info.mp4a_aot == 2 &&
+        // 1.3：AAC-LC（AOT 2）、frameLengthFlag=0 且未显式声明 SBR → 1024 采样 / 帧；SBR 显式为真时 2048 属规范推断、无语料不猜。
+        // 三个键与 aac_rate 同一道门（desc_ok：首条目适用、分片描述适用、esds 没坏、stsd 可信）——esds 走坏时 ASC 已解析的残留值不外露
+        samples_per_frame: if desc_ok &&
+          info.mp4a_aot == 2 &&
           info.mp4a_fl == 0 &&
           info.mp4a_sbr != 1 {
           Some(1024)
@@ -3278,14 +3285,14 @@ fn iso_make_track(
           None
         },
         block_align: None,
-        aac_object_type: if info.mp4a_aot >= 1 {
+        aac_object_type: if desc_ok && info.mp4a_aot >= 1 {
           Some(info.mp4a_aot)
         } else {
           None
         },
-        sbr: if info.mp4a_sbr == 0 {
+        sbr: if desc_ok && info.mp4a_sbr == 0 {
           Some(false)
-        } else if info.mp4a_sbr == 1 {
+        } else if desc_ok && info.mp4a_sbr == 1 {
           Some(true)
         } else {
           None

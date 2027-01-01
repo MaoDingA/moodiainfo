@@ -382,6 +382,8 @@ pub(all) struct VideoTrack {
   cabac : Bool?
   forced : Bool?
   bitrate_mode : String?
+  mpeg2_gop_timecode : String?
+  mpeg2_first_gop_closed : Bool?
 }
 pub fn VideoTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for VideoTrack

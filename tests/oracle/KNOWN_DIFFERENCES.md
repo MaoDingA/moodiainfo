@@ -128,12 +128,21 @@
 
 | 样片 | MediaInfo 轨.字段 | MediaInfo | 我方 | 依据与结论 |
 |---|---|---|---|---|
-| caf_f32be、caf_s16le | Audio.Duration / SamplingCount / BitRate、General.Duration / OverallBitRate（8 格） | 0.340 / 0.370 s；16320 / 16317 | 1.000 s；48000 / 44100 | 两份 PCM CAF **没有 pakt 块**，我方按 `data` 数据区 ÷ 每帧字节 = 48000 / 44100，与文件事实一致；对照工具把 ffmpeg 写的奇数长度 `info` 块（25 字节、未按规范补 1 字节）错位后读少了。我方正确，不对齐。 |
-| vp9_opus.webm | Audio.Duration（1 格） | 1.008 | 1.021 | `OpusHead` 的 pre-skip = 312 采样，但对照工具与我方差 624 = 2 × 312，另一半来源（CodecDelay / 末块 end-trim）不可从字节证实；不猜，不对齐。 |
+| caf_f32be、caf_s16le | Audio.Duration / SamplingCount / BitRate、General.Duration / OverallBitRate（8 格） | 0.340 / 0.370 s；16320 / 16317 | 1.000 s；48000 / 44100 | 两份 PCM CAF **没有 pakt 块**，我方按 `data` 数据区 ÷ 每帧字节 = 48000 / 44100，与文件事实一致。对照工具侧：三份**大小不同**的 PCM CAF（数据区 88200 / 192000 / 176400 B）它都报 StreamSize **65411**（固定值，与数据区大小、`info` 块奇偶都无关），带 pakt 的 ALAC 采样数则正确——是它对无 pakt 的 PCM CAF 固定读错（此前「奇数 info 错位」的推测撤回）。我方正确，不对齐。 |
+| vp9_opus.webm | Audio.Duration（1 格） | 1.008 | 1.021 | `OpusHead` 的 pre-skip = 312 采样，但对照工具与我方差 624 = 2 × 312，另一半来源（CodecDelay / 末块 end-trim）不可从字节证实；不猜，不对齐。旁证（schema 1.4 批，隔离样片实证）：Ogg Opus 两份的对照工具 `SamplingCount` = 末 granulepos + 24 = 规范值 + **336**（恒定，与长度无关；我方 = gp − pre_skip 是 RFC 7845 规范定义），是对照工具多报；MKV 的 −624 是另一口径，维持不可证。 |
 | trunc_moov_last_byte.mp4 | General.Encoded_Application（1 格） | Lavf63.1.10 | null | 文件恰少 1 字节，被截的正是 ©too 值的末字节（完整应为 Lavf63.1.102）；对照工具报的是越界读出的截断串。我方对声明越界的子盒整体不采信，正确，不对齐。 |
 | mp3_cbr、mp3_vbr | General.Duration（2 格） | 1.000 | 1.045 | 对照工具的容器时长 = 播放时长（已扣 LAME 延迟 / 填充）；我方容器级 `duration` 是源时长。多轨语义未核，本批不把容器时长改按最长轨播放时长推，登记。 |
-| mpeg2_ac3_ps / vob、mpeg2_pcm_op1a.mxf、gxf | Video.Gop_OpenClosed、Format_Settings_GOP（8 格） | Open；N=12 | null | 需扫到末个 GOP 头 / 统计 GOP 长度，本批只登记；首个 GOP 的 time_code / closed_gop 留后续源码批。 |
+| mpeg2_ac3_ps / vob、mpeg2_pcm_op1a.mxf、gxf | Video.Gop_OpenClosed、Format_Settings_GOP（8 格） | Open；N=12 | null | 需扫到末个 GOP 头 / 统计 GOP 长度，本批只登记。首个 GOP 的 `TimeCode_FirstFrame` / `Gop_OpenClosed_FirstFrame` 已在 schema 1.4 接入（MPEG-1 布局解 GOP 头，裸流 / MXF / GXF / PS 同一助手；语料四份均 `00:00:00:00` / Closed），末 GOP 与 M,N 不做。 |
 | flac.flac | Audio.extra.MD5_Unencoded | 不报 | null | 对照工具对本语料不报该键，无对账收益，不做。 |
+
+### schema 1.4 批的登记（源码已接、口径按字节核实）
+
+| 项 | 状态 | 说明 |
+|---|---|---|
+| MPEG Audio 裸流的码率（mp3_cbr / mp3_vbr ×2 + OverallBitRate ×2，共 4 格核心） | 已对齐 | Info 索引（LAME 约定 CBR 带）→ 首帧头声明码率（128000）；Xing / VBRI → 音频帧字节（索引字节数 − 索引帧帧长）× 8 ÷ 精确源时长，四舍五入（mp3_vbr：4760 × 8 ÷ 46080/44100 = 36444）；单轨带索引时容器码率 = 轨码率。**登记**：隔离实证的 5 s VBR 样片对照工具 `Audio.BitRate = 32000`（首帧头声明 56 kbps 也不是 32000，分支未复现；Overall 仍按公式），语料外长 VBR 样片可能 diff。 |
+| QuickTime 风格 `mp4a` 条目的 esds（timecode_mov_qt.mov 的 Audio.CodecID，1 格核心） | 已对齐 | 条目版本 1 的头 = 28 字节基础 + 16 字节 v1 扩展（samplesPerPacket / bytesPerPacket / bytesPerFrame / bytesPerSample），esds 嵌在 `wave` 子盒里；走查进 wave 一层（深度上限 2），第二张 / 越界 / 体超限规则不变。语料 14 份的 AAC 轨 10/10 写 `mp4a-40-2`。版本 2 条目仍不读。 |
+| GXF 时间码轨的 `kind`（Other.ID / CodecID / Type / Format，4 格核心） | 值变化 | GXF 的时间码 Data Definition 此前归到 `data` 轨，现按 `timecode` 轨报（`kind` 枚举值早已存在；旧 Data 轨的 `handler` 串不再输出）。消费方按 `kind == data` 过滤 GXF 轨的行为会变；`count:other` 把两者都算 other，不受影响。 |
+| HE-AAC / SBR 的 `samples_per_frame = 2048` | unavailable | 本机 ffmpeg 9.0.2 无 libfdk_aac，原生 aac 编码器无 SBR 选项；无样本可验，维持登记。 |
 
 已对齐的口径（本批）：MPEG Audio 裸流的 `Audio.Duration` / `SamplingCount` 按播放时长换算——LAME 的编码器延迟 / 填充已扣在我方 `playback_duration`（与 ISO 编辑表后的播放时长同义），只在容器 `mpeg_audio` ∧ 轨 `audio` 且播放时长可辨时改判（`mp3_cbr` / `mp3_vbr`：44100/44100 × 44100 = 44100 整除）；其余容器与 ISO 专属的「不可辨 → 待核」口径不变。
 

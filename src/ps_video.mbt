@@ -38,6 +38,9 @@ priv struct PsVideo {
   mut progressive : Int32
   /// 1.3：序列头量化矩阵装载标志都为 0（默认矩阵）；未读到 → None
   mut matrix_default : Bool?
+  /// 1.4：首个 GOP 头的 time_code / closed_gop；未读到 → None
+  mut gop_timecode : String?
+  mut gop_closed : Bool?
   /// 帧率（表值 × (n+1)/(d+1)，精确有理数；只在序列头有 frame_rate_code 时有）
   mut frame_rate : Rational?
   /// 放弃原因（诊断）
@@ -61,6 +64,8 @@ fn ps_video_default() -> PsVideo {
     chroma: -1,
     progressive: -1,
     matrix_default: None,
+    gop_timecode: None,
+    gop_closed: None,
     frame_rate: None,
     reject: None,
     others: 0L,
@@ -93,6 +98,9 @@ priv struct PsVideoParsed {
   reason : String
   /// 1.3：序列头两个量化矩阵装载标志都为 0（= 默认矩阵）；头不足 / 装载时矩阵体不全 → None
   matrix_default : Bool?
+  /// 1.4：序列扩展之后的首个 GOP 头（与裸流同一助手）；缓冲里还没有 / 坏 → None
+  gop_timecode : String?
+  gop_closed : Bool?
 }
 
 ///|
@@ -112,6 +120,8 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       ext_d: 0,
       reason: "",
       matrix_default: None,
+      gop_timecode: None,
+      gop_closed: None,
     }
   }
   if b[0].to_int() != 0 ||
@@ -130,6 +140,8 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       ext_d: 0,
       reason: "no_sequence_header",
       matrix_default: None,
+      gop_timecode: None,
+      gop_closed: None,
     }
   }
   // 序列头 marker（正文第 6 字节 bit 5）
@@ -146,6 +158,8 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       ext_d: 0,
       reason: "sequence_header_marker",
       matrix_default: None,
+      gop_timecode: None,
+      gop_closed: None,
     }
   }
   let hs = ((b[4].to_int() << 4) | (b[5].to_int() >> 4)) & 0xFFF
@@ -172,6 +186,8 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
         ext_d: 0,
         reason: "",
         matrix_default: None,
+        gop_timecode: None,
+        gop_closed: None,
       }
     }
     let load_non_after = b[75].to_int() & 1
@@ -193,6 +209,8 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       ext_d: 0,
       reason: "",
       matrix_default: None,
+      gop_timecode: None,
+      gop_closed: None,
     }
   }
   if b[ext_at].to_int() != 0 ||
@@ -211,6 +229,8 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       ext_d: 0,
       reason: "no_sequence_extension",
       matrix_default: None,
+      gop_timecode: None,
+      gop_closed: None,
     }
   }
   // identifier 0001 才是 sequence_extension（也是 MPEG-2 的依据）
@@ -227,6 +247,8 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       ext_d: 0,
       reason: "no_sequence_extension",
       matrix_default: None,
+      gop_timecode: None,
+      gop_closed: None,
     }
   }
   // 扩展 marker（正文第 3 字节 bit 0）
@@ -243,6 +265,8 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       ext_d: 0,
       reason: "sequence_extension_marker",
       matrix_default: None,
+      gop_timecode: None,
+      gop_closed: None,
     }
   }
   // 序列头：horizontal 12 / vertical 12 / aspect 4 / frame_rate_code 4 位 → 从 00 00 01 B3 起第 60 位 = b[7] 低 4 位
@@ -274,6 +298,8 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       ext_d: 0,
       reason: "zero_size",
       matrix_default: None,
+      gop_timecode: None,
+      gop_closed: None,
     }
   }
   {
@@ -289,6 +315,15 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
     reason: "",
     // 1.3：与裸 MPEG-2 / GXF / MXF 同一助手读序列头的矩阵装载标志
     matrix_default: mpeg12_matrix_default(b),
+    // 1.4：序列扩展正文止于 ext_at + 9，GOP 头（若有）紧随其后（user_data 可夹在中间，助手会跳过）
+    gop_timecode: match mpeg12_first_gop(b, from=ext_at + 10, end=b.length()) {
+      Some((tc, _)) => Some(tc)
+      None => None
+    },
+    gop_closed: match mpeg12_first_gop(b, from=ext_at + 10, end=b.length()) {
+      Some((_, closed)) => Some(closed)
+      None => None
+    },
   }
 }
 
@@ -361,6 +396,8 @@ async fn ps_video_feed(
     v.chroma = p.chroma
     v.progressive = p.progressive
     v.matrix_default = p.matrix_default
+    v.gop_timecode = p.gop_timecode
+    v.gop_closed = p.gop_closed
     // 帧率：序列头表值 × 扩展倍数（与裸流 m12_facts 同一口径）
     v.frame_rate = match m12_frame_rate(p.fps_code) {
       Some((num, den)) =>
@@ -539,6 +576,9 @@ fn ps_video_track(v : PsVideo, layout : PsLayout) -> Track {
     ref_frames: None,
     // 1.3：序列头量化矩阵装载标志（ps_video_parse 已读）
     matrix_default: v.matrix_default,
+    // 1.4：首个 GOP 头（ps_video_parse 已读）
+    mpeg2_gop_timecode: v.gop_timecode,
+    mpeg2_first_gop_closed: v.gop_closed,
     alternate_group: None,
     stream_size: None,
     default: None,

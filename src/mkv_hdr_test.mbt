@@ -173,7 +173,7 @@ async test "hdr_api1 JSON：锚点十二项各不相同——static_hdr 紧跟 c
     h_el(0x55B9, h_u(1L)) +
     h_anchor_colour()
   let json = hdr_json(h_vtrack(1L, colour))
-  assert_eq(json.contains("\"schema_version\":\"1.3\""), true)
+  assert_eq(json.contains("\"schema_version\":\"1.4\""), true)
   assert_eq(
     json.contains(
       "\"color\":{\"primaries\":9,\"transfer\":16,\"matrix\":9,\"full_range\":false}," +

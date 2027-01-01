@@ -9,8 +9,8 @@ import {
 ----
 
 // tests/corpus/run_regression.mbtx — 本地真实样本回归（显式运行，不进默认 moon test；
-// 1.3：9 份真语料的 AAC 轨经 esds AudioSpecificConfig 解析成功 → codec_id 写 mp4a-40-2（期望表同步）；
-// timecode_mov_qt.mov 的 esds 嵌在 QuickTime 风格 mp4a 条目的 wave 子树里，本库的 esds 走查只扫直接子盒 → 仍写 mp4a（诚实残留）
+// 1.3 起 9 份真语料的 AAC 轨经 esds AudioSpecificConfig 解析成功 → codec_id 写 mp4a-40-2；
+// 1.4：timecode_mov_qt.mov（QuickTime 风格版本 1 条目，esds 嵌在 wave 子盒里）也走通 → 10 份全部 mp4a-40-2
 // 原 run_regression.sh 迁移）。
 //
 // 用法（在仓库根目录执行；policy 文件按官方指南限权，相对路径以 policy 文件所在目录解析）：
@@ -181,7 +181,7 @@ let expected : Array[Exp] = [
     dur: d(88200, 44100),
     tracks: [
       video("avc1", d(25600, 12800)),
-      audio("mp4a", d(89224, 44100)),
+      audio("mp4a-40-2", d(89224, 44100)),
       timecode(d(25600, 12800), 90000, 50, 0, 12800, 512),
     ],
   },

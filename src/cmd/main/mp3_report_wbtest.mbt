@@ -63,11 +63,11 @@ async test "MP3 文本报告与 JSON：自洽的 Info 索引 + ID3v2 + ID3v1；�
     content=(
       #|文件：a.mp3
       #|容器：MP3
-      #|文件大小：41872 字节  容器时长：约 2.612 秒（115200/44100 秒）  总码率：128233 bit/s
+      #|文件大小：41872 字节  容器时长：约 2.612 秒（115200/44100 秒）  总码率：128000 bit/s
       #|音频轨 #1  编码：mp3
       #|  采样率：44100 Hz  声道数：2
       #|  每声道采样数：115200
-      #|  源时长：约 2.612 秒（115200/44100 秒）  播放时长：约 2.612 秒（115200/44100 秒）  码率：127706 bit/s
+      #|  源时长：约 2.612 秒（115200/44100 秒）  播放时长：约 2.612 秒（115200/44100 秒）  码率：128000 bit/s
       #|标签：TIT2 = 标题
       #|标签：TPE1 = artist
       #|标签：ID3v1.TITLE = title1
@@ -84,7 +84,8 @@ async test "MP3 文本报告与 JSON：自洽的 Info 索引 + ID3v2 + ID3v1；�
   assert_true(
     json.contains("\"duration\":{\"units\":115200,\"timescale\":44100}"),
   )
-  assert_true(json.contains("\"bitrate\":127706"))
+  // 1.4：Info 索引 → 首帧头声明码率 128000（容器码率 = 轨码率）
+  assert_true(json.contains("\"bitrate\":128000"))
   assert_true(json.contains("\"key\":\"TIT2\",\"value\":\"标题\""))
   assert_true(json.contains("\"key\":\"ID3v1.TRACK\",\"value\":\"7\""))
 }
@@ -123,11 +124,11 @@ async test "MP3 文本报告：Info 后的 LAME 扩展给了延迟 / 填充—�
     content=(
       #|文件：l.mp3
       #|容器：MP3
-      #|文件大小：41700 字节  容器时长：约 2.612 秒（115200/44100 秒）  总码率：127706 bit/s
+      #|文件大小：41700 字节  容器时长：约 2.612 秒（115200/44100 秒）  总码率：128000 bit/s
       #|音频轨 #1  编码：mp3
       #|  采样率：44100 Hz  声道数：2
       #|  每声道采样数：115200
-      #|  源时长：约 2.612 秒（115200/44100 秒）  播放时长：约 2.567 秒（113220/44100 秒）  码率：127706 bit/s
+      #|  源时长：约 2.612 秒（115200/44100 秒）  播放时长：约 2.567 秒（113220/44100 秒）  码率：128000 bit/s
     ),
   )
   let json = report.to_json_string(indent=0)
@@ -165,7 +166,7 @@ async test "MP3 矛盾索引不采信：593 字节文件声称 Info 100 帧 / 41
   let json = report.to_json_string(indent=0)
   assert_true(json.contains("\"codec\":\"mp3\""))
   assert_false(json.contains("\"units\":115200"))
-  assert_false(json.contains("\"bitrate\":127706"))
+  assert_true(json.contains("\"bitrate\":null"))
   assert_true(json.contains("\"duration\":null"))
 }
 

@@ -323,3 +323,26 @@ fn mxf_essence_mpeg_matrix_default(
     Some(v) => v.matrix_default
   }
 }
+
+///|
+/// 1.4：MPEG-1/2 本质首个元素载荷头里的首个 GOP 头（time_code, closed_gop）；走查不完整 / 没有 → (None, None)
+fn mxf_essence_mpeg_gop(
+  layout : MxfLayout,
+  track_number : Bytes?,
+) -> (String?, Bool?) {
+  if !layout.essence_complete {
+    return (None, None)
+  }
+  let e = match mxf_essence_of(layout, track_number) {
+    None => return (None, None)
+    Some(v) => v
+  }
+  let head = match e.first {
+    None => return (None, None)
+    Some(h) => h
+  }
+  match m12_facts(head) {
+    None => (None, None)
+    Some(v) => (v.mpeg2_gop_timecode, v.mpeg2_first_gop_closed)
+  }
+}

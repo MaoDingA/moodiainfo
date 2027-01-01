@@ -71,12 +71,13 @@ async test "MP3 帧链反例：尾部多 1 字节 / 中途坏头 / 截断末帧 
     a4.bitrate,
     Some(vbr.length().to_int64() * 8L * 44100L / (8L * 1152L)),
   )
-  // 有索引：索引 5 帧 / 2085 字节（与区间一致）→ 索引优先；链不触发（读量与旧一致：头窗 + 第二帧头）
+  // 有索引：索引 5 帧 / 2085 字节（与区间一致）→ 索引优先；链不触发（读量与旧一致：头窗 + 第二帧头）。
+  // 1.4：Xing = VBR → 码率按音频帧字节（2085 − 索引帧 417）× 8 ÷ 源时长，四舍五入 = 102165
   let indexed = mp3_frame(xing=mp3_xing(frames=5L, bytes=2085L)) + mcb_frames(4)
   let r5 = mp3_probe(indexed)
   assert_eq(
     wv_audio(r5).duration,
     Some({ units: 5L * 1152L, timescale: 44100, }),
   )
-  assert_eq(wv_audio(r5).bitrate, Some(2085L * 8L * 44100L / (5L * 1152L)))
+  assert_eq(wv_audio(r5).bitrate, Some(102165L))
 }

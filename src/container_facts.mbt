@@ -166,6 +166,8 @@ fn cf_video(
     cabac: None,
     forced: None,
     bitrate_mode: None,
+    mpeg2_gop_timecode: None,
+    mpeg2_first_gop_closed: None,
   }
 }
 

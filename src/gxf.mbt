@@ -1545,6 +1545,15 @@ fn gxf_report(
             Some(v) => v.matrix_default
             None => None
           },
+          // 1.4：首个 GOP 头（同一 m12_facts 解析）
+          mpeg2_gop_timecode: match seq {
+            Some(v) => v.mpeg2_gop_timecode
+            None => None
+          },
+          mpeg2_first_gop_closed: match seq {
+            Some(v) => v.mpeg2_first_gop_closed
+            None => None
+          },
           alternate_group: None,
           stream_size: None,
           default: None,
@@ -1616,8 +1625,11 @@ fn gxf_report(
         }),
       )
     } else if gxf_is_timecode(t.media_type) {
+      // 1.4（值变化）：GXF 的时间码轨本就是时间码 Data Definition（media_type 8 等），此前归到 data 轨是分类错误；
+      // 现按 timecode 轨报（kind 枚举值早已存在）。旧 Data 轨的 handler 串 "GXF time code track" 不再输出
+      //（TimecodeTrack 没有 handler 字段；起始时间码 / 丢帧 / 包数仍走 timecode_N_* 标签，见下）
       tracks.push(
-        Track::Data({
+        Track::Timecode({
           id: t.number,
           codec: Some("timecode"),
           codec_id: Some(codec_id),
@@ -1626,7 +1638,12 @@ fn gxf_report(
           duration: None,
           playback_duration: None,
           bitrate: None,
-          handler: Some("GXF time code track"),
+          start_frame: None,
+          timescale: None,
+          frame_duration: None,
+          frame_count: None,
+          flags: None,
+          mxf: None,
           created: None,
           modified: None,
         }),

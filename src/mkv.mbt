@@ -3413,6 +3413,8 @@ fn mkv_make_tracks(
           cabac: mkv_cabac(t.grade),
           forced: mkv_flag_bool(t.flag_forced),
           bitrate_mode: None,
+          mpeg2_gop_timecode: None,
+          mpeg2_first_gop_closed: None,
         }),
       )
     } else if t.track_type == 2 {

@@ -29,7 +29,7 @@
 ///     report.to_json_string(),
 ///     content=(
 ///       #|{
-///       #|  "schema_version": "1.3",
+///       #|  "schema_version": "1.4",
 ///       #|  "container": {
 ///       #|    "kind": "isobmff",
 ///       #|    "label": "QuickTime",
@@ -385,6 +385,8 @@ pub extend VideoSampling with ToJson::{to_json}
 ///     cabac: None,
 ///     forced: None,
 ///     bitrate_mode: None,
+///     mpeg2_gop_timecode: None,
+///     mpeg2_first_gop_closed: None,
 ///   }
 ///   inspect(
 ///     ToJson::to_json(v).stringify(),
@@ -434,7 +436,10 @@ pub impl ToJson for VideoTrack with fn to_json(self) {
     // 1.3：PPS 的 entropy_coding_mode_flag / MKV FlagForced / 码率模式，只在有值时输出
     json_opt_bool_key("cabac", self.cabac) +
     json_opt_bool_key("forced", self.forced) +
-    json_opt_str_key("bitrate_mode", self.bitrate_mode),
+    json_opt_str_key("bitrate_mode", self.bitrate_mode) +
+    // 1.4：MPEG-1/2 首个 GOP 头的 time_code / closed_gop，只在有值时输出
+    json_opt_str_key("mpeg2_gop_timecode", self.mpeg2_gop_timecode) +
+    json_opt_bool_key("mpeg2_first_gop_closed", self.mpeg2_first_gop_closed),
   )
 }
 

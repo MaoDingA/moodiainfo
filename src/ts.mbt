@@ -1739,6 +1739,8 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
         default: None,
         forced: None,
         bitrate_mode: None,
+        mpeg2_gop_timecode: None,
+        mpeg2_first_gop_closed: None,
       })
     1 =>
       Track::Audio({

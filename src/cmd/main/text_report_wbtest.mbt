@@ -46,6 +46,8 @@ test "完整音视频报告：精确帧率、色彩、源和播放时长、原�
         cabac: None,
         forced: None,
         bitrate_mode: None,
+        mpeg2_gop_timecode: None,
+        mpeg2_first_gop_closed: None,
       }),
       Audio({
         id: 9,

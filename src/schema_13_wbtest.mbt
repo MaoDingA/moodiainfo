@@ -138,6 +138,8 @@ test "1.3 容器级 bitrate_mode 合成规则" {
     cabac: None,
     forced: None,
     bitrate_mode: Some("vbr"),
+    mpeg2_gop_timecode: None,
+    mpeg2_first_gop_closed: None,
   }
   let a : AudioTrack = {
     id: 2,

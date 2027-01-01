@@ -3819,6 +3819,15 @@ fn mxf_report(
                         layout,
                         tr.track_number,
                       ),
+                      // 1.4：首个 GOP 头（同一 m12_facts 解析）
+                      mpeg2_gop_timecode: mxf_essence_mpeg_gop(
+                        layout,
+                        tr.track_number,
+                      ).0,
+                      mpeg2_first_gop_closed: mxf_essence_mpeg_gop(
+                        layout,
+                        tr.track_number,
+                      ).1,
                       alternate_group: None,
                       stream_size: None,
                       default: None,

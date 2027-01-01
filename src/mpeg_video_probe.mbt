@@ -24,6 +24,69 @@ fn m12_frame_rate(code : Int32) -> (Int64, Int64)? {
 }
 
 ///|
+/// MPEG-1/2 视频码流从 `from` 起有界扫**首个** group_start_code（00 00 01 B8）：先遇到图像起始码 00 / 序列结束码 B7 / 扫到窗口尾 → None。
+/// 读其后 4 字节，按 **MPEG-1 布局**：drop_frame_flag(1) time_code_hours(5) time_code_minutes(6) marker_bit(1)=1 time_code_seconds(6)
+/// time_code_pictures(6) closed_gop_flag(1) broken_link_flag(1)（ffmpeg 写 MPEG-2 时也用这套位序）。marker ≠ 1、时 / 分 / 秒越界、
+/// 字节不足 → None。帧号按 pictures 原值（drop_frame=1 的 30 fps 丢帧换算本库语料没有，不实现）。裸流 / MXF / GXF / PS 共用（1.4 的两个键）。
+fn mpeg12_first_gop(
+  head : Bytes,
+  from~ : Int32,
+  end~ : Int32,
+) -> (String, Bool)? {
+  let n = if end < head.length() { end } else { head.length() }
+  let mut i = from
+  while i + 4 <= n {
+    let code = start_code_at(head, at=i, n~)
+    if code == 0xB8 {
+      if i + 8 > n {
+        return None
+      }
+      let base = (i + 4) * 8
+      let hh = bits_be(head, bit=base + 1, n=5).to_int()
+      let mm = bits_be(head, bit=base + 6, n=6).to_int()
+      let marker = bits_be(head, bit=base + 12, n=1).to_int()
+      let ss = bits_be(head, bit=base + 13, n=6).to_int()
+      let pic = bits_be(head, bit=base + 19, n=6).to_int()
+      let closed = bits_be(head, bit=base + 25, n=1).to_int()
+      if marker != 1 || hh > 23 || mm > 59 || ss > 59 {
+        return None
+      }
+      return Some(
+        (
+          mpeg12_tc2(hh) +
+          ":" +
+          mpeg12_tc2(mm) +
+          ":" +
+          mpeg12_tc2(ss) +
+          ":" +
+          mpeg12_tc2(pic),
+          closed == 1,
+        ),
+      )
+    }
+    if code == 0x00 || code == 0xB7 {
+      return None
+    }
+    let next = next_start_code(head, from=i + 4, limit=n)
+    if next >= n {
+      return None
+    }
+    i = next
+  }
+  None
+}
+
+///|
+/// 两位零填充（time_code 的时 / 分 / 秒 / 帧）
+fn mpeg12_tc2(v : Int32) -> String {
+  if v < 10 {
+    "0" + v.to_string()
+  } else {
+    v.to_string()
+  }
+}
+
+///|
 /// 序列头（起点就是 00 00 01 B3）的两个量化矩阵装载标志：+11 的 bit1 intra、bit0 非 intra（intra 装载时非 intra 在 +75 最低位）；
 /// 两个都为 0 → Some(true)（默认矩阵），任一为 1 → Some(false)；头不足 12 字节或 intra 装载时矩阵体不完整（after < 0）→ None。
 /// 裸 MPEG-2 / GXF / MXF / PS 视频共用（1.3 的 matrix_default）。
@@ -64,6 +127,8 @@ fn m12_facts(head : Bytes) -> VideoTrack? {
     Some(v) => v
     None => return None
   }
+  // 1.4：矩阵之后（序列扩展再之后）的首个 GOP 头；没有 / 坏 → None，不影响其它事实
+  let first_gop = mpeg12_first_gop(head, from=after, end=n)
   let mut width = hs
   let mut height = vs
   let mut codec = "mpeg1video"
@@ -137,6 +202,14 @@ fn m12_facts(head : Bytes) -> VideoTrack? {
     level,
     tier: None,
     matrix_default: Some(matrix_default),
+    mpeg2_gop_timecode: match first_gop {
+      Some((tc, _)) => Some(tc)
+      None => None
+    },
+    mpeg2_first_gop_closed: match first_gop {
+      Some((_, closed)) => Some(closed)
+      None => None
+    },
   })
 }
 

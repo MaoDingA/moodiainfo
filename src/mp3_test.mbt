@@ -235,24 +235,23 @@ async test "MP3 CBR 带 Info 索引：索引帧数 / 字节数与音频区间自
   assert_eq(a.bit_depth, None)
   assert_eq(a.duration, Some({ units: 115200, timescale: 44100, }))
   assert_eq(a.playback_duration, Some({ units: 115200, timescale: 44100, }))
-  // 码率 = 索引字节数 × 8 ÷ 时长
-  assert_eq(a.bitrate, Some(41700L * 8L * 44100L / 115200L))
+  // 1.4 码率：Info 索引 = CBR 带 → 首帧头声明码率（不是索引字节 ÷ 时长的 127706）；容器码率 = 轨码率
+  assert_eq(a.bitrate, Some(128000L))
+  assert_eq(report.bitrate, Some(128000L))
   assert_eq(report.duration, Some({ units: 115200, timescale: 44100, }))
-  assert_eq(
-    report.bitrate,
-    Some(data.length().to_int64() * 8L * 44100L / 115200L),
-  )
+  // 1.4：单轨带索引 → 容器码率 = 轨码率（声明值），不再按整文件 × 8 ÷ 时长
+  assert_eq(report.bitrate, Some(128000L))
   assert_eq(report.tags.length(), 0)
   assert_eq(report.tracks.length(), 1)
   assert_eq(
     report.to_json_string(indent=0),
-    "{\"schema_version\":\"1.3\",\"container\":{\"kind\":\"mpeg_audio\",\"label\":\"MP3\"}," +
+    "{\"schema_version\":\"1.4\",\"container\":{\"kind\":\"mpeg_audio\",\"label\":\"MP3\"}," +
     "\"file_size\":\{data.length()}," +
-    "\"duration\":{\"units\":115200,\"timescale\":44100},\"bitrate\":\{data.length().to_int64() * 8L * 44100L / 115200L}," +
+    "\"duration\":{\"units\":115200,\"timescale\":44100},\"bitrate\":128000," +
     "\"profile\":null,\"is_streamable\":null,\"created\":null,\"modified\":null," +
     "\"tags\":[],\"tracks\":[{\"kind\":\"audio\",\"id\":1,\"codec\":\"mp3\",\"codec_id\":null,\"title\":null,\"language\":null," +
     "\"duration\":{\"units\":115200,\"timescale\":44100},\"playback_duration\":{\"units\":115200,\"timescale\":44100}," +
-    "\"bitrate\":\{41700L * 8L * 44100L / 115200L},\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":44100,\"bit_depth\":null,\"samples\":115200,\"mp3_version\":1,\"mp3_layer\":3,\"samples_per_frame\":1152,\"bitrate_mode\":\"cbr\"}],\"chapters\":[],\"bitrate_mode\":\"cbr\"}",
+    "\"bitrate\":128000,\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":44100,\"bit_depth\":null,\"samples\":115200,\"mp3_version\":1,\"mp3_layer\":3,\"samples_per_frame\":1152,\"bitrate_mode\":\"cbr\"}],\"chapters\":[],\"bitrate_mode\":\"cbr\"}",
   )
 }
 
@@ -358,14 +357,17 @@ async test "MP3 VBR 带 Xing 索引（含 TOC）；VBRI 索引在帧起点 +36�
   let report = mp3_probe(data)
   let a = wv_audio(report)
   assert_eq(a.duration, Some({ units: 230400, timescale: 44100, }))
-  assert_eq(a.bitrate, Some(83400L * 8L * 44100L / 230400L))
+  // 1.4 码率（Xing = VBR）：音频帧字节（索引字节数 − 索引帧 417）× 8 ÷ 源时长，四舍五入 = 127068
+  assert_eq(a.bitrate, Some(127068L))
+  assert_eq(report.bitrate, Some(127068L))
   // VBRI：300 帧 × 417 = 125100
   let vbri = mp3_vbri(frames=300L, bytes=125100L)
   let data = mp3_stream(mp3_frame(vbri~), frames=300L)
   let report = mp3_probe(data)
   let a = wv_audio(report)
   assert_eq(a.duration, Some({ units: 345600, timescale: 44100, }))
-  assert_eq(a.bitrate, Some(125100L * 8L * 44100L / 345600L))
+  // 1.4：VBRI = VBR → (125100 − 417) × 8 × 44100 ÷ 345600 四舍五入 = 127281
+  assert_eq(a.bitrate, Some(127281L))
   // 单声道：边信息 17 字节，Xing 在 21；50 帧 × 417 = 20850
   let data = mp3_stream(
     mp3_frame(xing=mp3_xing(frames=50L, bytes=20850L), mono=true),
@@ -375,7 +377,7 @@ async test "MP3 VBR 带 Xing 索引（含 TOC）；VBRI 索引在帧起点 +36�
   let a = wv_audio(report)
   assert_eq(a.channels, Some(1))
   assert_eq(a.duration, Some({ units: 57600, timescale: 44100, }))
-  assert_eq(a.bitrate, Some(20850L * 8L * 44100L / 57600L))
+  assert_eq(a.bitrate, Some(125152L)) // 1.4：VBR 公式（20850 − 417）
   // 索引窗口不越过首帧：第二帧里放一个「Xing」不算首帧索引
   let second_xing = mp3_header() +
     Bytes::make(32, b'\x00') +
@@ -816,7 +818,8 @@ async test "Xing 可选字段：按 flags 必须整段落在首帧内（TOC 截�
   let report = mp3_probe(data)
   assert_eq(wv_audio(report).sample_rate, Some(8000))
   assert_eq(wv_audio(report).duration, Some({ units: 28800, timescale: 8000, }))
-  assert_eq(wv_audio(report).bitrate, Some(3600L * 8L * 8000L / 28800L))
+  // 1.4：音频帧字节 = 3600 − 72（索引帧）→ 3528 × 8 × 8000 ÷ 28800 = 7840
+  assert_eq(wv_audio(report).bitrate, Some(7840L))
   // 显式 0 字节（flags 3、bytes 0）是矛盾：不采信；未给字节数（flags 1）只核帧数容量：采信，码率留空
   let zero = mp3_xing_flags(flags=3L, frames=50L, bytes=0L)
   let report = mp3_probe(mp3_tiny_stream(mp3_tiny_frame(xing=zero), frames=50L))
@@ -831,7 +834,7 @@ async test "Xing 可选字段：按 flags 必须整段落在首帧内（TOC 截�
   let q = mp3_xing_flags(flags=11L, frames=50L, bytes=3600L, with_quality=true)
   let report = mp3_probe(mp3_tiny_stream(mp3_tiny_frame(xing=q), frames=50L))
   // 3600 字节 × 8 ÷ 3.6 秒 = 8000 bit/s
-  assert_eq(wv_audio(report).bitrate, Some(8000))
+  assert_eq(wv_audio(report).bitrate, Some(7840)) // 1.4：VBR 公式（3600 − 72）
   let q2 = mp3_xing_flags(flags=9L, frames=50L, with_quality=true)
   let report = mp3_probe(mp3_tiny_stream(mp3_tiny_frame(xing=q2), frames=50L))
   assert_eq(wv_audio(report).duration, Some({ units: 28800, timescale: 8000, }))
@@ -972,8 +975,8 @@ async test "LAME 扩展的编码器延迟 / 填充：只认已知编码器前缀
   let a = wv_audio(report)
   assert_eq(a.duration, Some({ units: 2304, timescale: 44100, }))
   assert_eq(a.playback_duration, Some({ units: 324, timescale: 44100, }))
-  // 码率依据不变：索引字节数 × 8 ÷ 源时长（延迟 / 填充的字节也在流里）
-  assert_eq(a.bitrate, Some(834L * 8L * 44100L / 2304L))
+  // 1.4：Info 索引 → 声明码率 128000（源时长不变；延迟 / 填充只影响播放时长）
+  assert_eq(a.bitrate, Some(128000L))
   // 总时长（容器层）按契约不变 = 源时长
   assert_eq(report.duration, Some({ units: 2304, timescale: 44100, }))
   assert_eq(wv_tags(report), [("ID3v1.TITLE", "t")])

@@ -44,6 +44,9 @@ fn nf_video() -> @moodiainfo.VideoTrack {
     cabac: Some(true),
     forced: Some(false),
     bitrate_mode: Some("vbr"),
+    // schema 1.4 的两个可选键不在本夹具的「全部有值」范围内：按缺证给 None
+    mpeg2_gop_timecode: None,
+    mpeg2_first_gop_closed: None,
   }
 }
 

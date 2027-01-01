@@ -368,9 +368,16 @@ async test "GXF 三轨：视频 0 MPEG-2 625（25 fps 隔行、nl16 36 → 576 �
   // 源时长 = UMF 媒体描述 mark in→out（100 场）按材料场钟（50 场 / 秒）换算；PCM 码率 = 48000 × 1 × 16
   assert_eq(a.duration, Some({ units: 100, timescale: 50, }))
   assert_eq(a.bitrate, Some(768000L))
-  guard r.tracks[2] is @moodiainfo.Track::Data(tc) else {
-    fail("轨 2 不是 data")
+  // 1.4：GXF 时间码轨按 timecode 报（此前误归 data）
+  guard r.tracks[2] is @moodiainfo.Track::Timecode(tc) else {
+    fail("轨 2 不是 timecode")
   }
+  assert_eq(tc.start_frame, None)
+  assert_eq(tc.timescale, None)
+  // JSON 的 kind 值随之为 timecode（此前是 data）；不再有 handler 键
+  let tj = r.to_json_string(indent=0)
+  assert_true(tj.contains("\"kind\":\"timecode\""), msg=tj)
+  assert_false(tj.contains("GXF time code track"), msg=tj)
   assert_eq(tc.id, 2)
   assert_eq(tc.codec, Some("timecode"))
   assert_eq(tc.codec_id, Some("media_type 8"))
@@ -410,7 +417,7 @@ async test "GXF 三轨：视频 0 MPEG-2 625（25 fps 隔行、nl16 36 → 576 �
     "map 1, flt 0, umf 1, media 5, reserved 1, eos 1, packets 9",
   )
   let j = r.to_json_string()
-  assert_true(j.contains("\"schema_version\": \"1.3\""), msg=j)
+  assert_true(j.contains("\"schema_version\": \"1.4\""), msg=j)
   assert_true(j.contains("\"kind\": \"gxf\""), msg=j)
   assert_true(j.contains("\"codec\": \"pcm_s16le\""), msg=j)
 }
@@ -855,8 +862,9 @@ async test "GXF 轨描述有效性三例：零长描述 → 拒（empty_track 1�
     gt_pkt(0xFB, b""),
   )
   assert_eq(null_last.tracks.length(), 1)
-  guard null_last.tracks[0] is @moodiainfo.Track::Data(d) else {
-    fail("应为 data")
+  // 1.4：GXF 时间码轨按 timecode 报（此前误归 data）
+  guard null_last.tracks[0] is @moodiainfo.Track::Timecode(d) else {
+    fail("应为 timecode")
   }
   assert_eq(d.title, None)
   assert_false(

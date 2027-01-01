@@ -319,12 +319,26 @@ fn mp4a_parse_esds(b : Bytes, oti_out~ : Mp4aOtiRef? = None) -> (Int32, Int32)? 
 ///|
 /// 音频条目（mp4a）子盒区 [start, end) 里走完整条子盒链找 esds（mp4_aac2 口径）：任一子盒头非法 / 嵌套 size=0 / 声明越条目尾
 ///（不论类型）→ 链走不完 → esds_bad；第二张 esds（不论字节异同）→ esds_bad；esds 体超过 mp4a_esds_cap → esds_bad、不拷贝；
-/// 第一张 esds 解析成功 → aac_rate / aac_channels（-1 = 无）。esds_bad 时组装处一律不借
+/// 第一张 esds 解析成功 → aac_rate / aac_channels（-1 = 无）。esds_bad 时组装处一律不借。
+/// 1.4：QuickTime 风格条目把 esds 放在 `wave` 子盒里（wave > frma / mp4a / esds）：遇 wave 进入其体内按同一口径再走一层
+///（深度上限 2：wave 里再嵌 wave 不进、按 size 跳过）；子链同样须恰好到 wave 尾。普通 ISO 布局没有 wave → 零影响
 fn iso_parse_entry_esds(
   data : Bytes,
   start : Int32,
   end : Int32,
   info : MdiaInfo,
+) -> Unit {
+  iso_esds_walk(data, start, end, info, depth=0)
+}
+
+///|
+/// 同上，`depth` = 当前在第几层（0 = 条目直接子盒；1 = wave 体内；≥ 2 不再进 wave）
+fn iso_esds_walk(
+  data : Bytes,
+  start : Int32,
+  end : Int32,
+  info : MdiaInfo,
+  depth~ : Int32,
 ) -> Unit {
   let end64 = end.to_int64()
   let mut cp = start
@@ -332,6 +346,7 @@ fn iso_parse_entry_esds(
     let sz_field = iso_uint(data, cp, 4)
     let typ = iso_fourcc(data, cp + 4)
     let is_esds = typ == "esds"
+    let is_wave = typ == "wave" && depth < 2
     match iso_box_header(data, cp, length=end64) {
       None => {
         info.esds_bad = true
@@ -387,6 +402,15 @@ fn iso_parse_entry_esds(
                 }
               }
             }
+          } else if is_wave {
+            // QuickTime：进 wave 体内按同一口径走一层（esds_seen / esds_bad 共用同一 info，第二张不论在内在外都算重复）
+            iso_esds_walk(
+              data,
+              cp + hdr.to_int(),
+              cend.to_int(),
+              info,
+              depth=depth + 1,
+            )
           }
           cp = cend.to_int()
         }

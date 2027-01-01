@@ -16,7 +16,10 @@
 /// 1.3（加法，口径同 1.1 / 1.2，缺证省略键）：码流层与 Matroska 容器层事实——音频轨 `aac_object_type`（AudioSpecificConfig 的 audioObjectType）/ `sbr`（显式 SBR 标志）/
 /// `bitrate_mode`（"cbr" / "vbr"）/ `encoder`（MPEG 音频 LAME 扩展的编码器串）；视频轨 `cabac`（PPS 的 entropy_coding_mode_flag）/ `forced`（MKV FlagForced）/ `bitrate_mode`；
 /// Report 的 `container_version`（MKV / WebM 的 EBML DocTypeVersion、CAF 文件头的版本；Container 是带载荷的枚举，版本放 Report 级）；`stream_size` / `default` 复用 1.2。既有键名与语义一字不变。
-pub let schema_version : String = "1.3"
+/// 1.4（加法，口径同 1.1–1.3，缺证省略键）：视频轨 `mpeg2_gop_timecode`（MPEG-1/2 码流首个 GOP 头的 time_code，`HH:MM:SS:FF`）/
+/// `mpeg2_first_gop_closed`（首个 GOP 头的 closed_gop）；裸流 / MXF / GXF / PS 同一解析。既有键名与语义一字不变；
+/// 值变化说明：GXF 的时间码轨 `kind` 由 `data` 改为 `timecode`（它本来就是时间码 Data Definition，此前归错类；0.x 语义修正，非加法）。
+pub let schema_version : String = "1.4"
 
 ///|
 /// 一个文件的读取结果：容器、文件级的事实、标签、轨道、章节。
@@ -199,6 +202,11 @@ pub(all) struct VideoTrack {
   forced : Bool?
   /// 1.3：码率模式 "cbr" / "vbr"：ISO BMFF 按 stsz 齐次（恒定 → cbr、变化 → vbr）与 esds 声明（maxBitrate 与 avgBitrate 相等 → cbr、不等 → vbr）；不可判不给
   bitrate_mode : String?
+  /// 1.4（可选，缺证省略键）：MPEG-1/2 视频码流**首个** GOP 头（group_start_code 0xB8）的 time_code，按 MPEG-1 布局解出后格式化 `HH:MM:SS:FF`
+  /// （本库语料 drop_frame_flag 均为 0，帧号按 pic 原值）；没有 GOP / marker 位不为 1 / 窗口尾都不给
+  mpeg2_gop_timecode : String?
+  /// 1.4：首个 GOP 头的 closed_gop_flag（1 = Closed）；没有 GOP 不给
+  mpeg2_first_gop_closed : Bool?
 }
 
 ///|
