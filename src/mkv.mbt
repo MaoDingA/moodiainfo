@@ -3473,7 +3473,8 @@ fn mkv_make_tracks(
           codec_id,
           title,
           language,
-          duration: None,
+          // 字幕轨时长 = 末块时间戳 + 末块 BlockDuration − 首块时间戳（Cluster 载荷事实完整时才有）
+          duration: mkv_payload_duration(t, payload_ok~),
           playback_duration: None,
           bitrate: mkv_track_bitrate(t, all=ts, bps_decls~, tags_truncated~),
           created: None,

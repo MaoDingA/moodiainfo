@@ -48,6 +48,10 @@ let mkv_id_block_group : Int32 = 0xA0
 let mkv_id_block : Int32 = 0xA1
 
 ///|
+/// BlockGroup > BlockDuration：本块覆盖的显示时长（单位 TimestampScale；字幕轨的 cue 显示时长只在这里）。
+let mkv_id_block_duration : Int32 = 0x9B
+
+///|
 /// 一条轨的 Cluster 载荷累计（私有；只在 TrackEntry 已存在时随轨保存）。
 priv struct MkvTrackPayload {
   /// 块数
@@ -73,6 +77,9 @@ priv struct MkvTrackPayload {
   /// 首块帧数据长度（-1 未记）与「所有块帧数据等长」（有不等即 false）
   mut first_size : Int64
   mut uniform_size : Bool
+  /// 末块（显示时间戳最大的块）自带的 BlockDuration（纳秒，Cluster > BlockGroup 的子元素，按 TimestampScale 换算；
+  /// SimpleBlock 与没写 BlockDuration 的块为 None）。字幕轨的时长靠它：末 cue 的显示时长只在 BlockDuration 里。
+  mut last_block_duration_ns : Int64?
 }
 
 ///|
@@ -92,6 +99,7 @@ fn mkv_payload_default() -> MkvTrackPayload {
     first_keyframe: None,
     first_size: -1L,
     uniform_size: true,
+    last_block_duration_ns: None,
   }
 }
 
@@ -120,6 +128,7 @@ fn mkv_payload_add(
   laced~ : Bool,
   data~ : BytesView,
   keyframe~ : Bool?,
+  block_duration_ns~ : Int64? = None,
 ) -> Unit {
   x.count = x.count + 1L
   x.bytes = x.bytes + data.length().to_int64()
@@ -159,6 +168,10 @@ fn mkv_payload_add(
         }
       }
       // 流式事实：min / max / 锚点 gcd（差值按绝对值，时间戳非负但锚点可能更大）
+      // 末块自带的 BlockDuration 只跟显示时间戳最大的块走：新块追平或超过 ts_max 就换成它的（没带 → None）
+      if x.ts_count == 0L || ns >= x.ts_max {
+        x.last_block_duration_ns = block_duration_ns
+      }
       if x.ts_count == 0L {
         x.ts_min = ns
         x.ts_max = ns
@@ -357,7 +370,10 @@ fn mkv_parse_cluster(
         None => p.payload_complete = false
       }
     } else if id == mkv_id_block_group {
+      // BlockDuration（ID 0x9B，单位 TimestampScale）与 Block 在组内顺序任意：先扫一遍收齐，再在 Block 处入账
       let mut r = bs
+      let mut block_at : (Int32, Int32)? = None
+      let mut duration_ns : Int64? = None
       while r + 2 <= be {
         guard mkv_child(data, r, end=be) is Some((cid, cbs, cbe, _, cok)) else {
           break
@@ -366,6 +382,21 @@ fn mkv_parse_cluster(
           break
         }
         if cid == mkv_id_block && cok {
+          block_at = Some((cbs, cbe))
+        } else if cid == mkv_id_block_duration && cok {
+          if cbe > cbs &&
+            cbe - cbs <= 8 &&
+            mkv_uint(data, cbs, cbe) is Some(v) &&
+            scale > 0L &&
+            v <= 9223372036854775807L / scale {
+            duration_ns = Some(v * scale)
+          }
+        }
+        r = cbe
+      }
+      match block_at {
+        None => ()
+        Some((cbs, cbe)) =>
           match mkv_parse_block_head(data, cbs, cbe, simple=false) {
             Some((track, rel, _, _, data_at)) => {
               let abs = match ts_ns {
@@ -386,13 +417,12 @@ fn mkv_parse_cluster(
                     laced=false,
                     data=data[data_at:cbe],
                     keyframe=None,
+                    block_duration_ns=duration_ns,
                   )
               }
             }
             None => p.payload_complete = false
           }
-        }
-        r = cbe
       }
     }
     pos = be
@@ -400,9 +430,10 @@ fn mkv_parse_cluster(
 }
 
 ///|
-/// 这条轨要不要读 Cluster 体：轨号有效且是视频 / 音频（字幕 / 数据轨的载荷事实本段不出）。
+/// 这条轨要不要读 Cluster 体：轨号有效且是视频 / 音频 / 字幕轨（字幕轨只为取末块 BlockDuration 给时长；
+/// 数据轨的载荷事实不出）。字幕块不参与采样 / 码率（块很小，按帧字节算码率没有意义，装配处不给）。
 fn mkv_track_wants_payload(t : MkvTrack) -> Bool {
-  t.number > 0 && (t.track_type == 1 || t.track_type == 2)
+  t.number > 0 && (t.track_type == 1 || t.track_type == 2 || t.track_type == 17)
 }
 
 ///|
@@ -423,6 +454,18 @@ fn mkv_wants_payload(p : MkvPlan) -> Bool {
 /// 纳秒时长：末显示时间戳 − 首显示时间戳 + 一个间隔；间隔只认精确证明的唯一间隔（mkv_payload_interval_ns，
 /// 与集合溢出无关），不唯一时退回轨声明的可信 DefaultDuration；都没有 → None。
 fn mkv_payload_duration_ns(x : MkvTrackPayload, default_ns~ : Int64?) -> Int64? {
+  // 末块自带 BlockDuration（字幕轨的常态）：时长 = 跨度 + 末块显示时长，不依赖间隔唯一
+  match x.last_block_duration_ns {
+    Some(d) =>
+      if x.ts_count >= 1L &&
+        d > 0L &&
+        x.ts_max - x.ts_min <= 9223372036854775807L - d {
+        return Some(x.ts_max - x.ts_min + d)
+      } else {
+        return None
+      }
+    None => ()
+  }
   if x.ts_count < 2L {
     return None
   }
