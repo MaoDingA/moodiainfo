@@ -4,13 +4,16 @@
 /// 全部来自各解析器已读事实：`ac3_acmod` / `ac3_lfeon` / `ac3_bsid`（AC-3 / E-AC-3 同步帧头原值）、`mp3_version` / `mp3_layer`（MPEG 音频帧头原值）、
 /// `aac_profile`（ADTS 的 profile 字段：0 Main / 1 LC / 2 SSR）、`samples_per_frame`（只对帧长恒定的编码：AC-3 块数 × 256、MPEG 音频按版本 / 层表、AAC 1024；Opus 不给）、
 /// `block_align`（WAV fmt 块）、`ref_frames`（AVC SPS 的 max_num_ref_frames）、`matrix_default`（MPEG-2 序列头两个量化矩阵装载标志都为 0）。既有键名与语义一字不变。
+/// 1.2（加法，口径同 1.1，缺证省略键）：ISO BMFF 容器层事实——轨道的 `default`（tkhd flags 的 enabled ∧ in_movie）、`alternate_group`（tkhd 的 alternate_group，0 不给）、
+/// `stream_size`（该轨完整样本载荷字节数；分片轨取分片载荷）；容器级的 `header_size`（首个 mdat 盒之前的字节）/ `data_size`（唯一的 mdat 盒整盒字节，含盒头；分片文件不给）/
+/// `footer_size`（末 mdat 载荷之后的字节；分片文件不给）/ `stream_size`（文件大小减全部 mdat 载荷）。只对顶层盒走查恰好到文件尾且无盒声明越界的文件给。
 /// 1.0（冻结）：新增 `Report.is_streamable`（流式布局）、`Report.created` / `Report.modified` 与各轨的 `created` / `modified`（Unix 秒）、
 /// `Report.profile`（容器 profile）、视频轨 `profile` / `level` / `tier`（编码档位），全部缺省 null；
 /// 0.5 的 `AudioTrack.samples`、`VideoTrack.sampling`、0.4 的 `static_hdr` 等键名与语义一字不变。
 /// 0.5（audio_samples1 + mp4_timing1 同版合流）：音频轨新增 `samples`（每声道源采样数，Int64，缺省 null）；
 /// 视频轨新增可选嵌套对象 `sampling`（解码样本数 / 解码间隔是否固定 / 最后一个解码采样的 stts 间隔；三项各自缺证各自 null，都没有时整个是 null）。
 /// 0.4（mkv_hdr_joint1）：视频轨新增 `static_hdr`（MKV 的 MaxCLL / MaxFALL / MasteringMetadata 原值，缺省 null）；0.3 的时间码结构与其它键不变。
-pub let schema_version : String = "1.1"
+pub let schema_version : String = "1.2"
 
 ///|
 /// 一个文件的读取结果：容器、文件级的事实、标签、轨道、章节。
@@ -45,6 +48,14 @@ pub(all) struct Report {
   tracks : Array[Track]
   /// 章节，按开始时间排。
   chapters : Array[Chapter]
+  /// 1.2（可选，缺证省略键）：ISO BMFF 首个 mdat 盒（含盒头）之前的字节数；没有 mdat 或顶层盒走查未恰好到文件尾时不给
+  header_size : Int64?
+  /// 1.2：ISO BMFF 唯一 mdat 盒的整盒字节数（含盒头）；没有 mdat、多个 mdat、分片文件或走查不完整时不给
+  data_size : Int64?
+  /// 1.2：ISO BMFF 末 mdat 载荷之后的字节数；没有 mdat、多个 mdat、分片文件或走查不完整时不给
+  footer_size : Int64?
+  /// 1.2：文件大小减全部 mdat 载荷字节；顶层盒走查未恰好到文件尾时不给
+  stream_size : Int64?
 }
 
 ///|
@@ -169,6 +180,12 @@ pub(all) struct VideoTrack {
   ref_frames : Int32?
   /// 1.1：MPEG-2 序列头的两个量化矩阵装载标志都为 0（即使用默认矩阵）
   matrix_default : Bool?
+  /// 1.2（可选，缺证省略键）：ISO BMFF 的 tkhd flags：track_enabled 且 track_in_movie 为 true；两者任一为假为 false。
+  default : Bool?
+  /// 1.2：ISO BMFF 的 tkhd alternate_group 原值（0 = 不分组，不给）
+  alternate_group : Int32?
+  /// 1.2：这条轨的完整样本载荷字节数（ISO BMFF 渐进式轨按 stbl 索引、分片轨按分片载荷）
+  stream_size : Int64?
 }
 
 ///|
@@ -204,6 +221,12 @@ pub(all) struct AudioTrack {
   created : Int64?
   /// 这条轨的修改时间，Unix 秒（UTC）：ISO BMFF 取 `tkhd` 的 modification_time。没写是 `None`。
   modified : Int64?
+  /// 1.2（可选，缺证省略键）：ISO BMFF 的 tkhd flags：track_enabled 且 track_in_movie 为 true；两者任一为假为 false。
+  default : Bool?
+  /// 1.2：ISO BMFF 的 tkhd alternate_group 原值（0 = 不分组，不给）
+  alternate_group : Int32?
+  /// 1.2：这条轨的完整样本载荷字节数（ISO BMFF 渐进式轨按 stbl 索引、分片轨按分片载荷）
+  stream_size : Int64?
   /// 1.1（以下全部可选，缺证省略键）：AC-3 / E-AC-3 的声道模式 acmod 原值（0..7）
   ac3_acmod : Int32?
   /// AC-3 / E-AC-3 有无 LFE 声道

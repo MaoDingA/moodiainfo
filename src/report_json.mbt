@@ -18,12 +18,16 @@
 ///     tags: [],
 ///     tracks: [],
 ///     chapters: [],
+///     header_size: None,
+///     data_size: None,
+///     footer_size: None,
+///     stream_size: None,
 ///   }
 ///   inspect(
 ///     report.to_json_string(),
 ///     content=(
 ///       #|{
-///       #|  "schema_version": "1.1",
+///       #|  "schema_version": "1.2",
 ///       #|  "container": {
 ///       #|    "kind": "isobmff",
 ///       #|    "label": "QuickTime",
@@ -50,21 +54,28 @@ pub fn Report::to_json_string(self : Report, indent~ : Int32 = 2) -> String {
 
 ///|
 pub impl ToJson for Report with fn to_json(self) {
-  json_object([
-    ("schema_version", @json.Json::string(schema_version)),
-    ("container", ToJson::to_json(self.container)),
-    ("file_size", json_int64(self.file_size)),
-    ("duration", json_opt(self.duration)),
-    ("bitrate", json_opt_i64(self.bitrate)),
-    // 1.0 新增的四个容器级键紧跟码率：profile / is_streamable / created / modified，缺证写 null
-    ("profile", json_opt(self.profile)),
-    ("is_streamable", json_opt(self.is_streamable)),
-    ("created", json_opt_i64(self.created)),
-    ("modified", json_opt_i64(self.modified)),
-    ("tags", json_array(self.tags)),
-    ("tracks", json_array(self.tracks)),
-    ("chapters", json_array(self.chapters)),
-  ])
+  json_object(
+    [
+      ("schema_version", @json.Json::string(schema_version)),
+      ("container", ToJson::to_json(self.container)),
+      ("file_size", json_int64(self.file_size)),
+      ("duration", json_opt(self.duration)),
+      ("bitrate", json_opt_i64(self.bitrate)),
+      // 1.0 新增的四个容器级键紧跟码率：profile / is_streamable / created / modified，缺证写 null
+      ("profile", json_opt(self.profile)),
+      ("is_streamable", json_opt(self.is_streamable)),
+      ("created", json_opt_i64(self.created)),
+      ("modified", json_opt_i64(self.modified)),
+      ("tags", json_array(self.tags)),
+      ("tracks", json_array(self.tracks)),
+      ("chapters", json_array(self.chapters)),
+    ] +
+    // 1.2：ISO BMFF 容器级四个尺寸，只在有值时输出（缺证省略键）
+    json_opt_i64_key("header_size", self.header_size) +
+    json_opt_i64_key("data_size", self.data_size) +
+    json_opt_i64_key("footer_size", self.footer_size) +
+    json_opt_i64_key("stream_size", self.stream_size),
+  )
 }
 
 ///|
@@ -362,6 +373,9 @@ pub extend VideoSampling with ToJson::{to_json}
 ///     modified: None,
 ///     ref_frames: None,
 ///     matrix_default: None,
+///     default: None,
+///     alternate_group: None,
+///     stream_size: None,
 ///   }
 ///   inspect(
 ///     ToJson::to_json(v).stringify(),
@@ -403,7 +417,11 @@ pub impl ToJson for VideoTrack with fn to_json(self) {
     ] +
     // 1.1：只在有值时输出（缺证省略键）
     json_opt_i32_key("ref_frames", self.ref_frames) +
-    json_opt_bool_key("matrix_default", self.matrix_default),
+    json_opt_bool_key("matrix_default", self.matrix_default) +
+    // 1.2：ISO BMFF 的 tkhd flags / alternate_group 与该轨载荷字节，只在有值时输出
+    json_opt_bool_key("default", self.default) +
+    json_opt_i32_key("alternate_group", self.alternate_group) +
+    json_opt_i64_key("stream_size", self.stream_size),
   )
 }
 
@@ -440,6 +458,9 @@ pub extend VideoTrack with ToJson::{to_json}
 ///     aac_profile: None,
 ///     samples_per_frame: None,
 ///     block_align: None,
+///     default: None,
+///     alternate_group: None,
+///     stream_size: None,
 ///   }
 ///   inspect(
 ///     ToJson::to_json(a).stringify(),
@@ -482,7 +503,11 @@ pub impl ToJson for AudioTrack with fn to_json(self) {
     json_opt_i32_key("mp3_layer", self.mp3_layer) +
     json_opt_i32_key("aac_profile", self.aac_profile) +
     json_opt_i32_key("samples_per_frame", self.samples_per_frame) +
-    json_opt_i32_key("block_align", self.block_align),
+    json_opt_i32_key("block_align", self.block_align) +
+    // 1.2：ISO BMFF 的 tkhd flags / alternate_group 与该轨载荷字节，只在有值时输出
+    json_opt_bool_key("default", self.default) +
+    json_opt_i32_key("alternate_group", self.alternate_group) +
+    json_opt_i64_key("stream_size", self.stream_size),
   )
 }
 
@@ -696,6 +721,18 @@ fn json_opt_bool_key(
 ) -> Array[(String, @json.Json)] {
   match value {
     Some(v) => [(key, @json.Json::boolean(v))]
+    None => []
+  }
+}
+
+///|
+/// 1.2 可选 Int64 键：有值才给出一对（原值数字，repr 保位），缺证给空数组
+fn json_opt_i64_key(
+  key : String,
+  value : Int64?,
+) -> Array[(String, @json.Json)] {
+  match value {
+    Some(v) => [(key, @json.Json::number(v.to_double(), repr=v.to_string()))]
     None => []
   }
 }

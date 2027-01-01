@@ -58,7 +58,7 @@ fn mp4a_desc_header(
 
 ///|
 /// AudioSpecificConfig（`b` = DecoderSpecificInfo 体）→ (采样率 Hz, 声道数)；任一项不能严格证实 → None
-fn mp4a_parse_asc(b : Bytes) -> (Int32, Int32)? {
+fn mp4a_parse_asc(b : Bytes, aot_out~ : Mp4aOtiRef? = None) -> (Int32, Int32)? {
   if b.length() < 2 {
     return None
   }
@@ -115,6 +115,11 @@ fn mp4a_parse_asc(b : Bytes) -> (Int32, Int32)? {
   if need != b.length() {
     return None
   }
+  // 整个 ASC 核验通过才带出 audioObjectType（1.2：codec_id 拼法的最后一节）
+  match aot_out {
+    Some(r) => r.aot = aot.to_int()
+    None => ()
+  }
   Some((adts_sample_rates[sfi.to_int()].to_int(), channels))
 }
 
@@ -138,6 +143,8 @@ fn mp4a_oti_is_non_aac(oti : Int32) -> Bool {
 /// 走到了 DecoderConfig 时带出的 objectTypeIndication（mp4_audio_id1；mp4a_parse_esds 的可选出口，不传就不带）
 priv struct Mp4aOtiRef {
   mut oti : Int32
+  /// ASC 的 audioObjectType u(5) 原值（只在 ASC 整体解析成功时提交；1.2 的 codec_id `mp4a-40-N` 取用）
+  mut aot : Int32
 }
 
 ///|
@@ -246,7 +253,7 @@ fn mp4a_parse_esds(b : Bytes, oti_out~ : Mp4aOtiRef? = None) -> (Int32, Int32)? 
   match dsi {
     Some(x) =>
       if oti_seen == mp4a_oti_mpeg4_audio {
-        mp4a_parse_asc(x)
+        mp4a_parse_asc(x, aot_out=oti_out)
       } else {
         None
       }
@@ -294,7 +301,7 @@ fn iso_parse_entry_esds(
               } else {
                 let body_bytes = data[body:body + body_len.to_int()].to_owned()
                 // 同一遍走查带出 DecoderConfig 的 oti（mp4_audio_id1：明确非 AAC 声明用来压掉 aac 误报）；结构走不通就什么都不带
-                let oti_ref : Mp4aOtiRef = { oti: -1, }
+                let oti_ref : Mp4aOtiRef = { oti: -1, aot: -1, }
                 match mp4a_parse_esds(body_bytes, oti_out=Some(oti_ref)) {
                   Some((rate, ch)) => {
                     info.aac_rate = rate
@@ -304,6 +311,9 @@ fn iso_parse_entry_esds(
                 }
                 if oti_ref.oti >= 0 {
                   info.mp4a_oti = oti_ref.oti
+                }
+                if oti_ref.aot >= 0 {
+                  info.mp4a_aot = oti_ref.aot
                 }
               }
             }

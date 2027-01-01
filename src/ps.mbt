@@ -1551,6 +1551,9 @@ fn ps_track(s : PsStream, layout : PsLayout) -> Track? {
         modified: None,
         ref_frames: None,
         matrix_default: None,
+        alternate_group: None,
+        stream_size: None,
+        default: None,
       }),
     )
   } else {
@@ -1579,6 +1582,9 @@ fn ps_track(s : PsStream, layout : PsLayout) -> Track? {
         aac_profile: None,
         samples_per_frame: None,
         block_align: None,
+        default: None,
+        alternate_group: None,
+        stream_size: None,
       }),
     )
   }
@@ -1783,5 +1789,9 @@ fn ps_report(
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
 }

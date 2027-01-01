@@ -206,15 +206,16 @@ async test "mp4_audio_id1 证据不足保旧 aac：oti 非 0x40 也不在本地�
 ///|
 async test "mp4_audio_id1 合法 AAC 与旧字段不变：0x40 + AAC-LC → aac（48000/2 照补）；0x40 + SBR AOT 5 / MAIN AOT 1 → 仍 aac（不补参数）；无 esds 的 mp4a → aac；固定头 2/44100 + 0x40 → aac 44100/2；sowt / alac 不动" {
   let lc = probe_bytes(a4_file(a4_entry(0, 0, esds_box(asc_lc(3, 2)))))
-  assert_eq(mi_audio(lc), ("aac", "mp4a", "48000", "2", "none"))
+  assert_eq(mi_audio(lc), ("aac", "mp4a-40-2", "48000", "2", "none"))
   let sbr = probe_bytes(a4_file(a4_entry(0, 0, esds_box(asc_lc_ext(5, 3, 2)))))
   assert_eq(mi_audio(sbr), ("aac", "mp4a", "none", "none", "none"))
   let main = probe_bytes(a4_file(a4_entry(0, 0, esds_box(asc_lc_ext(1, 3, 2)))))
   assert_eq(mi_audio(main), ("aac", "mp4a", "none", "none", "none"))
   let noEsds = probe_bytes(a4_file(a4_entry(0, 0, b"")))
   assert_eq(mi_audio(noEsds), ("aac", "mp4a", "none", "none", "none"))
+  // 条目固定头写死 2 声道 / 44100 时 esds 仍可信且 ASC 为 AAC-LC → 1.2 起 codec_id 拼成 mp4a-40-2（采样率 / 声道不覆盖固定头）
   let fixed = probe_bytes(a4_file(a4_entry(2, 44100, esds_box(asc_lc(3, 2)))))
-  assert_eq(mi_audio(fixed), ("aac", "mp4a", "44100", "2", "none"))
+  assert_eq(mi_audio(fixed), ("aac", "mp4a-40-2", "44100", "2", "none"))
   let so = probe_bytes(mc_afile("sowt"))
   assert_eq(mi_audio(so).0, "pcm_s16le")
   let al = probe_bytes(mc_afile("alac"))
@@ -292,13 +293,14 @@ async test "mp4_audio_id1 双轨混用：#1 AAC（0x40）+ #2 非 AAC（0x6B）�
     mi_two_audio(esds_box(asc_lc(3, 2)), ai_esds(0x6B, dsi=asc_lc(3, 2))),
   )
   assert_eq(r.tracks.length(), 2)
-  assert_eq(mi_audio(r, i=0), ("aac", "mp4a", "48000", "2", "none"))
+  assert_eq(mi_audio(r, i=0), ("aac", "mp4a-40-2", "48000", "2", "none"))
   assert_eq(mi_audio(r, i=1), ("none", "mp4a", "none", "none", "none"))
   let r2 = probe_bytes(
     mi_two_audio(ai_esds(0xA5, dsi=asc_lc(3, 2)), esds_box(asc_lc(4, 1))),
   )
   assert_eq(mi_audio(r2, i=0).0, "none")
-  assert_eq(mi_audio(r2, i=1), ("aac", "mp4a", "44100", "1", "none"))
+  // #2 的 esds 为 AAC-LC → 1.2 起 codec_id 拼成 mp4a-40-2
+  assert_eq(mi_audio(r2, i=1), ("aac", "mp4a-40-2", "44100", "1", "none"))
 }
 
 ///|

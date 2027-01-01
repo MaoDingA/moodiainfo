@@ -347,6 +347,10 @@ async fn read_report_m5(
             is_streamable: None,
             created: None,
             modified: None,
+            header_size: None,
+            data_size: None,
+            footer_size: None,
+            stream_size: None,
           })
         } else if s < 1.0 {
           let base : &@moodiainfo.Reader = reader

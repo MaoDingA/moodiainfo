@@ -40,7 +40,7 @@ async test "GXF 最小 map + EOS：容器 GXF、JSON kind gxf、0 轨（不算�
   assert_eq(r.container.label(), "GXF")
   assert_eq(r.tracks.length(), 0)
   let j = r.to_json_string()
-  assert_true(j.contains("\"schema_version\": \"1.1\""), msg=j)
+  assert_true(j.contains("\"schema_version\": \"1.2\""), msg=j)
   assert_true(j.contains("\"kind\": \"gxf\""), msg=j)
   assert_true(j.contains("\"label\": \"GXF\""), msg=j)
 }

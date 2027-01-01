@@ -1583,6 +1583,11 @@ pub async fn probe(r : &Reader) -> Report {
         tags: layout.tags,
         tracks,
         chapters,
+        // 1.2：ISO BMFF 容器级四个尺寸（首个 mdat 前 / 唯一 mdat 整盒 / 末 mdat 后 / 文件减载荷），走查不恰好到尾时全空
+        header_size: iso_file_sizes(layout, size).0,
+        data_size: iso_file_sizes(layout, size).1,
+        footer_size: iso_file_sizes(layout, size).2,
+        stream_size: iso_file_sizes(layout, size).3,
       }
     }
     Riff("WAVE") => {
@@ -1636,6 +1641,10 @@ pub async fn probe(r : &Reader) -> Report {
               is_streamable: None,
               created: None,
               modified: None,
+              header_size: None,
+              data_size: None,
+              footer_size: None,
+              stream_size: None,
             }
         }
       } else {
@@ -1667,6 +1676,10 @@ pub async fn probe(r : &Reader) -> Report {
             is_streamable: None,
             created: None,
             modified: None,
+            header_size: None,
+            data_size: None,
+            footer_size: None,
+            stream_size: None,
           }
       }
     }
@@ -1760,6 +1773,10 @@ pub async fn probe(r : &Reader) -> Report {
         is_streamable: None,
         created: None,
         modified: None,
+        header_size: None,
+        data_size: None,
+        footer_size: None,
+        stream_size: None,
       }
     }
     Riff("WEBP") => webp_make_report(r, head, size, budget)
@@ -1799,6 +1816,10 @@ pub async fn probe(r : &Reader) -> Report {
         is_streamable: None,
         created: None,
         modified: None,
+        header_size: None,
+        data_size: None,
+        footer_size: None,
+        stream_size: None,
       }
   }
 }
@@ -1979,6 +2000,9 @@ fn y4m_make_tracks(head : Bytes) -> Array[Track] {
       modified: None,
       ref_frames: None,
       matrix_default: None,
+      alternate_group: None,
+      stream_size: None,
+      default: None,
     }),
   ]
 }
@@ -2264,7 +2288,17 @@ fn y4m_fill_tracks(
             })
           _ => None
         }
-        out.push(Track::Video({ ..v, duration, bitrate, sampling, }))
+        out.push(
+          Track::Video({
+            ..v,
+            duration,
+            bitrate,
+            sampling,
+            default: None,
+            alternate_group: None,
+            stream_size: None,
+          }),
+        )
       }
       other => out.push(other)
     }

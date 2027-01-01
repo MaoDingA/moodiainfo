@@ -351,7 +351,7 @@ async test "采样计时·JSON 与 schema_version：视频对象末尾有 sampli
     stts_trak(1, 30000, stts_box(0, 0, [(1, 3000), (240, 1001)]), 241, true),
   )
   let j = probe_bytes(file).to_json_string(indent=0)
-  assert_true(j.contains("\"schema_version\":\"1.1\""), msg=j)
+  assert_true(j.contains("\"schema_version\":\"1.2\""), msg=j)
   assert_true(
     j.contains(
       "\"sampling\":{\"samples\":241,\"constant_interval\":false,\"last_interval\":{\"units\":1001,\"timescale\":30000}}",

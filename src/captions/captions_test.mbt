@@ -505,6 +505,10 @@ fn cap_chapter_report(
     tags: [],
     tracks: [],
     chapters,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
 }
 

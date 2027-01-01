@@ -10,10 +10,17 @@
 
 ///|
 /// 顶层键（固定顺序）
-let sc_report_keys : Array[String] = [
+/// 1.0 的 12 个顶层键（required 恒等于它；缺证写 null、键总在）
+let sc_report_base_keys : Array[String] = [
   "schema_version", "container", "file_size", "duration", "bitrate", "profile", "is_streamable",
   "created", "modified", "tags", "tracks", "chapters",
 ]
+
+///|
+/// 全部顶层键（含 1.2 的四个可选键：进 properties、不进 required，缺证省略键）；只在 native 的 sc6 用到
+#cfg(target="native")
+let sc_report_keys : Array[String] = sc_report_base_keys +
+  ["header_size", "data_size", "footer_size", "stream_size"]
 
 ///|
 /// 所有轨道都有的键（固定顺序）
@@ -254,6 +261,10 @@ fn sc_report(
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
 }
 
@@ -288,6 +299,9 @@ fn sc_min_track(kind : String) -> @moodiainfo.Track raise {
         modified: None,
         ref_frames: None,
         matrix_default: None,
+        default: None,
+        alternate_group: None,
+        stream_size: None,
       })
     "audio" =>
       @moodiainfo.Audio({
@@ -313,6 +327,9 @@ fn sc_min_track(kind : String) -> @moodiainfo.Track raise {
         aac_profile: None,
         samples_per_frame: None,
         block_align: None,
+        default: None,
+        alternate_group: None,
+        stream_size: None,
       })
     "subtitle" =>
       @moodiainfo.Subtitle({
@@ -433,6 +450,9 @@ fn sc_full_track(kind : String) -> @moodiainfo.Track raise {
         modified: Some(2L),
         ref_frames: None,
         matrix_default: None,
+        default: None,
+        alternate_group: None,
+        stream_size: None,
       })
     "audio" =>
       @moodiainfo.Audio({
@@ -458,6 +478,9 @@ fn sc_full_track(kind : String) -> @moodiainfo.Track raise {
         aac_profile: None,
         samples_per_frame: None,
         block_align: None,
+        default: None,
+        alternate_group: None,
+        stream_size: None,
       })
     "subtitle" =>
       @moodiainfo.Subtitle({
@@ -557,14 +580,15 @@ fn sc_expected_track_keys(
 // ---------- 内存规则测试 ----------
 
 ///|
-test "sc1）Report 顶层：12 个键精确、schema_version 1.1、31 种容器的键集合与参数字段类型" {
+test "sc1）Report 顶层：12 个键精确、schema_version 1.2、31 种容器的键集合与参数字段类型" {
   let containers = sc_containers()
   let seen : Array[String] = []
   for c in containers {
     let report = sc_report(c, [])
     let j = ToJson::to_json(report)
-    sc_expect_keys(j, sc_report_keys, at="Report")
-    assert_eq(sc_field(j, "schema_version").stringify(), "\"1.1\"")
+    // 夹具的 1.2 四个可选键全为 None（缺证省略键）→ 输出恰是 1.0 的 12 个键
+    sc_expect_keys(j, sc_report_base_keys, at="Report")
+    assert_eq(sc_field(j, "schema_version").stringify(), "\"1.2\"")
     // 1.0 新增的四个容器级键：缺证写 null、键必须出现
     for k in ["profile", "is_streamable", "created", "modified"] {
       assert_true(sc_is_null(sc_field(j, k)), msg="Report.\{k} 缺证应 null")
@@ -1085,7 +1109,7 @@ fn sc_memory_schema() -> @json.Json {
       sc_json_object([
         (
           "schema_version",
-          sc_json_object([("const", @json.Json::string("1.1"))]),
+          sc_json_object([("const", @json.Json::string("1.2"))]),
         ),
         (
           "container",
@@ -1226,7 +1250,7 @@ test "sc7）迷你校验器自检（四目标）：通过 / 拒绝 各形态" {
   let ok : Array[String] = []
   sc_validate(
     sc_parse(
-      "{\"schema_version\":\"1.1\",\"container\":{\"kind\":\"unknown\",\"label\":\"x\"},\"file_size\":1,\"duration\":null,\"bitrate\":null,\"profile\":null,\"is_streamable\":null,\"created\":null,\"modified\":null,\"tags\":[],\"tracks\":[{\"kind\":\"video\",\"id\":1}],\"chapters\":[]}",
+      "{\"schema_version\":\"1.2\",\"container\":{\"kind\":\"unknown\",\"label\":\"x\"},\"file_size\":1,\"duration\":null,\"bitrate\":null,\"profile\":null,\"is_streamable\":null,\"created\":null,\"modified\":null,\"tags\":[],\"tracks\":[{\"kind\":\"video\",\"id\":1}],\"chapters\":[]}",
     ),
     root,
     root,
@@ -1314,15 +1338,15 @@ async test "sc6）native：盘上 schema 合法、Draft 2020-12、与内存规�
   )
   assert_eq(
     sc_sorted(top_required),
-    sc_sorted(sc_report_keys),
-    msg="顶层 required = 全部 12 键",
+    sc_sorted(sc_report_base_keys),
+    msg="顶层 required = 1.0 的 12 键（1.2 可选键不进 required）",
   )
   assert_eq(fields.get("additionalProperties").unwrap().stringify(), "false")
   assert_eq(
     sc_field(top_props.get("schema_version").unwrap(), "const").stringify(),
-    "\"1.1\"",
+    "\"1.2\"",
   )
-  assert_eq(@moodiainfo.schema_version, "1.1")
+  assert_eq(@moodiainfo.schema_version, "1.2")
   // 容器：oneOf 31 分支，kind 常量与必填键逐项一致，全部 additionalProperties false
   let container_schema = sc_defs(root).get("Container").unwrap()
   let branches = match sc_field(container_schema, "oneOf") {
@@ -1395,6 +1419,12 @@ async test "sc6）native：盘上 schema 合法、Draft 2020-12、与内存规�
     if kind == "video" {
       want_props.push("ref_frames")
       want_props.push("matrix_default")
+    }
+    // 1.2 可选键（ISO BMFF 容器层）：视频 / 音频轨都有，进 properties、不进 required
+    if kind == "video" || kind == "audio" {
+      want_props.push("default")
+      want_props.push("alternate_group")
+      want_props.push("stream_size")
     }
     if kind == "audio" {
       for

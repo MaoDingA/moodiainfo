@@ -303,7 +303,14 @@ async fn lxf_make_report(
       key: "lxf.header_packet_type",
       value: lxf_packet_type_name(first.packet_type),
     })
-    return Report::{ ..cf_empty_report(container=Lxf, file_size=size), tags, }
+    return Report::{
+      ..cf_empty_report(container=Lxf, file_size=size),
+      tags,
+      header_size: None,
+      data_size: None,
+      footer_size: None,
+      stream_size: None,
+    }
   }
   if first.extended_size > 0L {
     tags.push({
@@ -313,7 +320,14 @@ async fn lxf_make_report(
   }
   let data_at = first.header_size.to_int()
   if data_at + lxf_header_data_size > head.length() {
-    return Report::{ ..cf_empty_report(container=Lxf, file_size=size), tags, }
+    return Report::{
+      ..cf_empty_report(container=Lxf, file_size=size),
+      tags,
+      header_size: None,
+      data_size: None,
+      footer_size: None,
+      stream_size: None,
+    }
   }
   let frames = cf_le32(head, at=data_at + 32)
   let video_params = cf_le32(head, at=data_at + 40)
@@ -345,7 +359,14 @@ async fn lxf_make_report(
     ) {
     Some(v) => v
     None =>
-      return Report::{ ..cf_empty_report(container=Lxf, file_size=size), tags, }
+      return Report::{
+        ..cf_empty_report(container=Lxf, file_size=size),
+        tags,
+        header_size: None,
+        data_size: None,
+        footer_size: None,
+        stream_size: None,
+      }
   }
   let audio = lxf_find_first_audio(r, walk_from, size, budget, first.version)
   let mut frame_rate = None
@@ -430,5 +451,14 @@ async fn lxf_make_report(
     None => ()
   }
   let report = cf_empty_report(container=Lxf, file_size=size, tags~)
-  Report::{ ..report, duration, bitrate, tracks, }
+  Report::{
+    ..report,
+    duration,
+    bitrate,
+    tracks,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
+  }
 }

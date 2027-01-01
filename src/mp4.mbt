@@ -529,6 +529,8 @@ priv struct MdiaInfo {
   /// mp4a 条目 esds 里 DecoderConfig 的 objectTypeIndication（mp4_audio_id1；-1 = 没走到 DecoderConfig）：0x40 = MPEG-4 Audio，
   /// 本地可核的三个非 AAC 对象（0x6B / 0x69 / 0xA5）在选中且可信时压掉 aac 误报（codec 空、codec_id 保 mp4a）
   mut mp4a_oti : Int32
+  /// 同一遍 esds 走查里 ASC 的 audioObjectType（1.2；-1 = 没解析到 ASC）：oti 为 0x40 且本值 ≥ 1 时 codec_id 写 `mp4a-40-N`
+  mut mp4a_aot : Int32
   /// stsd 首条目的基本头（盒头 + 保留 6 + data_reference_index 2 = 16 字节）齐不齐（mp4_subtitle1：字幕轨 codec 只在它为真时填）
   mut entry_base_ok : Bool
   /// stsd 首条目的实际完整体长（不含盒头；按条目自己的声明与窗口取 min，相邻条目的字节不算；mp4_codec2：新编码名按 78 / 28 核）
@@ -544,6 +546,10 @@ priv struct MdiaInfo {
   // trak 层的两件事实也放这里（tref 可能排在 mdia 之前，不能边走边写进会被 mdia 重置的 info，走完再写）：
   // tkhd flags bit0 = track_enabled（章节列表只认已启用轨发出的 chap 引用）；tref/chap 引用的 track_ID（有界 iso_chap_max_refs）
   mut tkhd_enabled : Bool
+  /// tkhd flags bit1 = track_in_movie（1.2：default = enabled ∧ in_movie）；bit2 in_preview 不读
+  mut tkhd_in_movie : Bool
+  /// tkhd 的 alternate_group（v0 体内 +34、v1 +46，2 字节；0 = 不分组）
+  mut tkhd_alt_group : Int32
   mut chap_refs : Array[Int32]
   stts_runs : Array[(Int64, Int64)]
   mut stts_runs_ok : Bool
@@ -802,11 +808,14 @@ fn iso_default_mdia() -> MdiaInfo {
     aac_rate: -1,
     aac_channels: -1,
     mp4a_oti: -1,
+    mp4a_aot: -1,
     entry_base_ok: false,
     entry_body_len: 0,
     tmcd_gates_ok: false,
     index: None,
     tkhd_enabled: false,
+    tkhd_in_movie: false,
+    tkhd_alt_group: 0,
     chap_refs: [],
     stts_runs: [],
     stts_runs_ok: false,
@@ -2625,14 +2634,82 @@ fn iso_track_bitrate(
   mdats : Array[(Int64, Int64)],
   duration : Duration?,
 ) -> Int64? {
-  let bytes = match iso_stbl_payload(index, mdats) {
-    Some(b) => Some(b)
-    None => iso_frag_payload(frags, id, mdats)
-  }
-  match bytes {
+  match iso_track_payload(index, frags, id, mdats) {
     None => None
     Some(b) => iso_bitrate_of(b, duration)
   }
+}
+
+///|
+/// 轨的完整样本载荷字节数（1.2 的 stream_size，与轨码率同一来源）：渐进式轨取 stbl 索引算出的完整载荷，
+/// 分片轨取分片载荷；都没有就 None。码率仍由同一字节数折算，数值不变。
+fn iso_track_payload(
+  index : StblIndex?,
+  frags : Array[Frag],
+  id : Int32,
+  mdats : Array[(Int64, Int64)],
+) -> Int64? {
+  match iso_stbl_payload(index, mdats) {
+    Some(b) => Some(b)
+    None => iso_frag_payload(frags, id, mdats)
+  }
+}
+
+///|
+/// 1.2 的音频 codec_id：mp4a 条目的 esds 可信（恰一张、结构走通）且 objectTypeIndication 为 0x40（MPEG-4 Audio）时，
+/// 按 MediaInfo 的写法拼 `mp4a-40-N`（N = ASC 的 audioObjectType）；其它对象 / 不可信时保持采样条目类型原值。
+fn iso_mp4a_codec_id(info : MdiaInfo, codec_id : String?) -> String? {
+  if codec_id is Some("mp4a") &&
+    info.esds_seen &&
+    !info.esds_bad &&
+    info.mp4a_oti == mp4a_oti_mpeg4_audio &&
+    info.mp4a_aot >= 1 &&
+    info.mp4a_aot <= 127 {
+    Some("mp4a-40-\{info.mp4a_aot}")
+  } else {
+    codec_id
+  }
+}
+
+///|
+/// 1.2 的容器级四个尺寸（字节），按 MediaInfo 的口径核对过 14 份语料：
+/// header_size = 首个 mdat 盒（含盒头）之前；data_size = 唯一 mdat 盒的整盒字节（含盒头）；
+/// footer_size = 末 mdat 载荷之后；stream_size = 文件大小 − 全部 mdat 载荷。
+/// 只在顶层盒走查恰好到文件尾且无盒声明越界时给；没有 mdat 时只给 stream_size（= 文件大小）；
+/// 多个 mdat 或分片文件（有 moof）时 data / footer 不给（MediaInfo 对分片文件按「首个 mdat 为数据、其后全算尾部」拆，口径不同）。
+fn iso_file_sizes(
+  layout : IsoLayout,
+  size : Int64,
+) -> (Int64?, Int64?, Int64?, Int64?) {
+  if !layout.top_exact_eof {
+    return (None, None, None, None)
+  }
+  let mut payload = 0L
+  let mut last_end = -1L
+  for (at, len) in layout.mdats {
+    payload = payload + len
+    let e = at + len
+    if e > last_end {
+      last_end = e
+    }
+  }
+  let stream_size = size - payload
+  if stream_size < 0L {
+    return (None, None, None, None)
+  }
+  if layout.mdat_start < 0L || last_end < 0L {
+    return (None, None, None, Some(stream_size))
+  }
+  let header_size = layout.mdat_start
+  if layout.mdats.length() != 1 || layout.moof_seen {
+    return (Some(header_size), None, None, Some(stream_size))
+  }
+  let data_size = last_end - layout.mdat_start
+  let footer_size = size - last_end
+  if data_size < 0L || footer_size < 0L {
+    return (Some(header_size), None, None, Some(stream_size))
+  }
+  (Some(header_size), Some(data_size), Some(footer_size), Some(stream_size))
 }
 
 ///|
@@ -2861,6 +2938,19 @@ fn iso_make_track(
   let info = t.info
   let track_id = id.to_int()
   let codec_id = iso_opt_str(info.codec_id)
+  // 1.2：tkhd flags（enabled ∧ in_movie）与 alternate_group（0 不给）
+  let default = Some(info.tkhd_enabled && info.tkhd_in_movie)
+  let alternate_group = if info.tkhd_alt_group > 0 {
+    Some(info.tkhd_alt_group)
+  } else {
+    None
+  }
+  // 1.2：该轨完整样本载荷字节（与码率同一门槛：stsz 坏表时索引不可信，不借）
+  let stream_size = if info.stsz_bad {
+    None
+  } else {
+    iso_track_payload(info.index, frags, id, mdats)
+  }
   let language = iso_language_opt(info)
   // 这条轨的 trex 默认采样时长（逐轨 id 取，0 = 没给或显式零）
   let trex_default = iso_trex_default(trex, id)
@@ -2932,6 +3022,9 @@ fn iso_make_track(
         id: track_id,
         codec: iso_track_video_codec(info),
         codec_id,
+        default,
+        alternate_group,
+        stream_size,
         title: None,
         language,
         duration,
@@ -3076,7 +3169,10 @@ fn iso_make_track(
       Track::Audio({
         id: track_id,
         codec: iso_track_audio_codec(info),
-        codec_id,
+        codec_id: iso_mp4a_codec_id(info, codec_id),
+        default,
+        alternate_group,
+        stream_size,
         title: None,
         language,
         duration,
@@ -3295,6 +3391,9 @@ fn iso_parse_trak_info(data : Bytes, start : Int32, end : Int32) -> TrakInfo {
   let mut track_id : Int32 = 0
   let mut identity = true
   let mut tkhd_enabled = false
+  // 1.2：tkhd flags bit1 与 alternate_group（ trak 层事实，走完再写进 info，理由同 tkhd_enabled）
+  let mut tkhd_in_movie = false
+  let mut tkhd_alt_group = 0
   let mut tk_created : Int64 = -1L
   let mut tk_modified : Int64 = -1L
   let chap_refs : Array[Int32] = []
@@ -3343,7 +3442,14 @@ fn iso_parse_trak_info(data : Bytes, start : Int32, end : Int32) -> TrakInfo {
           identity = iso_matrix_identity(data, mat_at)
           // tkhd flags 低 24 位：bit0 = track_enabled（章节列表只认「已启用」轨发出的 chap 引用）；同样只在体内读
           if bs + 4 <= be {
-            tkhd_enabled = (iso_uint(data, bs + 1, 3) & 1L) == 1L
+            let flags24 = iso_uint(data, bs + 1, 3)
+            tkhd_enabled = (flags24 & 1L) == 1L
+            tkhd_in_movie = (flags24 & 2L) == 2L
+          }
+          // alternate_group：v0 在 bs+34、v1 在 bs+46（2 字节）；整个字段落在 tkhd 体内才读
+          let ag_at = if ver == 1 { bs + 46 } else { bs + 34 }
+          if ag_at + 2 <= be {
+            tkhd_alt_group = iso_uint(data, ag_at, 2).to_int()
           }
         } else if typ == "tref" {
           // 轨引用：tref 体里每个子盒的类型是引用类型、体是 track_ID 列表；只收 chap（章节列表），逐 4 字节、有界。
@@ -3378,6 +3484,8 @@ fn iso_parse_trak_info(data : Bytes, start : Int32, end : Int32) -> TrakInfo {
     }
   }
   info.tkhd_enabled = tkhd_enabled
+  info.tkhd_in_movie = tkhd_in_movie
+  info.tkhd_alt_group = tkhd_alt_group
   info.chap_refs = chap_refs
   {
     id: track_id,

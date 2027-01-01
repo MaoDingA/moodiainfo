@@ -166,7 +166,7 @@ fn a4_audio(r : @moodiainfo.Report) -> @moodiainfo.AudioTrack raise {
 ///|
 async test "mp4_aac1 正例：条目固定头 0/0 + esds AAC-LC 48000/2 → 补 48000 / 2，codec_id 仍 mp4a、codec aac；44100/1、48000/6、96000/8（cc 7）同；JSON sample_rate / channels" {
   let r = probe_bytes(a4_file(a4_entry(0, 0, esds_box(asc_lc(3, 2)))))
-  assert_eq(a4_facts(r), ("aac", "mp4a", "48000", "2", "none", "1000"))
+  assert_eq(a4_facts(r), ("aac", "mp4a-40-2", "48000", "2", "none", "1000"))
   let r1 = probe_bytes(a4_file(a4_entry(0, 0, esds_box(asc_lc(4, 1)))))
   assert_eq(a4_facts(r1).2 + "/" + a4_facts(r1).3, "44100/1")
   let r6 = probe_bytes(a4_file(a4_entry(0, 0, esds_box(asc_lc(3, 6)))))

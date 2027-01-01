@@ -1545,6 +1545,9 @@ fn gxf_report(
             Some(v) => v.matrix_default
             None => None
           },
+          alternate_group: None,
+          stream_size: None,
+          default: None,
         }),
       )
     } else if gxf_is_audio(t.media_type) {
@@ -1600,6 +1603,9 @@ fn gxf_report(
           aac_profile: None,
           samples_per_frame: None,
           block_align: None,
+          default: None,
+          alternate_group: None,
+          stream_size: None,
         }),
       )
     } else if gxf_is_timecode(t.media_type) {
@@ -1733,5 +1739,9 @@ fn gxf_report(
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
 }

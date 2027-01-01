@@ -523,7 +523,7 @@ async test "english report: general, video, audio, timecode, chapters and tags w
       #|Audio #1
       #|  ID: 2
       #|  Codec: aac
-      #|  Codec ID: mp4a
+      #|  Codec ID: mp4a-40-2
       #|  Channel(s): 2
       #|  Sampling rate: 48000 Hz
       #|  Duration: 00:00:02.500
@@ -604,7 +604,7 @@ async test "chinese report: same structure, consistent terms, same facts, no eng
   )
   assert_true(
     zh.contains(
-      "音频 #1\n  编号: 2\n  编解码器: aac\n  编解码器标识: mp4a\n  声道数: 2\n  采样率: 48000 赫兹\n",
+      "音频 #1\n  编号: 2\n  编解码器: aac\n  编解码器标识: mp4a-40-2\n  声道数: 2\n  采样率: 48000 赫兹\n",
     ),
   )
   assert_true(

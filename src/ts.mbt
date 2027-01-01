@@ -1729,6 +1729,9 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
           Some(e) => e.matrix_default
           None => None
         },
+        alternate_group: None,
+        stream_size: None,
+        default: None,
       })
     1 =>
       Track::Audio({
@@ -1819,6 +1822,9 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
           None => None
         },
         block_align: None,
+        default: None,
+        alternate_group: None,
+        stream_size: None,
       })
     _ =>
       Track::Data({
@@ -1889,5 +1895,9 @@ fn ts_report(
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
 }

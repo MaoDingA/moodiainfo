@@ -89,6 +89,10 @@ fn au_make_report(head : Bytes, size : Int64) -> Report {
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
 }
 
@@ -154,6 +158,10 @@ fn ivf_make_report(head : Bytes, size : Int64) -> Report {
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
 }
 
@@ -234,5 +242,9 @@ async fn dpx_make_report(
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
 }

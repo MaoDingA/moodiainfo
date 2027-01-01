@@ -3210,6 +3210,10 @@ fn mxf_empty_report(container~ : Container, file_size~ : Int64) -> Report {
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
 }
 
@@ -3456,6 +3460,10 @@ fn mxf_report(
       is_streamable: None,
       created: None,
       modified: None,
+      header_size: None,
+      data_size: None,
+      footer_size: None,
+      stream_size: None,
     }
   }
   mxf_attach(layout)
@@ -3473,6 +3481,10 @@ fn mxf_report(
       is_streamable: None,
       created: None,
       modified: None,
+      header_size: None,
+      data_size: None,
+      footer_size: None,
+      stream_size: None,
     }
   }
   // 可证的包引用关系：Preface 的 3B.03 必须指向 ContentStorage 的 Instance UID，且它的 Packages 批非空；
@@ -3492,6 +3504,10 @@ fn mxf_report(
       is_streamable: None,
       created: None,
       modified: None,
+      header_size: None,
+      data_size: None,
+      footer_size: None,
+      stream_size: None,
     }
   }
   let trusted_set : Map[Int64, Array[Bytes]] = Map([])
@@ -3795,6 +3811,9 @@ fn mxf_report(
                         layout,
                         tr.track_number,
                       ),
+                      alternate_group: None,
+                      stream_size: None,
+                      default: None,
                     }),
                   )
                   longest = mxf_longest_of(longest, duration)
@@ -3851,6 +3870,9 @@ fn mxf_report(
             aac_profile: None,
             samples_per_frame: None,
             block_align: None,
+            default: None,
+            alternate_group: None,
+            stream_size: None,
           }),
         )
         longest = mxf_longest_of(longest, duration)
@@ -3911,6 +3933,10 @@ fn mxf_report(
     } else {
       None
     },
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
 }
 

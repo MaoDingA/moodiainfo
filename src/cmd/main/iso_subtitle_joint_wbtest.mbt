@@ -142,7 +142,8 @@ async fn isj_check_three(
   )
   assert_true(ja.contains("\"id\":2"), msg="\{label} 音频轨号")
   assert_true(
-    ja.contains("\"codec\":\"aac\"") && ja.contains("\"codec_id\":\"mp4a\""),
+    ja.contains("\"codec\":\"aac\"") &&
+    ja.contains("\"codec_id\":\"mp4a-40-2\""),
     msg="\{label} 音频四字符",
   )
   assert_true(

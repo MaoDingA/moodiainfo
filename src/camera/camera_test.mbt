@@ -13,6 +13,10 @@ fn cam_report_of(tags : Array[(String, String)]) -> @moodiainfo.Report {
     tags: tags.map(fn(pair) { { key: pair.0, value: pair.1, } }),
     tracks: [],
     chapters: [],
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
 }
 

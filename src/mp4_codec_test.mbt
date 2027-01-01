@@ -132,7 +132,7 @@ async test "mp4_codec1 正例 · 音频：alac → alac；alaw → pcm_alaw（�
   let mp = probe_bytes(
     c1_file(a4_entry(2, 48000, esds_box(asc_lc(3, 2))), handler="soun"),
   )
-  assert_eq(mc_audio(mp), ("aac", "mp4a", "48000", "2", "none"))
+  assert_eq(mc_audio(mp), ("aac", "mp4a-40-2", "48000", "2", "none"))
   let j = i24.to_json_string(indent=0)
   assert_true(
     j.contains("\"codec\":\"pcm_s24le\"") && j.contains("\"bit_depth\":24"),

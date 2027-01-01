@@ -45,6 +45,9 @@ pub(all) struct AudioTrack {
   samples : Int64?
   created : Int64?
   modified : Int64?
+  default : Bool?
+  alternate_group : Int32?
+  stream_size : Int64?
   ac3_acmod : Int32?
   ac3_lfeon : Bool?
   ac3_bsid : Int32?
@@ -254,6 +257,10 @@ pub(all) struct Report {
   tags : Array[Tag]
   tracks : Array[Track]
   chapters : Array[Chapter]
+  header_size : Int64?
+  data_size : Int64?
+  footer_size : Int64?
+  stream_size : Int64?
 }
 pub fn Report::to_json(Self) -> @json.Json
 pub fn Report::to_json_string(Self, indent? : Int32) -> String
@@ -363,6 +370,9 @@ pub(all) struct VideoTrack {
   modified : Int64?
   ref_frames : Int32?
   matrix_default : Bool?
+  default : Bool?
+  alternate_group : Int32?
+  stream_size : Int64?
 }
 pub fn VideoTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for VideoTrack

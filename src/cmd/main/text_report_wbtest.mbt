@@ -40,6 +40,9 @@ test "完整音视频报告：精确帧率、色彩、源和播放时长、原�
         modified: None,
         ref_frames: None,
         matrix_default: None,
+        default: None,
+        alternate_group: None,
+        stream_size: None,
       }),
       Audio({
         id: 9,
@@ -64,12 +67,19 @@ test "完整音视频报告：精确帧率、色彩、源和播放时长、原�
         aac_profile: None,
         samples_per_frame: None,
         block_align: None,
+        default: None,
+        alternate_group: None,
+        stream_size: None,
       }),
     ],
     profile: None,
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
   inspect(
     text_report("示例.mov", report),
@@ -167,6 +177,10 @@ test "其他轨种、重复标签和开放章节：保留零值，转义控制�
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
   inspect(
     text_report("a\tb", report),
@@ -203,6 +217,10 @@ test "空报告没有轨道信息，不推算时长和码率" {
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
   inspect(
     text_report("empty", report),
@@ -273,6 +291,10 @@ test "MXF 时间码：材料包 / 源包同号两轨（都是 #1）、编辑率 
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
   inspect(
     text_report("tc.mxf", report),
@@ -329,6 +351,10 @@ test "MXF 时间码：非连续多段、负起始帧与超 2^53 起始帧原样�
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
   inspect(
     text_report("seg.mxf", report),
@@ -365,6 +391,10 @@ test "MXF 时间码：换行 / 终端控制字符注入到包角色与 Instance 
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
   inspect(
     text_report("inj.mxf", report),
@@ -443,6 +473,10 @@ test "MP4 时间码不变：mxf 留空 → 文本与以前逐字相同、不出�
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
   inspect(
     text_report("mix.mov", mp4),

@@ -244,6 +244,9 @@ fn adts_report(
             aac_profile: Some(first.profile),
             samples_per_frame: Some(adts_samples_per_block.to_int()),
             block_align: None,
+            default: None,
+            alternate_group: None,
+            stream_size: None,
           }),
         )
       }
@@ -261,5 +264,9 @@ fn adts_report(
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
 }

@@ -159,7 +159,7 @@ async test "1.1 MPEG-2 序列头：两个量化矩阵装载标志都为 0 → ma
 }
 
 ///|
-async test "1.1 省略键：FLAC 音轨无 AC-3 / MP3 / AAC / 块对齐事实 → 八个新键一个都不写；schema_version 1.1 且 1.0 的键序不变" {
+async test "1.1 省略键：FLAC 音轨无 AC-3 / MP3 / AAC / 块对齐事实 → 八个新键一个都不写；schema_version 1.2 且 1.0 的键序不变" {
   let data = fl_file(
     fl_block(typ=0, last=false, body=fl_streaminfo()) +
     fl_block(typ=4, last=false, body=fl_comment(comment=[])) +
@@ -183,8 +183,8 @@ async test "1.1 省略键：FLAC 音轨无 AC-3 / MP3 / AAC / 块对齐事实 �
     ] {
     assert_false(j.contains("\"\{k}\""), msg="不应写键 \{k}：\{j}")
   }
-  assert_true(j.has_prefix("{\"schema_version\":\"1.1\",\"container\":"))
-  assert_eq(@moodiainfo.schema_version, "1.1")
+  assert_true(j.has_prefix("{\"schema_version\":\"1.2\",\"container\":"))
+  assert_eq(@moodiainfo.schema_version, "1.2")
 }
 
 ///|
@@ -211,6 +211,10 @@ fn x11_track_json(t : @moodiainfo.Track) -> String {
     tags: [],
     tracks: [t],
     chapters: [],
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
   r.to_json_string(indent=0)
 }
@@ -240,6 +244,9 @@ test "1.1 同步·音轨八个新键：有值才写、按固定顺序紧跟 samp
     aac_profile: None,
     samples_per_frame: None,
     block_align: None,
+    default: None,
+    alternate_group: None,
+    stream_size: None,
   }
   let none_j = x11_track_json(Audio(base))
   assert_true(none_j.contains("\"samples\":1536}"), msg=none_j)
@@ -279,7 +286,7 @@ test "1.1 同步·音轨八个新键：有值才写、按固定顺序紧跟 samp
 }
 
 ///|
-test "1.1 同步·视频轨两个新键：有值才写且在 tier 之后；全 None 不写；schema_version 为 1.1、顶层键序不变" {
+test "1.1 同步·视频轨两个新键：有值才写且在 tier 之后；全 None 不写；schema_version 为 1.2、顶层键序不变" {
   let v : @moodiainfo.VideoTrack = {
     id: 1,
     codec: Some("h264"),
@@ -306,6 +313,9 @@ test "1.1 同步·视频轨两个新键：有值才写且在 tier 之后；全 N
     modified: None,
     ref_frames: None,
     matrix_default: None,
+    default: None,
+    alternate_group: None,
+    stream_size: None,
   }
   let j0 = x11_track_json(Video(v))
   assert_true(j0.contains("\"tier\":null}"), msg=j0)
@@ -321,8 +331,8 @@ test "1.1 同步·视频轨两个新键：有值才写且在 tier 之后；全 N
   )
   assert_true(
     j2.has_prefix(
-      "{\"schema_version\":\"1.1\",\"container\":{\"kind\":\"unknown\",\"label\":\"Unknown\"},\"file_size\":0,",
+      "{\"schema_version\":\"1.2\",\"container\":{\"kind\":\"unknown\",\"label\":\"Unknown\"},\"file_size\":0,",
     ),
   )
-  assert_eq(@moodiainfo.schema_version, "1.1")
+  assert_eq(@moodiainfo.schema_version, "1.2")
 }

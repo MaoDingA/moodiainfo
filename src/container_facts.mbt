@@ -160,6 +160,9 @@ fn cf_video(
     modified: None,
     ref_frames: None,
     matrix_default: None,
+    alternate_group: None,
+    stream_size: None,
+    default: None,
   }
 }
 
@@ -201,6 +204,9 @@ fn cf_audio(
     aac_profile: None,
     samples_per_frame: None,
     block_align: None,
+    default: None,
+    alternate_group: None,
+    stream_size: None,
   }
 }
 
@@ -268,5 +274,9 @@ fn cf_empty_report(
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
 }

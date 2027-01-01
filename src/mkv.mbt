@@ -3341,6 +3341,9 @@ fn mkv_make_tracks(
           modified: None,
           ref_frames: mkv_ref_frames(t.grade),
           matrix_default: None,
+          alternate_group: None,
+          stream_size: None,
+          default: None,
         }),
       )
     } else if t.track_type == 2 {
@@ -3382,6 +3385,9 @@ fn mkv_make_tracks(
           aac_profile: None,
           samples_per_frame: None,
           block_align: None,
+          default: None,
+          alternate_group: None,
+          stream_size: None,
         }),
       )
     } else if t.track_type == 17 {
@@ -3576,6 +3582,10 @@ fn mkv_report(p : MkvPlan, container : Container, file_size : Int64) -> Report {
     chapters,
     profile: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
 }
 

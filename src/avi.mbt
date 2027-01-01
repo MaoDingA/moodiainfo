@@ -755,6 +755,10 @@ fn avi_report(
       is_streamable: None,
       created: None,
       modified: None,
+      header_size: None,
+      data_size: None,
+      footer_size: None,
+      stream_size: None,
     }
   }
   let video_streams = layout.streams.filter(fn(s) {
@@ -848,6 +852,9 @@ fn avi_report(
           modified: None,
           ref_frames: None,
           matrix_default: None,
+          alternate_group: None,
+          stream_size: None,
+          default: None,
         }),
       )
     } else if stream.fcc_type == "auds" {
@@ -914,6 +921,9 @@ fn avi_report(
           aac_profile: None,
           samples_per_frame: None,
           block_align: None,
+          default: None,
+          alternate_group: None,
+          stream_size: None,
         }),
       )
     } else {
@@ -970,5 +980,9 @@ fn avi_report(
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
 }

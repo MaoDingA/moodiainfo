@@ -521,6 +521,9 @@ fn ps_video_track(v : PsVideo, layout : PsLayout) -> Track {
     modified: None,
     ref_frames: None,
     matrix_default: None,
+    alternate_group: None,
+    stream_size: None,
+    default: None,
   })
 }
 

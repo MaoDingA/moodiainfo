@@ -177,7 +177,7 @@ async test "mp4_audio_id2 不误伤 · 单个完整非 AAC 有 / 无 DSI 仍压�
       ),
     ),
   )
-  assert_eq(mi_audio(aacOk), ("aac", "mp4a", "48000", "2", "none"))
+  assert_eq(mi_audio(aacOk), ("aac", "mp4a-40-2", "48000", "2", "none"))
   let sbr = probe_bytes(
     a4_file(
       a4_entry(0, 0, m2a_esds(m2a_dc(0x40, subs=desc(5, asc_lc_ext(5, 3, 2))))),
@@ -200,7 +200,7 @@ async test "mp4_audio_id2 邻轨与读量侧：#1 合法 AAC（0x40）+ #2 同�
     ),
   )
   assert_eq(r.tracks.length(), 2)
-  assert_eq(mi_audio(r, i=0), ("aac", "mp4a", "48000", "2", "none"))
+  assert_eq(mi_audio(r, i=0), ("aac", "mp4a-40-2", "48000", "2", "none"))
   assert_eq(mi_audio(r, i=1), ("aac", "mp4a", "none", "none", "none"))
   let r2 = probe_bytes(
     mi_two_audio(

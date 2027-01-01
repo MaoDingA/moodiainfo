@@ -665,11 +665,25 @@ async fn wtv_make_report(
   let root_at = root_sector << wtv_sector_bits
   if root_at < 0L || root_at + root_size > size {
     // 头里的扇区号 / 大小是证实的，但目录不在文件内：只报这两项
-    return Report::{ ..cf_empty_report(container=Wtv, file_size=size), tags, }
+    return Report::{
+      ..cf_empty_report(container=Wtv, file_size=size),
+      tags,
+      header_size: None,
+      data_size: None,
+      footer_size: None,
+      stream_size: None,
+    }
   }
   let root = probe_read_window(r, root_at, root_size.to_int(), budget)
   if root.length() < 48 {
-    return Report::{ ..cf_empty_report(container=Wtv, file_size=size), tags, }
+    return Report::{
+      ..cf_empty_report(container=Wtv, file_size=size),
+      tags,
+      header_size: None,
+      data_size: None,
+      footer_size: None,
+      stream_size: None,
+    }
   }
   let entries = wtv_parse_root(root)
   tags.push({ key: "wtv.embedded_files", value: entries.length().to_string(), })
@@ -746,5 +760,15 @@ async fn wtv_make_report(
     None => ()
   }
   let base = cf_empty_report(container=Wtv, file_size=size, tags~)
-  Report::{ ..base, duration, bitrate, tracks, created, }
+  Report::{
+    ..base,
+    duration,
+    bitrate,
+    tracks,
+    created,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
+  }
 }

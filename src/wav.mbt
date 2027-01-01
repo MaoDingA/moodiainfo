@@ -724,6 +724,9 @@ fn wav_report(
           } else {
             None
           },
+          default: None,
+          alternate_group: None,
+          stream_size: None,
         }),
       )
     }
@@ -741,5 +744,9 @@ fn wav_report(
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
 }

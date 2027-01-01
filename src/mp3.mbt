@@ -648,6 +648,9 @@ fn mp3_report(
               mp3_samples_per_frame(version=f.version, layer=f.layer).to_int(),
             ),
             block_align: None,
+            default: None,
+            alternate_group: None,
+            stream_size: None,
           }),
         )
       }
@@ -665,5 +668,9 @@ fn mp3_report(
     is_streamable: None,
     created: None,
     modified: None,
+    header_size: None,
+    data_size: None,
+    footer_size: None,
+    stream_size: None,
   }
 }

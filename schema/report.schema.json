@@ -2,12 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/MaoDingA/moodiainfo/blob/main/schema/report.schema.json",
   "title": "MoodiaInfo Report",
-  "description": "moodiainfo 自家输出格式：一个文件的读取结果。顶层严格校验 Report::to_json 的输出；读不到的项是 null（Timecode.mxf 在缺省时省略键），列表没有就是空数组。Int64 字段按原值写成数字，不设 2^53 上限。字段名是自家 schema 命名，不含任何第三方工具的参数名。1.1 加法版（在 1.0 冻结版之上只新增可选键，缺证时省略键而非写 null）：音频轨 ac3_acmod / ac3_lfeon / ac3_bsid / mp3_version / mp3_layer / aac_profile / samples_per_frame / block_align，视频轨 ref_frames / matrix_default。1.0 冻结版：新增容器 profile / is_streamable / created / modified 与各轨 created / modified、视频轨 profile / level / tier，全部为可空键且必须出现（缺证写 null）。",
+  "description": "moodiainfo 自家输出格式：一个文件的读取结果。顶层严格校验 Report::to_json 的输出；读不到的项是 null（Timecode.mxf 在缺省时省略键），列表没有就是空数组。Int64 字段按原值写成数字，不设 2^53 上限。字段名是自家 schema 命名，不含任何第三方工具的参数名。1.1 加法版（在 1.0 冻结版之上只新增可选键，缺证时省略键而非写 null）：音频轨 ac3_acmod / ac3_lfeon / ac3_bsid / mp3_version / mp3_layer / aac_profile / samples_per_frame / block_align，视频轨 ref_frames / matrix_default。1.0 冻结版：新增容器 profile / is_streamable / created / modified 与各轨 created / modified、视频轨 profile / level / tier，全部为可空键且必须出现（缺证写 null）。 加法走小版本（只新增可选键），改 / 删既有键走大版本。",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "container", "file_size", "duration", "bitrate", "profile", "is_streamable", "created", "modified", "tags", "tracks", "chapters"],
   "properties": {
-    "schema_version": { "const": "1.1", "description": "自家输出格式的 schema 版本；1.0 冻结，之后改格式走版本号。1.1 是加法小版本：只新增可选键，消费方按「未知键忽略」即兼容。" },
+    "schema_version": { "const": "1.2", "description": "自家输出格式的 schema 版本；1.0 冻结，之后改格式走版本号：加法走小版本（1.1、1.2 只新增可选键，消费方按「未知键忽略」即兼容），改 / 删既有键走大版本。" },
     "container": { "$ref": "#/$defs/Container" },
     "file_size": { "type": "integer", "description": "文件大小，字节；来自读取器的 length。" },
     "duration": { "$ref": "#/$defs/DurationNullable", "description": "容器层的时长。" },
@@ -18,7 +18,11 @@
     "modified": { "$ref": "#/$defs/Int64Nullable", "description": "容器写的修改时间，Unix 秒（UTC）：ISO BMFF 的 mvhd modification_time、MXF 的 Preface Last Modified Date；没写是 null。" },
     "tags": { "type": "array", "items": { "$ref": "#/$defs/Tag" }, "description": "容器层的标签，按文件里的顺序。" },
     "tracks": { "type": "array", "items": { "$ref": "#/$defs/Track" }, "description": "轨道，按文件里的顺序。" },
-    "chapters": { "type": "array", "items": { "$ref": "#/$defs/Chapter" }, "description": "章节，按开始时间排。" }
+    "chapters": { "type": "array", "items": { "$ref": "#/$defs/Chapter" }, "description": "章节，按开始时间排。" },
+    "header_size": { "type": "integer", "description": "1.2 可选（缺证省略键）：ISO BMFF 首个 mdat 盒（含盒头）之前的字节数；没有 mdat 或顶层盒走查未恰好到文件尾时不给。" },
+    "data_size": { "type": "integer", "description": "1.2 可选：ISO BMFF 唯一 mdat 盒的整盒字节数（含盒头）；没有 mdat、多个 mdat、分片文件或走查不完整时不给。" },
+    "footer_size": { "type": "integer", "description": "1.2 可选：ISO BMFF 末 mdat 载荷之后的字节数；不给的情形同 data_size。" },
+    "stream_size": { "type": "integer", "description": "1.2 可选：文件大小减全部 mdat 载荷字节；顶层盒走查未恰好到文件尾时不给。" }
   },
   "$defs": {
     "Int64Nullable": {
@@ -238,7 +242,10 @@
         "level": { "$ref": "#/$defs/StringNullable", "description": "档位的级别规范名：AVC 的 1 / 1b / 1.1 / 1.3 / 3.1 / 4 …（level_idc），HEVC 的 2 / 3.1 / 5.1 …（general_level_idc ÷ 30），AV1 的 2.0 / 3.1 …（seq_level_idx），DNxHD 的 HQX / HQ / SQ / LB / 444，MPEG-1/2 Video 的 Low / Main / High 1440 / High；认不出是 null。" },
         "tier": { "$ref": "#/$defs/StringNullable", "description": "档位的层级：HEVC 的 Main / High（general_tier_flag）；没有这个概念的编码是 null。" },
         "ref_frames": { "type": "integer", "description": "1.1 可选（缺证省略键）：AVC SPS 的 max_num_ref_frames。" },
-        "matrix_default": { "type": "boolean", "description": "1.1 可选（缺证省略键）：MPEG-2 序列头的两个量化矩阵装载标志都为 0（使用默认矩阵）。" }
+        "matrix_default": { "type": "boolean", "description": "1.1 可选（缺证省略键）：MPEG-2 序列头的两个量化矩阵装载标志都为 0（使用默认矩阵）。" },
+        "default": { "type": "boolean", "description": "1.2 可选（缺证省略键）：ISO BMFF 的 tkhd flags：track_enabled 且 track_in_movie 为 true；两者任一为假为 false。" },
+        "alternate_group": { "type": "integer", "description": "1.2 可选：ISO BMFF 的 tkhd alternate_group 原值（0 = 不分组，不给）。" },
+        "stream_size": { "type": "integer", "description": "1.2 可选：这条轨的完整样本载荷字节数（ISO BMFF 渐进式轨按 stbl 索引、分片轨按分片载荷）。" }
       }
     },
     "AudioTrack": {
@@ -268,7 +275,10 @@
         "mp3_layer": { "type": "integer", "description": "1.1 可选：MPEG 音频帧头层字段原值（1 / 2 / 3）。" },
         "aac_profile": { "type": "integer", "description": "1.1 可选：ADTS 的 profile 字段原值（0 Main / 1 LC / 2 SSR）。" },
         "samples_per_frame": { "type": "integer", "description": "1.1 可选：每帧采样数，只对帧长恒定的编码给（AC-3 块数×256、MPEG 音频按版本 / 层、AAC 1024）。" },
-        "block_align": { "type": "integer", "description": "1.1 可选：WAV fmt 块的块对齐字节数。" }
+        "block_align": { "type": "integer", "description": "1.1 可选：WAV fmt 块的块对齐字节数。" },
+        "default": { "type": "boolean", "description": "1.2 可选（缺证省略键）：ISO BMFF 的 tkhd flags：track_enabled 且 track_in_movie 为 true；两者任一为假为 false。" },
+        "alternate_group": { "type": "integer", "description": "1.2 可选：ISO BMFF 的 tkhd alternate_group 原值（0 = 不分组，不给）。" },
+        "stream_size": { "type": "integer", "description": "1.2 可选：这条轨的完整样本载荷字节数（ISO BMFF 渐进式轨按 stbl 索引、分片轨按分片载荷）。" }
       }
     },
     "SubtitleTrack": {

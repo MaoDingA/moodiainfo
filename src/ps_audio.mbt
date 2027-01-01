@@ -502,6 +502,9 @@ fn ps_audio_track(a : PsAudio) -> Track {
       Some(f) => Some(f.blocks * ac3_samples_per_block.to_int())
     },
     block_align: None,
+    default: None,
+    alternate_group: None,
+    stream_size: None,
   })
 }
 
