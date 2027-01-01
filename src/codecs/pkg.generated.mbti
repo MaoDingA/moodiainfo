@@ -1,0 +1,78 @@
+// Generated file, DON'T EDIT IT
+package "MaoDingA/moodiainfo/codecs"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn codec_to_json(CodecReport) -> @json.Json
+
+pub fn codec_to_json_string(CodecReport, indent? : Int32) -> String
+
+pub fn codec_to_text(CodecReport) -> String
+
+pub let codecs_schema_version : String
+
+pub fn detect_codec(BytesView) -> String
+
+pub fn parse_amr(Bytes, limits? : CodecLimits) -> CodecReport
+
+pub fn parse_ape(Bytes, limits? : CodecLimits) -> CodecReport
+
+pub fn parse_codec(Bytes, limits? : CodecLimits) -> CodecReport
+
+pub fn parse_dsdiff(Bytes, limits? : CodecLimits) -> CodecReport
+
+pub fn parse_dsf(Bytes, limits? : CodecLimits) -> CodecReport
+
+pub fn parse_pgs(Bytes, limits? : CodecLimits) -> CodecReport
+
+pub fn parse_vobsub_idx(Bytes, limits? : CodecLimits) -> CodecReport
+
+pub fn parse_wavpack(Bytes, limits? : CodecLimits) -> CodecReport
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct CodecField {
+  key : String
+  value : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CodecItem {
+  kind : String
+  offset : Int64
+  size : Int64
+  fields : Array[CodecField]
+  truncated : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CodecLimits {
+  max_items : Int32
+  max_bytes : Int64
+  max_line : Int32
+}
+pub fn CodecLimits::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CodecReport {
+  schema_version : String
+  kind : String
+  total_size : Int64
+  bytes_analyzed : Int64
+  facts : Array[CodecField]
+  items : Array[CodecItem]
+  skipped : Int32
+  truncated : Bool
+  stop_reason : String?
+  limits : CodecLimits
+}
+
+// Type aliases
+
+// Traits
