@@ -3828,6 +3828,11 @@ fn mxf_report(
                         layout,
                         tr.track_number,
                       ).1,
+                      // 1.5：VBV 缓冲区大小（同一 m12_facts 解析）
+                      vbv_buffer_size: mxf_essence_mpeg_vbv(
+                        layout,
+                        tr.track_number,
+                      ),
                       alternate_group: None,
                       stream_size: None,
                       default: None,
@@ -3911,6 +3916,7 @@ fn mxf_report(
               _ => None
             },
             encoder: None,
+            ac3_service_kind: None,
           }),
         )
         longest = mxf_longest_of(longest, duration)

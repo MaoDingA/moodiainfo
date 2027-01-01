@@ -564,7 +564,7 @@ async test "tc 公开·JSON：schema 1.1（时间码结构不变，公共键多�
   let r = mta_probe(mta_file(o))
   let text = r.to_json_string()
   assert_true(
-    text.contains("\"schema_version\": \"1.4\""),
+    text.contains("\"schema_version\": \"1.5\""),
     msg="schema 候选 0.5",
   )
   assert_true(

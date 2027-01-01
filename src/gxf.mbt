@@ -1554,6 +1554,11 @@ fn gxf_report(
             Some(v) => v.mpeg2_first_gop_closed
             None => None
           },
+          // 1.5：VBV 缓冲区大小（同一 m12_facts 解析）
+          vbv_buffer_size: match seq {
+            Some(v) => v.vbv_buffer_size
+            None => None
+          },
           alternate_group: None,
           stream_size: None,
           default: None,
@@ -1622,6 +1627,7 @@ fn gxf_report(
           sbr: None,
           bitrate_mode: None,
           encoder: None,
+          ac3_service_kind: None,
         }),
       )
     } else if gxf_is_timecode(t.media_type) {

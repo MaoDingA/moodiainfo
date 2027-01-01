@@ -298,6 +298,7 @@ fn flac_report(
           // 帧长是否逐帧恒定本库未读（只走块结构不读帧头序列）→ 不判
           bitrate_mode: None,
           encoder: None,
+          ac3_service_kind: None,
         }),
       )
     }

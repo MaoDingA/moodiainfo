@@ -682,6 +682,27 @@ fn mkv_payload_samples(t : MkvTrack, payload_ok~ : Bool) -> Int64? {
 }
 
 ///|
+/// 1.5：A_AC3 轨从首块副本（≥ 8 字节）解 AC-3 同步帧头取 bsmod / acmod → 服务类型；副本不足 8 字节、不是 AC-3 头、
+/// 载荷事实不完整、非 A_AC3 一律 None（E-AC-3 走 A_EAC3，不进这里）
+fn mkv_payload_ac3_service_kind(t : MkvTrack, payload_ok~ : Bool) -> String? {
+  if !payload_ok || t.codec_id != Some("A_AC3") {
+    return None
+  }
+  let x = match t.payload {
+    Some(p) => p
+    None => return None
+  }
+  let data = match x.first_data {
+    Some(d) => d
+    None => return None
+  }
+  match ac3_parse_ac3_head(data) {
+    Some(h) => ac3_service_kind(h.bsmod, h.acmod)
+    None => None
+  }
+}
+
+///|
 /// 轨时长（纳秒时间基）：只在载荷事实完整时给。
 fn mkv_payload_duration(t : MkvTrack, payload_ok~ : Bool) -> Duration? {
   if !payload_ok {

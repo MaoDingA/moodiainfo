@@ -485,6 +485,11 @@ fn ps_audio_track(a : PsAudio) -> Track {
       None => None
       Some(f) => Some(f.acmod)
     },
+    // 1.5：AC-3 同步帧头 bsmod 的服务类型
+    ac3_service_kind: match a.first {
+      None => None
+      Some(f) => ac3_service_kind(f.bsmod, f.acmod)
+    },
     ac3_lfeon: match a.first {
       None => None
       Some(f) => Some(f.lfe)

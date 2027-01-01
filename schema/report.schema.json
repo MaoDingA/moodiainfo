@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "container", "file_size", "duration", "bitrate", "profile", "is_streamable", "created", "modified", "tags", "tracks", "chapters"],
   "properties": {
-    "schema_version": { "const": "1.4", "description": "自家输出格式的 schema 版本；1.0 冻结，之后改格式走版本号：加法走小版本（1.1、1.2、1.3、1.4 只新增可选键，消费方按「未知键忽略」即兼容），改 / 删既有键走大版本。1.4 另含一处值变化说明：GXF 的时间码轨 kind 由 data 改为 timecode（语义修正，枚举值 timecode 早已存在）" },
+    "schema_version": { "const": "1.5", "description": "自家输出格式的 schema 版本；1.0 冻结，之后改格式走版本号：加法走小版本（1.1、1.2、1.3、1.4、1.5 只新增可选键，消费方按「未知键忽略」即兼容），改 / 删既有键走大版本。1.4 另含一处值变化说明：GXF 的时间码轨 kind 由 data 改为 timecode（语义修正，枚举值 timecode 早已存在）" },
     "container": { "$ref": "#/$defs/Container" },
     "file_size": { "type": "integer", "description": "文件大小，字节；来自读取器的 length。" },
     "duration": { "$ref": "#/$defs/DurationNullable", "description": "容器层的时长。" },
@@ -253,6 +253,7 @@
         "bitrate_mode": { "type": "string", "enum": ["cbr", "vbr"], "description": "1.3 可选：视频轨码率模式——ISO BMFF 按 stsz 齐次（恒定 → cbr、变化 → vbr）；不可判不给。" },
         "mpeg2_gop_timecode": { "type": "string", "pattern": "^[0-9]{2}:[0-9]{2}:[0-9]{2}:[0-9]{2}$", "description": "1.4 可选（缺证省略键）：MPEG-1/2 视频码流首个 GOP 头（0xB8）的 time_code，按 MPEG-1 布局解出后格式化 HH:MM:SS:FF（drop_frame_flag=0 时帧号为 pic 原值）；没有 GOP / marker 位不为 1 不给。" },
         "mpeg2_first_gop_closed": { "type": "boolean", "description": "1.4 可选：首个 GOP 头的 closed_gop_flag（true = Closed）；没有 GOP 不给。" },
+        "vbv_buffer_size": { "type": "integer", "description": "1.5 可选（缺证省略键）：MPEG-1/2 的 VBV 缓冲区大小（字节）= (vbv_buffer_size_value + 32 × vbv_buffer_size_extension) × 2048（H.262 §6.3.3，单位 16 × 1024 bit）；value 与 extension 全 0 或非 MPEG-1/2 不给。" },
         "stream_size": { "type": "integer", "description": "1.2 可选：这条轨的完整样本载荷字节数（ISO BMFF 渐进式轨按 stbl 索引、分片轨按分片载荷）。" }
       }
     },
@@ -291,6 +292,7 @@
         "sbr": { "type": "boolean", "description": "1.3 可选：AudioSpecificConfig 的 SyncExtension（0x2B7，extAOT 5）给出的显式 SBR 标志；无扩展不给。" },
         "bitrate_mode": { "type": "string", "enum": ["cbr", "vbr"], "description": "1.3 可选：音频轨码率模式——ISO BMFF 按 esds 声明（maxBitrate 与 avgBitrate 相等且 > 0 → cbr、不等 → vbr）或 PCM 的 stsz 齐次；AC-3 / E-AC-3 按同步帧链闭合；MPEG 音频按索引类型（Info → cbr、Xing / VBRI → vbr）或帧链同码率；PCM（WAV / AIFF / MXF）按块对齐恒定；不可判不给。" },
         "encoder": { "type": "string", "description": "1.3 可选：MPEG 音频 LAME 扩展起点起的编码器串（只采信 LAME / Lavc / Lavf 前缀）。" },
+        "ac3_service_kind": { "type": "string", "enum": ["CM", "ME", "VI", "HI", "D", "C", "E", "VO", "K"], "description": "1.5 可选（缺证省略键）：AC-3 同步帧头 bsmod 3 位按 A/52 表 5.7 的服务类型；7 在 acmod = 1 时为 VO、acmod ≥ 2 时为 K；acmod = 0 且 bsmod = 7 不给；E-AC-3 标准帧头无 bsmod，不给。" },
         "stream_size": { "type": "integer", "description": "1.2 可选：这条轨的完整样本载荷字节数（ISO BMFF 渐进式轨按 stbl 索引、分片轨按分片载荷）。" }
       }
     },

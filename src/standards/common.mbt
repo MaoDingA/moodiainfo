@@ -609,6 +609,7 @@ fn std_nf_video(v : @moodiainfo.VideoTrack) -> StdNewFacts {
     v.ref_frames.bind(fn(x) { Some(x.to_int64()) }),
   )
   f.add_bool(label="default quantizer matrix", v.matrix_default)
+  f.add_i64(label="VBV buffer size (bytes)", v.vbv_buffer_size)
   f.add_bool(label="CABAC", v.cabac)
   f
 }
@@ -653,5 +654,6 @@ fn std_nf_audio(a : @moodiainfo.AudioTrack) -> StdNewFacts {
     a.block_align.bind(fn(x) { Some(x.to_int64()) }),
   )
   f.add_str(label="encoder", a.encoder)
+  f.add_str(label="AC-3 service kind", a.ac3_service_kind)
   f
 }

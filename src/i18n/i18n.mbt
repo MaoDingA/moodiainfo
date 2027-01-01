@@ -143,6 +143,7 @@ pub fn field_label(locale : Locale, key : String) -> String? {
     "Forced" => Some("Forced")
     "Mpeg2GopTimecode" => Some("First GOP timecode")
     "Mpeg2FirstGopClosed" => Some("First GOP closed")
+    "VbvBufferSize" => Some("VBV buffer size")
     "Ac3Acmod" => Some("AC-3 acmod")
     "Ac3Lfeon" => Some("AC-3 lfeon")
     "Ac3Bsid" => Some("AC-3 bsid")
@@ -154,6 +155,7 @@ pub fn field_label(locale : Locale, key : String) -> String? {
     "BlockAlign" => Some("Block alignment")
     "Sbr" => Some("SBR")
     "Encoder" => Some("Encoder")
+    "Ac3ServiceKind" => Some("AC-3 service kind")
     "MaxFALL" => Some("Maximum frame-average light level")
     // 音频
     "Channels" => Some("Channel(s)")
@@ -226,6 +228,7 @@ pub fn field_label(locale : Locale, key : String) -> String? {
     "Forced" => Some("强制标志")
     "Mpeg2GopTimecode" => Some("首个 GOP 时间码")
     "Mpeg2FirstGopClosed" => Some("首个 GOP 闭合")
+    "VbvBufferSize" => Some("VBV 缓冲区大小")
     "Ac3Acmod" => Some("AC-3 声道模式码")
     "Ac3Lfeon" => Some("AC-3 低频效应")
     "Ac3Bsid" => Some("AC-3 流标识")
@@ -237,6 +240,7 @@ pub fn field_label(locale : Locale, key : String) -> String? {
     "BlockAlign" => Some("块对齐")
     "Sbr" => Some("SBR")
     "Encoder" => Some("编码器")
+    "Ac3ServiceKind" => Some("AC-3 服务类型")
     "MaxFALL" => Some("最大帧平均亮度")
     "Channels" => Some("声道数")
     "SampleRate" => Some("采样率")
@@ -273,8 +277,8 @@ pub fn supported_field_keys() -> Array[String] {
     "Timescale", "FrameDuration", "Index", "Start", "End", "StartMs", "EndMs", "ContainerVersion",
     "HeaderSize", "DataSize", "FooterSize", "StreamSize", "BitrateMode", "RefFrames",
     "MatrixDefault", "Default", "AlternateGroup", "Cabac", "Forced", "Mpeg2GopTimecode",
-    "Mpeg2FirstGopClosed", "Ac3Acmod", "Ac3Lfeon", "Ac3Bsid", "MpegAudioVersion",
+    "Mpeg2FirstGopClosed", "VbvBufferSize", "Ac3Acmod", "Ac3Lfeon", "Ac3Bsid", "MpegAudioVersion",
     "MpegAudioLayer", "AacProfile", "AacObjectType", "SamplesPerFrame", "BlockAlign",
-    "Sbr", "Encoder",
+    "Sbr", "Encoder", "Ac3ServiceKind",
   ]
 }

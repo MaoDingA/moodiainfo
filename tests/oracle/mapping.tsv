@@ -184,7 +184,7 @@ video	Video	BitDepth_String	-	text	longtail	out_of_scope	BitDepth 的显示版�
 video	Video	BitRate_Mode_String	-	text	longtail	out_of_scope	BitRate_Mode 的显示版（同一事实，BitRate_Mode 行进分母）
 video	Video	BitRate_String	-	text	longtail	out_of_scope	BitRate 的显示版（同一事实，BitRate 行进分母）
 video	Video	BitsPixel_Frame	-	text	longtail	out_of_scope	MediaInfo 的估算值或估算精度区间，不是文件里的事实
-video	Video	BufferSize	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
+video	Video	BufferSize	track.vbv_buffer_size	int	longtail	map	MPEG-1/2 序列头 vbv_buffer_size_value + sequence_extension 的 vbv_buffer_size_extension（× 32），单位 16 × 1024 bit = 2048 字节（H.262 §6.3.3）；裸流 / MXF / GXF / PS 同一解析；全 0 不给
 video	Video	ChromaSubsampling_String	-	text	longtail	out_of_scope	ChromaSubsampling 的显示版（同一事实，ChromaSubsampling 行进分母）
 video	Video	Compression_Mode	track.codec	compression_mode	core	map	与音频轨同一换算：无损名单内的 codec 记 Lossless，其余 Lossy（名单在 oracle.mbtx，rawvideo 不在其中 → y4m 记 diff，见 KNOWN_DIFFERENCES）
 video	Video	Compression_Mode_String	-	text	longtail	out_of_scope	Compression_Mode 的显示版（同一事实，Compression_Mode 行进分母）
@@ -312,7 +312,7 @@ audio	Audio	ID_String	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨�
 audio	Audio	MenuID	-	text	longtail	pending	MPEG-PS 的 DVD 复用模式与菜单关联；解析器未读
 audio	Audio	MuxingMode	-	text	longtail	pending	MPEG-PS 的 DVD 复用模式与菜单关联；解析器未读
 audio	Audio	SamplingRate_String	-	text	longtail	out_of_scope	SamplingRate 的显示版（同一事实，SamplingRate 行进分母）
-audio	Audio	ServiceKind	-	text	longtail	pending	AC-3 同步帧的私有字段（acmod / bsid / dialnorm / dsurmod / lfeon / bsmod→ServiceKind）；解析器读进私有结构，Report 不外露
+audio	Audio	ServiceKind	track.ac3_service_kind	text	longtail	map	AC-3 同步帧头 bsmod 3 位按 A/52 表 5.7（CM / ME / VI / HI / D / C / E，7 按 acmod 分 VO / K）；E-AC-3 标准帧头无 bsmod，不给（对照工具仍写 CM，如实差异）
 audio	Audio	StreamCount	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
 audio	Audio	StreamKind	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
 audio	Audio	StreamKindID	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实

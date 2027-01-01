@@ -3415,6 +3415,7 @@ fn mkv_make_tracks(
           bitrate_mode: None,
           mpeg2_gop_timecode: None,
           mpeg2_first_gop_closed: None,
+          vbv_buffer_size: None,
         }),
       )
     } else if t.track_type == 2 {
@@ -3448,6 +3449,8 @@ fn mkv_make_tracks(
           samples: mkv_payload_samples(t, payload_ok~),
           created: None,
           modified: None,
+          // 1.5：首块副本能解出 AC-3 同步帧头时给服务类型（E-AC-3 无 bsmod → None）
+          ac3_service_kind: mkv_payload_ac3_service_kind(t, payload_ok~),
           ac3_acmod: None,
           ac3_lfeon: None,
           ac3_bsid: None,

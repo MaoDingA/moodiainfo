@@ -39,6 +39,7 @@ fn nf_v() -> @moodiainfo.VideoTrack {
     bitrate_mode: Some("vbr"),
     mpeg2_gop_timecode: Some("00:00:00:00"),
     mpeg2_first_gop_closed: Some(true),
+    vbv_buffer_size: None,
   }
 }
 
@@ -74,6 +75,7 @@ fn nf_a() -> @moodiainfo.AudioTrack {
     sbr: Some(false),
     bitrate_mode: Some("cbr"),
     encoder: Some("Lavc63.1."),
+    ac3_service_kind: None,
   }
 }
 

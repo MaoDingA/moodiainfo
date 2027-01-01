@@ -87,6 +87,37 @@ fn mpeg12_tc2(v : Int32) -> String {
 }
 
 ///|
+/// MPEG-1/2 的 VBV 缓冲区大小（字节；H.262 §6.3.3）：序列头（起点 00 00 01 B3）bit_rate 18 位 + marker 之后是
+/// vbv_buffer_size_value 10 位（bit 83）；MPEG-2 的 sequence_extension（B5，identifier = 1）里 marker_bit 之后是
+/// vbv_buffer_size_extension 8 位（扩展起点 +4 字节再 +32 位）。vbv_buffer_size = value + 32 × extension，单位 16 × 1024 bit
+/// = 2048 字节 → bytes = units × 2048。value 与 extension 全 0 → None；ext_at < 0 或扩展不是 MPEG-2 的 → 只按 value。
+fn mpeg12_vbv_buffer_size(head : Bytes, ext_at~ : Int32) -> Int64? {
+  let n = head.length()
+  if n < 12 {
+    return None
+  }
+  let val = bits_be(head, bit=83, n=10).to_int64()
+  if val < 0L {
+    return None
+  }
+  let mut ext = 0L
+  if ext_at >= 0 &&
+    ext_at + 10 <= n &&
+    start_code_at(head, at=ext_at, n~) == 0xB5 {
+    let b = (ext_at + 4) * 8
+    if bits_be(head, bit=b, n=4) == 1 && b + 40 <= n * 8 {
+      ext = bits_be(head, bit=b + 32, n=8).to_int64()
+    }
+  }
+  let units = val + 32L * ext
+  if units <= 0L || units > 4611686018427387903L {
+    None
+  } else {
+    Some(units * 2048L)
+  }
+}
+
+///|
 /// 序列头（起点就是 00 00 01 B3）的两个量化矩阵装载标志：+11 的 bit1 intra、bit0 非 intra（intra 装载时非 intra 在 +75 最低位）；
 /// 两个都为 0 → Some(true)（默认矩阵），任一为 1 → Some(false)；头不足 12 字节或 intra 装载时矩阵体不完整（after < 0）→ None。
 /// 裸 MPEG-2 / GXF / MXF / PS 视频共用（1.3 的 matrix_default）。
@@ -166,6 +197,15 @@ fn m12_facts(head : Bytes) -> VideoTrack? {
       }
     }
   }
+  // 1.5：VBV 缓冲区大小；序列扩展（若有）作为 extension 来源，MPEG-1 没有 → 只按 value
+  let vbv_buffer_size = mpeg12_vbv_buffer_size(
+    head,
+    ext_at=if sc + 4 <= n && start_code_at(head, at=sc, n~) == 0xB5 {
+      sc
+    } else {
+      -1
+    },
+  )
   // 帧率：表值 × (n+1)/(d+1)，精确有理数
   let frame_rate = match m12_frame_rate(frc) {
     Some((num, den)) =>
@@ -210,6 +250,7 @@ fn m12_facts(head : Bytes) -> VideoTrack? {
       Some((_, closed)) => Some(closed)
       None => None
     },
+    vbv_buffer_size,
   })
 }
 

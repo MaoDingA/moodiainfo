@@ -178,6 +178,8 @@ priv struct Ac3Info {
   lfe : Bool
   /// bsid 原值（帧头已读并校验；AC-3 本版 8、E-AC-3 本版 16）
   bsid : Int32
+  /// AC-3 同步帧头的 bsmod（3 位，0..7；A/52 表 5.7 的服务类型）；E-AC-3 标准帧头没有这个字段，为 -1
+  bsmod : Int32
   /// 声道数 = acmod 主声道数 + LFE；有依赖子流时合计不明 → None。
   channels : Int32?
   /// 整个同步帧的字节数（E-AC-3 = 帧内各子流之和）。
@@ -206,6 +208,7 @@ fn ac3_parse_ac3_head(b : Bytes) -> Ac3Info? {
   if bsid < 0 || bsid > 8 {
     return None
   }
+  let bsmod = ac3_bits(b, at=45, n=3)
   let acmod = ac3_bits(b, at=48, n=3)
   let mut pos = 51
   if (acmod & 1) == 1 && acmod != 1 {
@@ -218,7 +221,7 @@ fn ac3_parse_ac3_head(b : Bytes) -> Ac3Info? {
     pos = pos + 2
   }
   let lfeon = ac3_bit(b, at=pos)
-  if acmod < 0 || lfeon < 0 {
+  if acmod < 0 || bsmod < 0 || lfeon < 0 {
     return None
   }
   let words = ac3_frame_words[code][fscod]
@@ -229,12 +232,38 @@ fn ac3_parse_ac3_head(b : Bytes) -> Ac3Info? {
     acmod,
     lfe,
     bsid,
+    bsmod,
     channels: Some(ac3_acmod_channels(acmod) + (if lfe { 1 } else { 0 })),
     frame_len: (words * 2).to_int64(),
     blocks: ac3_ac3_blocks,
     substreams: 1,
     code,
   })
+}
+
+///|
+/// AC-3 的服务类型（A/52 表 5.7，bsmod 3 位）：0 CM（Complete Main）、1 ME（Music and Effects）、2 VI（Visually Impaired）、
+/// 3 HI（Hearing Impaired）、4 D（Dialogue）、5 C（Commentary）、6 E（Emergency）；7 在 acmod = 1（1/0）为 VO（Voice Over）、
+/// acmod ≥ 2 为 K（Karaoke）；acmod = 0（1+1）配 bsmod = 7 的口径本地无原文可核 → 不给。E-AC-3（bsmod = -1）不给。
+fn ac3_service_kind(bsmod : Int32, acmod : Int32) -> String? {
+  match bsmod {
+    0 => Some("CM")
+    1 => Some("ME")
+    2 => Some("VI")
+    3 => Some("HI")
+    4 => Some("D")
+    5 => Some("C")
+    6 => Some("E")
+    7 =>
+      if acmod == 1 {
+        Some("VO")
+      } else if acmod >= 2 {
+        Some("K")
+      } else {
+        None
+      }
+    _ => None
+  }
 }
 
 ///|
@@ -332,6 +361,7 @@ fn ac3_frame_info(subs : Array[Ac3Sub]) -> Ac3Info? {
   }
   Some({
     e_ac3: true,
+    bsmod: -1,
     sample_rate: ind.sample_rate,
     acmod: ind.acmod,
     lfe: ind.lfe,
@@ -852,6 +882,7 @@ fn ac3_report(
         ac3_acmod: Some(first.acmod),
         ac3_lfeon: Some(first.lfe),
         ac3_bsid: Some(first.bsid),
+        ac3_service_kind: ac3_service_kind(first.bsmod, first.acmod),
         mp3_version: None,
         mp3_layer: None,
         aac_profile: None,

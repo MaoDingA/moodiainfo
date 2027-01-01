@@ -469,6 +469,7 @@ fn tf_video_value(v : @moodiainfo.VideoTrack, name : String) -> String? {
     "Forced" => v.forced.map(tf_bool)
     "Mpeg2GopTimecode" => v.mpeg2_gop_timecode
     "Mpeg2FirstGopClosed" => v.mpeg2_first_gop_closed.map(tf_bool)
+    "VbvBufferSize" => v.vbv_buffer_size.map(fn(n) { n.to_string() })
     "Default" => v.default.map(tf_bool)
     "AlternateGroup" => v.alternate_group.map(fn(n) { n.to_string() })
     "StreamSize" => v.stream_size.map(fn(n) { n.to_string() })
@@ -512,6 +513,7 @@ fn tf_audio_value(a : @moodiainfo.AudioTrack, name : String) -> String? {
     "BlockAlign" => a.block_align.map(fn(n) { n.to_string() })
     "Sbr" => a.sbr.map(tf_bool)
     "Encoder" => a.encoder
+    "Ac3ServiceKind" => a.ac3_service_kind
     _ =>
       tf_common_value(
         name,

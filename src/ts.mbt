@@ -1741,6 +1741,7 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
         bitrate_mode: None,
         mpeg2_gop_timecode: None,
         mpeg2_first_gop_closed: None,
+        vbv_buffer_size: None,
       })
     1 =>
       Track::Audio({
@@ -1804,6 +1805,11 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
         modified: None,
         ac3_acmod: match s.es {
           Some(e) => e.ac3_acmod
+          None => None
+        },
+        // 1.5：AC-3 同步帧头 bsmod 的服务类型
+        ac3_service_kind: match s.es {
+          Some(e) => e.ac3_service_kind
           None => None
         },
         ac3_lfeon: match s.es {

@@ -47,6 +47,7 @@ fn nf_video() -> @moodiainfo.VideoTrack {
     // schema 1.4 的两个可选键不在本夹具的「全部有值」范围内：按缺证给 None
     mpeg2_gop_timecode: None,
     mpeg2_first_gop_closed: None,
+    vbv_buffer_size: None,
   }
 }
 
@@ -83,6 +84,7 @@ fn nf_audio() -> @moodiainfo.AudioTrack {
     sbr: None,
     bitrate_mode: Some("cbr"),
     encoder: Some("Lavc63.1."),
+    ac3_service_kind: None,
   }
 }
 

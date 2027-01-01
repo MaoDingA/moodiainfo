@@ -17,7 +17,7 @@ JPEG 2000 同时认 JP2 签名盒（`00 00 00 0C 6A 50 20 20 0D 0A 87 0A`）与�
 裸 TrueHD（`.thd`）的采样率与声道数取 major sync（ratebits；主呈现 5 位声道图按组求和）；Matroska 内的 TrueHD 走容器元数据。
 IVF 的视频轨码率按文件大小（含 32 字节文件头与各帧的 12 字节帧头）折算，对照工具按去帧头的流字节数报，两者相差帧头开销；ASF 的音频轨码率取 WAVEFORMATEX 声明的平均字节率（WAV / BWF 的轨码率仍按实际数据载荷算）。
 
-报告结构是 Schema 1.4（`schema/report.schema.json`，`schema_version = "1.4"`；1.0 冻结，1.1–1.4 **只新增可选键**（`T?`、缺证省略键、进 `properties` 不进 `required`），消费方按「未知键忽略」即兼容；**值变化**：GXF 时间码轨 `kind` 自 1.4 起为 `timecode`，此前 `data`）：含 `is_streamable`（moov 在 mdat 前）、文件与各轨的 `created` / `modified`（Unix 秒）、容器 `profile`、视频轨的 `profile` / `level` / `tier`，以及视频轨 `color`（H.273 四元组：primaries / transfer / matrix / range）；取不到的键缺省 null。1.1–1.4 新增的可选键按版次：1.1 的 `ref_frames` / `matrix_default` / `stream_size` 等；1.2 的 ISO BMFF 容器层（轨 `default` / `alternate_group` / `stream_size`，Report 的 `header_size` / `data_size` / `footer_size` / `stream_size`）；1.3 的码流层与 Matroska（`aac_object_type` / `sbr` / `bitrate_mode` / `encoder` / `cabac` / `forced` / `container_version`）；1.4 的 MPEG-2 首 GOP（`mpeg2_gop_timecode` / `mpeg2_first_gop_closed`）。变更日志见 `CHANGELOG.md`。
+报告结构是 Schema 1.5（`schema/report.schema.json`，`schema_version = "1.5"`；1.0 冻结，1.1–1.5 **只新增可选键**（`T?`、缺证省略键、进 `properties` 不进 `required`），消费方按「未知键忽略」即兼容；**值变化**：GXF 时间码轨 `kind` 自 1.4 起为 `timecode`，此前 `data`）：含 `is_streamable`（moov 在 mdat 前）、文件与各轨的 `created` / `modified`（Unix 秒）、容器 `profile`、视频轨的 `profile` / `level` / `tier`，以及视频轨 `color`（H.273 四元组：primaries / transfer / matrix / range）；取不到的键缺省 null。1.1–1.4 新增的可选键按版次：1.1 的 `ref_frames` / `matrix_default` / `stream_size` 等；1.2 的 ISO BMFF 容器层（轨 `default` / `alternate_group` / `stream_size`，Report 的 `header_size` / `data_size` / `footer_size` / `stream_size`）；1.3 的码流层与 Matroska（`aac_object_type` / `sbr` / `bitrate_mode` / `encoder` / `cabac` / `forced` / `container_version`）；1.4 的 MPEG-2 首 GOP（`mpeg2_gop_timecode` / `mpeg2_first_gop_closed`）；1.5 的 MPEG-1/2 `vbv_buffer_size`（VBV 缓冲区字节数）与 AC-3 `ac3_service_kind`（bsmod 服务类型）。变更日志见 `CHANGELOG.md`。
 
 ## 子包
 
@@ -58,7 +58,7 @@ IVF 的视频轨码率按文件大小（含 32 字节文件头与各帧的 12 �
 | 选项 | 做什么 |
 |---|---|
 | `<文件>...` | 逐个打印中文媒体报告 |
-| `--json <文件>` | 只输出 JSON 报告（Schema 1.4） |
+| `--json <文件>` | 只输出 JSON 报告（Schema 1.5） |
 | `--Output=JSON\|CSV\|HTML\|XML` | 对应格式的报告 |
 | `--Inform=<字段清单>` / `--Full` | 字段清单 / 全字段 |
 | `--Language=<en\|zh>` / `--ParseSpeed` | 显示语言 / 解析速度档（兼容常见工具的开关名） |

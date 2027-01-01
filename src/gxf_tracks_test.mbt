@@ -417,7 +417,7 @@ async test "GXF 三轨：视频 0 MPEG-2 625（25 fps 隔行、nl16 36 → 576 �
     "map 1, flt 0, umf 1, media 5, reserved 1, eos 1, packets 9",
   )
   let j = r.to_json_string()
-  assert_true(j.contains("\"schema_version\": \"1.4\""), msg=j)
+  assert_true(j.contains("\"schema_version\": \"1.5\""), msg=j)
   assert_true(j.contains("\"kind\": \"gxf\""), msg=j)
   assert_true(j.contains("\"codec\": \"pcm_s16le\""), msg=j)
 }

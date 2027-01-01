@@ -81,6 +81,8 @@ priv struct TsEsFacts {
   color : ColorInfo?
   /// AC-3 声明码率（两帧互证后的首帧头：帧长 × 8 × 采样率 ÷ 1536；E-AC-3 帧长可变 → None）；其它 None
   ac3_bitrate : Int64?
+  /// 1.5 透传（缺证 None）：AC-3 同步帧头 bsmod 的服务类型（CM / ME / … / VO / K）；E-AC-3 / 其它 None
+  ac3_service_kind : String?
   /// AC-3 同步帧长（字节）与每帧采样数（6 块 × 256 = 1536）：给整条 PES 链数帧用（ts.mbt）；E-AC-3 / 其它 None
   ac3_frame_len : Int64?
   ac3_samples_per_frame : Int64?
@@ -856,6 +858,7 @@ fn ts_es_find_sps(e : TsEs) -> TsEsFacts? {
             cabac: pps_cabac,
             matrix_default: None,
             ac3_acmod: None,
+            ac3_service_kind: None,
             ac3_lfeon: None,
             ac3_bsid: None,
             mp3_version: None,
@@ -960,6 +963,7 @@ fn ts_es_find_hevc_sps(e : TsEs) -> (TsEsFacts?, Bool) {
             ref_frames: None,
             matrix_default: None,
             ac3_acmod: None,
+            ac3_service_kind: None,
             ac3_lfeon: None,
             ac3_bsid: None,
             mp3_version: None,
@@ -1063,6 +1067,7 @@ fn ts_es_check_ac3(e : TsEs) -> TsEsFacts?? {
       ac3_acmod: Some(h1.acmod),
       ac3_lfeon: Some(h1.lfe),
       ac3_bsid: Some(h1.bsid),
+      ac3_service_kind: ac3_service_kind(h1.bsmod, h1.acmod),
       mp3_version: None,
       mp3_layer: None,
       aac_profile: None,
@@ -1162,6 +1167,7 @@ fn ts_es_check_adts(e : TsEs) -> TsEsFacts?? {
       ref_frames: None,
       matrix_default: None,
       ac3_acmod: None,
+      ac3_service_kind: None,
       ac3_lfeon: None,
       ac3_bsid: None,
       mp3_version: None,
@@ -1251,6 +1257,7 @@ fn ts_es_check_mpa(e : TsEs, want_version : Int32) -> TsEsFacts?? {
       ref_frames: None,
       matrix_default: None,
       ac3_acmod: None,
+      ac3_service_kind: None,
       ac3_lfeon: None,
       ac3_bsid: None,
       mp3_version: Some(h1.version),
@@ -1305,6 +1312,7 @@ fn ts_es_check_mpeg2(e : TsEs) -> TsEsFacts?? {
       ref_frames: None,
       matrix_default: None,
       ac3_acmod: None,
+      ac3_service_kind: None,
       ac3_lfeon: None,
       ac3_bsid: None,
       mp3_version: None,

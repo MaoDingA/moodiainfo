@@ -19,7 +19,11 @@
 /// 1.4（加法，口径同 1.1–1.3，缺证省略键）：视频轨 `mpeg2_gop_timecode`（MPEG-1/2 码流首个 GOP 头的 time_code，`HH:MM:SS:FF`）/
 /// `mpeg2_first_gop_closed`（首个 GOP 头的 closed_gop）；裸流 / MXF / GXF / PS 同一解析。既有键名与语义一字不变；
 /// 值变化说明：GXF 的时间码轨 `kind` 由 `data` 改为 `timecode`（它本来就是时间码 Data Definition，此前归错类；0.x 语义修正，非加法）。
-pub let schema_version : String = "1.4"
+/// 1.5（加法，口径同 1.1–1.4，缺证省略键）：视频轨 `vbv_buffer_size`（MPEG-1/2 序列头 vbv_buffer_size_value 与
+/// sequence_extension 的 vbv_buffer_size_extension：H.262 §6.3.3 的 value + 32 × extension，单位 16 × 1024 bit = 2048 字节；
+/// 裸流 / MXF / GXF / PS 同一解析）、音频轨 `ac3_service_kind`（AC-3 同步帧头 bsmod 3 位按 A/52 表 5.7 的服务类型：
+/// CM / ME / VI / HI / D / C / E，7 按 acmod 分 VO（1/0）或 K；E-AC-3 标准帧头无此字段，不给）。既有键名与语义一字不变。
+pub let schema_version : String = "1.5"
 
 ///|
 /// 一个文件的读取结果：容器、文件级的事实、标签、轨道、章节。
@@ -207,6 +211,9 @@ pub(all) struct VideoTrack {
   mpeg2_gop_timecode : String?
   /// 1.4：首个 GOP 头的 closed_gop_flag（1 = Closed）；没有 GOP 不给
   mpeg2_first_gop_closed : Bool?
+  /// 1.5（可选，缺证省略键）：MPEG-1/2 的 VBV 缓冲区大小（字节）= (vbv_buffer_size_value + 32 × vbv_buffer_size_extension) × 2048，
+  /// value 与 extension 全 0 时不给；非 MPEG-1/2 不给
+  vbv_buffer_size : Int64?
 }
 
 ///|
@@ -272,6 +279,9 @@ pub(all) struct AudioTrack {
   bitrate_mode : String?
   /// 1.3：MPEG 音频 LAME 扩展起点起的编码器串（只采信 LAME / Lavc / Lavf 前缀，到首个非可打印或 NUL 止）
   encoder : String?
+  /// 1.5（可选，缺证省略键）：AC-3 的服务类型（同步帧头 bsmod 3 位按 A/52 表 5.7）：CM / ME / VI / HI / D / C / E，
+  /// 7 在 acmod = 1（1/0）时为 VO、acmod ≥ 2 时为 K；acmod = 0（1+1）且 bsmod = 7 不给；E-AC-3 标准帧头无 bsmod，不给
+  ac3_service_kind : String?
 }
 
 ///|

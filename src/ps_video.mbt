@@ -41,6 +41,8 @@ priv struct PsVideo {
   /// 1.4：首个 GOP 头的 time_code / closed_gop；未读到 → None
   mut gop_timecode : String?
   mut gop_closed : Bool?
+  /// 1.5：VBV 缓冲区大小（字节）；未读到 → None
+  mut vbv_buffer_size : Int64?
   /// 帧率（表值 × (n+1)/(d+1)，精确有理数；只在序列头有 frame_rate_code 时有）
   mut frame_rate : Rational?
   /// 放弃原因（诊断）
@@ -66,6 +68,7 @@ fn ps_video_default() -> PsVideo {
     matrix_default: None,
     gop_timecode: None,
     gop_closed: None,
+    vbv_buffer_size: None,
     frame_rate: None,
     reject: None,
     others: 0L,
@@ -101,6 +104,8 @@ priv struct PsVideoParsed {
   /// 1.4：序列扩展之后的首个 GOP 头（与裸流同一助手）；缓冲里还没有 / 坏 → None
   gop_timecode : String?
   gop_closed : Bool?
+  /// 1.5：VBV 缓冲区大小（字节；与裸流同一助手，序列扩展在 ext_at）；value 与 extension 全 0 → None
+  vbv_buffer_size : Int64?
 }
 
 ///|
@@ -122,6 +127,7 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       matrix_default: None,
       gop_timecode: None,
       gop_closed: None,
+      vbv_buffer_size: None,
     }
   }
   if b[0].to_int() != 0 ||
@@ -142,6 +148,7 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       matrix_default: None,
       gop_timecode: None,
       gop_closed: None,
+      vbv_buffer_size: None,
     }
   }
   // 序列头 marker（正文第 6 字节 bit 5）
@@ -160,6 +167,7 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       matrix_default: None,
       gop_timecode: None,
       gop_closed: None,
+      vbv_buffer_size: None,
     }
   }
   let hs = ((b[4].to_int() << 4) | (b[5].to_int() >> 4)) & 0xFFF
@@ -188,6 +196,7 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
         matrix_default: None,
         gop_timecode: None,
         gop_closed: None,
+        vbv_buffer_size: None,
       }
     }
     let load_non_after = b[75].to_int() & 1
@@ -211,6 +220,7 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       matrix_default: None,
       gop_timecode: None,
       gop_closed: None,
+      vbv_buffer_size: None,
     }
   }
   if b[ext_at].to_int() != 0 ||
@@ -231,6 +241,7 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       matrix_default: None,
       gop_timecode: None,
       gop_closed: None,
+      vbv_buffer_size: None,
     }
   }
   // identifier 0001 才是 sequence_extension（也是 MPEG-2 的依据）
@@ -249,6 +260,7 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       matrix_default: None,
       gop_timecode: None,
       gop_closed: None,
+      vbv_buffer_size: None,
     }
   }
   // 扩展 marker（正文第 3 字节 bit 0）
@@ -267,6 +279,7 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       matrix_default: None,
       gop_timecode: None,
       gop_closed: None,
+      vbv_buffer_size: None,
     }
   }
   // 序列头：horizontal 12 / vertical 12 / aspect 4 / frame_rate_code 4 位 → 从 00 00 01 B3 起第 60 位 = b[7] 低 4 位
@@ -300,6 +313,7 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       matrix_default: None,
       gop_timecode: None,
       gop_closed: None,
+      vbv_buffer_size: None,
     }
   }
   {
@@ -324,6 +338,8 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       Some((_, closed)) => Some(closed)
       None => None
     },
+    // 1.5：VBV 缓冲区大小（序列头 value + 序列扩展 extension，同一助手）
+    vbv_buffer_size: mpeg12_vbv_buffer_size(b, ext_at~),
   }
 }
 
@@ -398,6 +414,7 @@ async fn ps_video_feed(
     v.matrix_default = p.matrix_default
     v.gop_timecode = p.gop_timecode
     v.gop_closed = p.gop_closed
+    v.vbv_buffer_size = p.vbv_buffer_size
     // 帧率：序列头表值 × 扩展倍数（与裸流 m12_facts 同一口径）
     v.frame_rate = match m12_frame_rate(p.fps_code) {
       Some((num, den)) =>
@@ -579,6 +596,7 @@ fn ps_video_track(v : PsVideo, layout : PsLayout) -> Track {
     // 1.4：首个 GOP 头（ps_video_parse 已读）
     mpeg2_gop_timecode: v.gop_timecode,
     mpeg2_first_gop_closed: v.gop_closed,
+    vbv_buffer_size: v.vbv_buffer_size,
     alternate_group: None,
     stream_size: None,
     default: None,

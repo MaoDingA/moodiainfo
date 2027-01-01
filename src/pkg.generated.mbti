@@ -60,6 +60,7 @@ pub(all) struct AudioTrack {
   sbr : Bool?
   bitrate_mode : String?
   encoder : String?
+  ac3_service_kind : String?
 }
 pub fn AudioTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for AudioTrack
@@ -388,6 +389,7 @@ pub(all) struct VideoTrack {
   bitrate_mode : String?
   mpeg2_gop_timecode : String?
   mpeg2_first_gop_closed : Bool?
+  vbv_buffer_size : Int64?
 }
 pub fn VideoTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for VideoTrack

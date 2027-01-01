@@ -3215,6 +3215,7 @@ fn iso_make_track(
         bitrate_mode: iso_video_bitrate_mode(info),
         mpeg2_gop_timecode: None,
         mpeg2_first_gop_closed: None,
+        vbv_buffer_size: None,
       })
     }
     // esds 里的 AAC-LC 采样率 / 声道数只在条目固定头没写（0）时补，且只在首条目确实适用时借（stsc + 分片描述选择 + stsd 可信，与视觉轨同口径）；
@@ -3299,6 +3300,7 @@ fn iso_make_track(
         },
         bitrate_mode: iso_audio_bitrate_mode(info),
         encoder: None,
+        ac3_service_kind: None,
       })
     }
     "tmcd" => {

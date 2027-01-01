@@ -468,6 +468,7 @@ fn tr_video_value(
     "Forced" => v.forced.map(tr_bool_text)
     "Mpeg2GopTimecode" => v.mpeg2_gop_timecode
     "Mpeg2FirstGopClosed" => v.mpeg2_first_gop_closed.map(tr_bool_text)
+    "VbvBufferSize" => v.vbv_buffer_size.map(fn(n) { tr_unit_bytes(locale, n) })
     "Default" => v.default.map(tr_bool_text)
     "AlternateGroup" => v.alternate_group.map(fn(n) { n.to_string() })
     "StreamSize" => v.stream_size.map(fn(n) { tr_unit_bytes(locale, n) })
@@ -515,6 +516,7 @@ fn tr_audio_value(
       a.block_align.map(fn(n) { tr_unit_bytes(locale, n.to_int64()) })
     "Sbr" => a.sbr.map(tr_bool_text)
     "Encoder" => a.encoder
+    "Ac3ServiceKind" => a.ac3_service_kind
     _ =>
       tr_track_common(
         key,

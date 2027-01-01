@@ -757,6 +757,7 @@ fn wav_report(
           aac_object_type: None,
           sbr: None,
           encoder: None,
+          ac3_service_kind: None,
         }),
       )
     }

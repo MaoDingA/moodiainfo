@@ -93,6 +93,7 @@ test "ac3_declared_bitrate：AC-3 48 kHz 帧长 1024 B（6 块）→ 256000；�
     blocks: 6,
     substreams: 1,
     code: 0,
+    bsmod: 0,
   }
   assert_eq(ac3_declared_bitrate(f), Some(256000L))
   assert_eq(ac3_declared_bitrate({ ..f, frame_len: 768L, }), Some(192000L))

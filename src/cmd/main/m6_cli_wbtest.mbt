@@ -179,7 +179,7 @@ async test "m6-3）--spec 五种 --Output + --Full + --Language=en；--ParseSpee
   let j = d2_sinks()
   assert_eq(d2_run(j, ["--spec", ok, "--Output=JSON", root + "/a.wav"]), 0)
   let jt = j.out.join("\n")
-  assert_true(jt.contains("\"schema_version\": \"1.4\""))
+  assert_true(jt.contains("\"schema_version\": \"1.5\""))
   assert_true(jt.contains("\"spec_id\": \"t_bwf\""))
   assert_true(jt.contains("\"file_count\": 1"))
   assert_true(jt.contains("\"passed\": true"))

@@ -1559,6 +1559,7 @@ fn ps_track(s : PsStream, layout : PsLayout) -> Track? {
         bitrate_mode: None,
         mpeg2_gop_timecode: None,
         mpeg2_first_gop_closed: None,
+        vbv_buffer_size: None,
       }),
     )
   } else {
@@ -1594,6 +1595,7 @@ fn ps_track(s : PsStream, layout : PsLayout) -> Track? {
         sbr: None,
         bitrate_mode: None,
         encoder: None,
+        ac3_service_kind: None,
       }),
     )
   }

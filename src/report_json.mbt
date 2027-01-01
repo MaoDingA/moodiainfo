@@ -29,7 +29,7 @@
 ///     report.to_json_string(),
 ///     content=(
 ///       #|{
-///       #|  "schema_version": "1.4",
+///       #|  "schema_version": "1.5",
 ///       #|  "container": {
 ///       #|    "kind": "isobmff",
 ///       #|    "label": "QuickTime",
@@ -392,6 +392,7 @@ pub extend VideoSampling with ToJson::{to_json}
 ///     bitrate_mode: None,
 ///     mpeg2_gop_timecode: None,
 ///     mpeg2_first_gop_closed: None,
+///     vbv_buffer_size: None,
 ///   }
 ///   inspect(
 ///     ToJson::to_json(v).stringify(),
@@ -444,7 +445,9 @@ pub impl ToJson for VideoTrack with fn to_json(self) {
     json_opt_str_key("bitrate_mode", self.bitrate_mode) +
     // 1.4：MPEG-1/2 首个 GOP 头的 time_code / closed_gop，只在有值时输出
     json_opt_str_key("mpeg2_gop_timecode", self.mpeg2_gop_timecode) +
-    json_opt_bool_key("mpeg2_first_gop_closed", self.mpeg2_first_gop_closed),
+    json_opt_bool_key("mpeg2_first_gop_closed", self.mpeg2_first_gop_closed) +
+    // 1.5：MPEG-1/2 的 VBV 缓冲区大小（字节），只在有值时输出
+    json_opt_i64_key("vbv_buffer_size", self.vbv_buffer_size),
   )
 }
 
@@ -488,6 +491,7 @@ pub extend VideoTrack with ToJson::{to_json}
 ///     sbr: None,
 ///     bitrate_mode: None,
 ///     encoder: None,
+///     ac3_service_kind: None,
 ///   }
 ///   inspect(
 ///     ToJson::to_json(a).stringify(),
@@ -539,7 +543,9 @@ pub impl ToJson for AudioTrack with fn to_json(self) {
     json_opt_i32_key("aac_object_type", self.aac_object_type) +
     json_opt_bool_key("sbr", self.sbr) +
     json_opt_str_key("bitrate_mode", self.bitrate_mode) +
-    json_opt_str_key("encoder", self.encoder),
+    json_opt_str_key("encoder", self.encoder) +
+    // 1.5：AC-3 的服务类型（bsmod），只在有值时输出
+    json_opt_str_key("ac3_service_kind", self.ac3_service_kind),
   )
 }
 

@@ -2074,6 +2074,7 @@ fn y4m_make_tracks(head : Bytes) -> Array[Track] {
       bitrate_mode: None,
       mpeg2_gop_timecode: None,
       mpeg2_first_gop_closed: None,
+      vbv_buffer_size: None,
     }),
   ]
 }

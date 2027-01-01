@@ -251,6 +251,7 @@ fn adts_report(
             sbr: None,
             bitrate_mode: None,
             encoder: None,
+            ac3_service_kind: None,
           }),
         )
       }
