@@ -262,9 +262,12 @@ async test "r8a: 旧选项零退化（--help 仍 0；--trace 无路径仍 2；--
 }
 
 ///|
-/// 目录含断链符号链接时：跳过并计数，后续常规文件仍完整枚举（临时目录，用完即删）
+/// 目录含断链符号链接时：跳过并计数，后续常规文件仍完整枚举（临时件只在本包 `_build/r8a_cli_test_<ts>/`，用完即删）
 async test "r8a_scan_package_dir: skipped entries are counted and do not stop the enumeration" {
-  let root = @fs.tmpdir(prefix="r8a_fix1_")
+  // 扫描入口从 cwd 起按 `/` 逐段核：绝对路径的 Windows 形态（反斜杠 / 盘符 / UNC）与 `..` 段一律语法拒，
+  // 所以不能把系统临时目录的绝对路径（Windows 上是反斜杠 + 盘符）直接喂进去；临时件放 `_build/` 下、
+  // 用 cwd 相对路径，三个平台同一写法（与 m5 / m6 / dn2 同一工位）。断链与别名两个符号链接照常建立、照常被跳过计数。
+  let root = "_build/r8a_cli_test_r8a_fix1_" + @async.now().to_string()
   defer @fs.remove(root, recursive=true, allow_missing=true)
   @fs.mkdir("\{root}/BDMV/CLIPINF", recursive=true)
   @fs.write_binary("\{root}/BDMV/index.bdmv", b"INDX0100" + Bytes::make(40, 0))
@@ -274,15 +277,13 @@ async test "r8a_scan_package_dir: skipped entries are counted and do not stop th
     "\{root}/BDMV/CLIPINF/00000.clpi",
     b"HDMV0200" + Bytes::make(40, 0),
   )
-  // 扫描口径与 CLI 一致：路径任一段为符号链接即拒，所以先换成真实路径
-  let real = @fs.realpath(root)
-  let scanned = r8a_scan_package_dir(real)
+  let scanned = r8a_scan_package_dir(root)
   let err_text = match scanned {
     Err(e) => e
     Ok(_) => "-"
   }
   guard scanned is Ok((paths, files, skipped)) else {
-    fail("应扫描成功：real=\{real} err=\{err_text}")
+    fail("应扫描成功：root=\{root} err=\{err_text}")
   }
   assert_eq(skipped, 2)
   // 两个常规文件都被完整枚举（断链与别名两个符号链接被跳过）；顺序由实现 sort 决定，这里不依赖
