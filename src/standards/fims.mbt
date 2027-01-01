@@ -60,6 +60,20 @@ fn fims_tech_rational(
 }
 
 ///|
+/// schema 1.2 / 1.3 的新事实：整数 / 字串 / 布尔各走对应的 bmTechnicalAttribute，None 不在表里
+fn fims_tech_facts(w : XmlWriter, f : StdNewFacts) -> Unit {
+  for pair in f.ints {
+    fims_tech_integer(w, label=pair.0, Some(pair.1.to_string()))
+  }
+  for pair in f.strs {
+    fims_tech_string(w, label=pair.0, Some(pair.1))
+  }
+  for pair in f.bools {
+    fims_tech_boolean(w, label=pair.0, Some(pair.1))
+  }
+}
+
+///|
 fn fims_track_common(
   w : XmlWriter,
   id : Int32,
@@ -111,6 +125,7 @@ fn fims_document(report : @moodiainfo.Report) -> String {
   w.leaf("desc:formatName", report.container.label())
   fims_tech_string(w, label="container profile", report.profile)
   fims_tech_boolean(w, label="streamable layout", report.is_streamable)
+  fims_tech_facts(w, std_nf_container(report))
   w.close("desc:containerFormat")
   // 视频格式块
   let video_refs : Array[String] = []
@@ -207,6 +222,7 @@ fn fims_document(report : @moodiainfo.Report) -> String {
         fims_tech_integer(w, label="MaxFALL", std_opt_i64(h.max_fall))
       }
     }
+    fims_tech_facts(w, std_nf_video(v))
     w.close("desc:videoFormat")
   }
   // 音频格式块
@@ -237,6 +253,7 @@ fn fims_document(report : @moodiainfo.Report) -> String {
       label="source sample count per channel",
       std_opt_i64(a.samples),
     )
+    fims_tech_facts(w, std_nf_audio(a))
     w.close("desc:audioFormat")
   }
   // 数据 / 字幕 / 时间码 / 章节格式块

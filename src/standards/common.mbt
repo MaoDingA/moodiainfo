@@ -526,3 +526,132 @@ fn std_color_comment(w : XmlWriter, color : @moodiainfo.ColorInfo?) -> Unit {
   }
   w.comment(parts.join("; "))
 }
+
+// ────────────────────────── schema 1.2 / 1.3 新事实 ──────────────────────────
+
+///|
+/// 报告里 1.2 / 1.3 新增的可选事实，按值型分组；`None` 不进表（渲染时整个元素省略，不补默认值）。
+/// 标签是各标准 technicalAttribute / annotation 的 `typeLabel` 文案，六标准共用同一套，便于跨标准对账。
+priv struct StdNewFacts {
+  ints : Array[(String, Int64)]
+  strs : Array[(String, String)]
+  bools : Array[(String, Bool)]
+}
+
+///|
+fn std_nf_new() -> StdNewFacts {
+  { ints: [], strs: [], bools: [], }
+}
+
+///|
+fn StdNewFacts::add_i64(
+  self : StdNewFacts,
+  label~ : String,
+  v : Int64?,
+) -> Unit {
+  match v {
+    Some(x) => self.ints.push((label, x))
+    None => ()
+  }
+}
+
+///|
+fn StdNewFacts::add_str(
+  self : StdNewFacts,
+  label~ : String,
+  v : String?,
+) -> Unit {
+  match v {
+    Some(x) => self.strs.push((label, x))
+    None => ()
+  }
+}
+
+///|
+fn StdNewFacts::add_bool(
+  self : StdNewFacts,
+  label~ : String,
+  v : Bool?,
+) -> Unit {
+  match v {
+    Some(x) => self.bools.push((label, x))
+    None => ()
+  }
+}
+
+///|
+/// 容器级：版本、四尺寸、码率模式
+fn std_nf_container(report : @moodiainfo.Report) -> StdNewFacts {
+  let f = std_nf_new()
+  f.add_str(label="container version", report.container_version)
+  f.add_i64(label="header size (bytes)", report.header_size)
+  f.add_i64(label="data size (bytes)", report.data_size)
+  f.add_i64(label="footer size (bytes)", report.footer_size)
+  f.add_i64(label="stream size (bytes)", report.stream_size)
+  f.add_str(label="bitrate mode", report.bitrate_mode)
+  f
+}
+
+///|
+/// 视频轨：尺寸、码率模式、标志、参考帧、矩阵、CABAC
+fn std_nf_video(v : @moodiainfo.VideoTrack) -> StdNewFacts {
+  let f = std_nf_new()
+  f.add_i64(label="stream size (bytes)", v.stream_size)
+  f.add_str(label="bitrate mode", v.bitrate_mode)
+  f.add_bool(label="default track", v.default)
+  f.add_bool(label="forced", v.forced)
+  f.add_i64(
+    label="alternate group",
+    v.alternate_group.bind(fn(x) { Some(x.to_int64()) }),
+  )
+  f.add_i64(
+    label="reference frames",
+    v.ref_frames.bind(fn(x) { Some(x.to_int64()) }),
+  )
+  f.add_bool(label="default quantizer matrix", v.matrix_default)
+  f.add_bool(label="CABAC", v.cabac)
+  f
+}
+
+///|
+/// 音频轨：尺寸、码率模式、标志、AC-3 / MPEG 音频 / AAC 编码参数、每帧采样数、编码器
+fn std_nf_audio(a : @moodiainfo.AudioTrack) -> StdNewFacts {
+  let f = std_nf_new()
+  f.add_i64(label="stream size (bytes)", a.stream_size)
+  f.add_str(label="bitrate mode", a.bitrate_mode)
+  f.add_bool(label="default track", a.default)
+  f.add_i64(
+    label="alternate group",
+    a.alternate_group.bind(fn(x) { Some(x.to_int64()) }),
+  )
+  f.add_i64(label="AC-3 acmod", a.ac3_acmod.bind(fn(x) { Some(x.to_int64()) }))
+  f.add_bool(label="AC-3 lfeon", a.ac3_lfeon)
+  f.add_i64(label="AC-3 bsid", a.ac3_bsid.bind(fn(x) { Some(x.to_int64()) }))
+  f.add_i64(
+    label="MPEG audio version",
+    a.mp3_version.bind(fn(x) { Some(x.to_int64()) }),
+  )
+  f.add_i64(
+    label="MPEG audio layer",
+    a.mp3_layer.bind(fn(x) { Some(x.to_int64()) }),
+  )
+  f.add_i64(
+    label="AAC profile",
+    a.aac_profile.bind(fn(x) { Some(x.to_int64()) }),
+  )
+  f.add_i64(
+    label="AAC object type",
+    a.aac_object_type.bind(fn(x) { Some(x.to_int64()) }),
+  )
+  f.add_bool(label="SBR", a.sbr)
+  f.add_i64(
+    label="samples per frame",
+    a.samples_per_frame.bind(fn(x) { Some(x.to_int64()) }),
+  )
+  f.add_i64(
+    label="block alignment (bytes)",
+    a.block_align.bind(fn(x) { Some(x.to_int64()) }),
+  )
+  f.add_str(label="encoder", a.encoder)
+  f
+}

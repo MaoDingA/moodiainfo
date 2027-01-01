@@ -63,12 +63,25 @@ let xml = @standards.render_standard(report, @standards.Pbcore)    // 或 parse_
 - 字幕 / 数据 / 时间码 / 章节轨：PBCore 归 `essenceTrackType` 的 `Text` / `Data`，EBUCore 归 `dataFormat`（`formatName` 记原种类），
   FIMS 归 `desc:dataFormat`（`dataFormatName`），reVTMD 归 `otherTracks/track kind="…"`；MIX 与 MPEG-7 没有对应元素，不输出。
 - MPEG-7 的 `MediaFormat` 没有承载标签的元素，`Report.tags` 在 MPEG-7 输出中整体不写（其它五个标准都写）。
+- schema 1.2 / 1.3 的可选事实（容器版本、文件头 / 数据 / 尾部 / 结构字节数、码率模式；轨的流字节数、默认 / 强制标志、备用组、
+  参考帧数、缺省量化矩阵、CABAC；音频的 AC-3 acmod / lfeon / bsid、MPEG 音频版本与层、AAC profile / 对象类型、SBR、每帧采样数、块对齐、编码器）：
+  共用一套 `typeLabel` 文案（`common.mbt` 的 `std_nf_*`），`None` 不进表、整个元素省略。
+  - PBCore 2.1：`essenceTrackAnnotation annotationType="<标签>"`（容器级事实写在 `pbcoreInstantiation` 下）；
+  - EBUCore 1.10：`technicalAttributeString / Integer / Boolean typeLabel="<标签>"`；FIMS 1.3：`bms:bmTechnicalAttribute*`；
+  - reVTMD 0.1：每个标签对应一个同名子元素（`version` / `headerSize` / `streamSize` / `bitrateMode` / `cabac` / `refFrames` / `encoder` …）；
+  - NISO-MIX 2.0：`mix:formatVersion` **只**写 1.3 的 `container_version`（此前误把 `profile`（如 "Base Media" / "OP1a"）写进该元素，已修正：
+    profile 是档位不是版本；没有容器版本时整个元素省略）；尺寸与码率模式走 `mix:otherInformation otherInformationType="<标签>"`。
+    MIX 没有音频 / 字幕轨元素，这些轨级事实不进 MIX；
+  - MPEG-7：没有承载这些量的标准元素，`MediaFormat` 不加自定义属性，整体不写（诚实留空）。
+  测试：`standards_newfacts_test.mbt`（纯同步，四目标）直接构造富 / 最小 `Report` 核六标准的新元素落位、全空省略与确定性。
 
 ## 测试
 
 - `standards_sync_test.mbt`（纯同步，四目标含 wasm-gc 都跑）：严格良构性校验器自检；`parse_standard_format` / `standard_name` 边界。
 - `standards_wbtest.mbt`（纯同步）：XML 写入器的转义、控制字符剔除、非法名字、缩进与属性顺序；有理数十进制、`xs:duration`、
   时钟文本、ISO 8601（含闰日）、宽高比。
+- `standards_newfacts_test.mbt`（纯同步，四目标含 wasm-gc）：只测「Report → XML」这一步，`Report` 直接构造（富报告：1.2 / 1.3 字段全部有值；
+  最小报告：全部 `None`），核六标准的新元素落位、`None` 整元素省略、NISO-MIX `formatVersion` 读容器版本而非 profile、两次渲染逐字节相同。
 - `standards_test.mbt`（`async test`，调用 `probe`）：所有 `Report` 都由纯内存合成的 ISO BMFF（H.264 + colr + AAC-LC + tmcd + ilst 标签）、
   WAV PCM 24-bit、空文件、未知容器经 `probe(memory_reader)` 产出，不手写任何 `Report` / `Track` 字面量。
   每个标准核：声明 / 根元素 / 命名空间、良构性、关键技术字段真实落位、缺失字段省略（如 AAC-LC 无位深、avc1 无 avcC 时无色度）、

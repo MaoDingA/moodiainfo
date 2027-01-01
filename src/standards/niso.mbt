@@ -24,7 +24,9 @@ fn niso_document(report : @moodiainfo.Report) -> String {
   w.leaf("mix:fileSize", std_i64(report.file_size))
   w.open("mix:FormatDesignation")
   w.leaf("mix:formatName", report.container.label())
-  w.leaf_opt("mix:formatVersion", report.profile)
+  // 容器版本是 1.3 的 container_version（Matroska DocTypeVersion / CAF 文件头版本等）；
+  // profile（如 OP1a）是档位不是版本，不再写进 formatVersion；没有版本时整个元素省略
+  w.leaf_opt("mix:formatVersion", report.container_version)
   w.close("mix:FormatDesignation")
   match report.bitrate {
     Some(b) =>
@@ -32,6 +34,18 @@ fn niso_document(report : @moodiainfo.Report) -> String {
         ("otherInformationType", "overall bit rate (bit/s)"),
       ])
     None => ()
+  }
+  // 1.2 / 1.3 的容器级尺寸与码率模式：otherInformation 带类型说明；None 不写（版本有专属元素，不重复）
+  let nf = std_nf_container(report)
+  for pair in nf.ints {
+    w.leaf("mix:otherInformation", pair.1.to_string(), attrs=[
+      ("otherInformationType", pair.0),
+    ])
+  }
+  for pair in nf.strs {
+    w.leaf("mix:otherInformation", pair.1, attrs=[
+      ("otherInformationType", pair.0),
+    ])
   }
   match report.is_streamable {
     Some(true) =>

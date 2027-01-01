@@ -30,6 +30,24 @@ fn pbcore_annotation(w : XmlWriter, kind~ : String, text : String?) -> Unit {
 }
 
 ///|
+/// schema 1.2 / 1.3 的新事实：全部走 essenceTrackAnnotation（annotationType = 标签），None 不在表里
+fn pbcore_annotations(w : XmlWriter, f : StdNewFacts) -> Unit {
+  for pair in f.ints {
+    pbcore_annotation(w, kind=pair.0, Some(pair.1.to_string()))
+  }
+  for pair in f.strs {
+    pbcore_annotation(w, kind=pair.0, Some(pair.1))
+  }
+  for pair in f.bools {
+    pbcore_annotation(
+      w,
+      kind=pair.0,
+      Some(if pair.1 { "true" } else { "false" }),
+    )
+  }
+}
+
+///|
 fn pbcore_essence_track_common(
   w : XmlWriter,
   track_id : Int32,
@@ -187,6 +205,7 @@ fn pbcore_video_track(w : XmlWriter, v : @moodiainfo.VideoTrack) -> Unit {
       pbcore_annotation(w, kind="MaxFALL", std_opt_i64(h.max_fall))
     }
   }
+  pbcore_annotations(w, std_nf_video(v))
   w.close("instantiationEssenceTrack")
 }
 
@@ -215,6 +234,7 @@ fn pbcore_audio_track(w : XmlWriter, a : @moodiainfo.AudioTrack) -> Unit {
     kind="source sample count per channel",
     std_opt_i64(a.samples),
   )
+  pbcore_annotations(w, std_nf_audio(a))
   w.close("instantiationEssenceTrack")
 }
 
@@ -364,6 +384,7 @@ fn pbcore_document(report : @moodiainfo.Report) -> String {
     Some(text) => w.leaf("instantiationDuration", text)
     None => ()
   }
+  pbcore_annotations(w, std_nf_container(report))
   match report.bitrate {
     Some(b) =>
       w.leaf("instantiationDataRate", b.to_string(), attrs=[

@@ -765,7 +765,9 @@ async test "niso mix 2.0: object information, image size, change history and ass
   )
   assert_true(xml.contains("<mix:fileSize>\{report.file_size}</mix:fileSize>"))
   assert_true(xml.contains("<mix:formatName>MP4</mix:formatName>"))
-  assert_true(xml.contains("<mix:formatVersion>Base Media</mix:formatVersion>"))
+  // formatVersion 只写 1.3 的 container_version；profile（"Base Media"）是档位不是版本，不再写进该元素，
+  // 合成 MP4 没有容器版本 → 整个元素省略
+  assert_false(xml.contains("<mix:formatVersion>"), msg=xml)
   assert_true(xml.contains("<mix:imageWidth>1920</mix:imageWidth>"))
   assert_true(xml.contains("<mix:imageHeight>1080</mix:imageHeight>"))
   assert_true(

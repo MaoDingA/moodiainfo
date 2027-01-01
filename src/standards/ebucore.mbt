@@ -57,6 +57,20 @@ fn ebu_tech_rational(
 }
 
 ///|
+/// schema 1.2 / 1.3 的新事实：整数 / 字串 / 布尔各走对应的 technicalAttribute，None 不在表里
+fn ebu_tech_facts(w : XmlWriter, f : StdNewFacts) -> Unit {
+  for pair in f.ints {
+    ebu_tech_integer(w, label=pair.0, Some(pair.1.to_string()))
+  }
+  for pair in f.strs {
+    ebu_tech_string(w, label=pair.0, Some(pair.1))
+  }
+  for pair in f.bools {
+    ebu_tech_boolean(w, label=pair.0, Some(pair.1))
+  }
+}
+
+///|
 /// 各轨道共有：轨道号、编码、编码 id、标题、语言、时长、码率、创建 / 修改时间。
 fn ebu_track_common(
   w : XmlWriter,
@@ -177,6 +191,7 @@ fn ebu_video_format(w : XmlWriter, v : @moodiainfo.VideoTrack) -> Unit {
       ebu_tech_integer(w, label="MaxFALL", std_opt_i64(h.max_fall))
     }
   }
+  ebu_tech_facts(w, std_nf_video(v))
   w.close("videoFormat")
 }
 
@@ -206,6 +221,7 @@ fn ebu_audio_format(w : XmlWriter, a : @moodiainfo.AudioTrack) -> Unit {
     label="source sample count per channel",
     std_opt_i64(a.samples),
   )
+  ebu_tech_facts(w, std_nf_audio(a))
   w.close("audioFormat")
 }
 
@@ -265,6 +281,7 @@ fn ebucore_document(report : @moodiainfo.Report) -> String {
   )
   ebu_tech_string(w, label="container profile", report.profile)
   ebu_tech_boolean(w, label="streamable layout", report.is_streamable)
+  ebu_tech_facts(w, std_nf_container(report))
   ebu_tech_string(
     w,
     label="file creation time (UTC)",

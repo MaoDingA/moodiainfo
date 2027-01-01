@@ -56,6 +56,7 @@ fn revtmd_document(report : @moodiainfo.Report) -> String {
     Some(b) => w.leaf("bitRate", b.to_string())
     None => ()
   }
+  revtmd_nf(w, std_nf_container(report))
   if f.videos.length() > 0 {
     let v = f.videos[0]
     if std_has_size(v) {
@@ -103,6 +104,7 @@ fn revtmd_document(report : @moodiainfo.Report) -> String {
         w.close("color")
       }
     }
+    revtmd_nf(w, std_nf_video(v))
   }
   // 音频轨
   if f.audios.length() > 0 {
@@ -122,6 +124,7 @@ fn revtmd_document(report : @moodiainfo.Report) -> String {
       w.leaf_opt("channels", std_opt_i32(a.channels))
       w.leaf_opt("sampleRate", std_opt_i32(a.sample_rate))
       w.leaf_opt("bitDepth", std_opt_i32(a.bit_depth))
+      revtmd_nf(w, std_nf_audio(a))
       w.close("track")
     }
     w.close("audio")
@@ -228,6 +231,48 @@ fn revtmd_document(report : @moodiainfo.Report) -> String {
   w.close("video")
   w.close("revtmd")
   w.finish()
+}
+
+///|
+/// schema 1.2 / 1.3 的新事实 → reVTMD 的子元素名（标签到元素名一一对应；None 不在表里就不写）
+fn revtmd_nf(w : XmlWriter, f : StdNewFacts) -> Unit {
+  let elem = fn(label : String) -> String {
+    match label {
+      "container version" => "version"
+      "header size (bytes)" => "headerSize"
+      "data size (bytes)" => "dataSize"
+      "footer size (bytes)" => "footerSize"
+      "stream size (bytes)" => "streamSize"
+      "bitrate mode" => "bitrateMode"
+      "default track" => "default"
+      "forced" => "forced"
+      "alternate group" => "alternateGroup"
+      "reference frames" => "refFrames"
+      "default quantizer matrix" => "matrixDefault"
+      "CABAC" => "cabac"
+      "AC-3 acmod" => "ac3Acmod"
+      "AC-3 lfeon" => "ac3Lfeon"
+      "AC-3 bsid" => "ac3Bsid"
+      "MPEG audio version" => "mpegVersion"
+      "MPEG audio layer" => "layer"
+      "AAC profile" => "aacProfile"
+      "AAC object type" => "aacObjectType"
+      "SBR" => "sbr"
+      "samples per frame" => "samplesPerFrame"
+      "block alignment (bytes)" => "blockAlign"
+      "encoder" => "encoder"
+      _ => label
+    }
+  }
+  for pair in f.ints {
+    w.leaf(elem(pair.0), pair.1.to_string())
+  }
+  for pair in f.strs {
+    w.leaf(elem(pair.0), pair.1)
+  }
+  for pair in f.bools {
+    w.leaf(elem(pair.0), if pair.1 { "true" } else { "false" })
+  }
 }
 
 ///|
