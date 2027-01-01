@@ -7,6 +7,6 @@ core	时长 / 采样数 / 帧数 / 码率	Duration / SamplingCount / FrameCount 
 core	声道布局与位置（ChannelLayout / ChannelPositions）	ChannelLayout=M / ChannelPositions=Front: C	-	未开始	命名表是派生的，先定标准再做
 core	编辑表与源时长（Source_Duration / Source_Delay）	Source_Duration / Source_Duration_LastFrame / extra.Source_Delay	-	已实现：duration 为源时长、playback_duration 按有效 elst 求出（mp4 单测）；Source_Delay 无字段
 core	tkhd 默认标记与 alternate group	Default / AlternateGroup	-	未开始
-core	ALAC / MP1/2/3 / FLAC / Opus / Vorbis / AC-3 / E-AC-3 / DTS 系 / MLP TrueHD / WMA / RealAudio / AMR / WavPack / APE / DSD	Format=ALAC / MPEG Audio / …	codec 名表见 mapping.tsv	已实现（单测）：ALAC / MP1 / MP2 / MP3 / FLAC / Opus / Vorbis / AC-3 / E-AC-3 / DTS / MLP TrueHD 识别	没样本，未验证
+core	ALAC / MP1/2/3 / FLAC / Opus / Vorbis / AC-3 / E-AC-3 / DTS 系 / MLP TrueHD / WMA / RealAudio / AMR / WavPack / APE / DSD	Format=ALAC / MPEG Audio / …	codec 名表见 mapping.tsv	已实现（单测）：ALAC / MP1 / MP2 / MP3 / FLAC / Opus / Vorbis / AC-3 / E-AC-3 / DTS / MLP TrueHD 识别	没样本，未验证；WavPack / Monkey's Audio / DSF / DSDIFF / AMR 独立块头与帧扫描已落 src/codecs，未接入主报告 Report.tracks
 core	Compression_Mode（有损/无损）	Compression_Mode=Lossy / Lossless	工装按 codec 名表算（pcm_*/flac/alac… 无损，其余有损）	部分：Compression_Mode 10 相等、2 多报（MI 无此字段）；2 份样本没有音轨	是编码属性，可核验，进分母；不是主观判断
 longtail	音频帧率（采样率 / 每帧样本数）	FrameRate	AudioTrack.samples_per_frame 字段暂无；工装按 sample_rate / samples_per_frame 算	派生量：samples 与 sample_rate 已出，帧率由工装相除；语料验证见 report.md	派生量也进分母；依据字段缺了记漏报，不冒充

@@ -36,6 +36,7 @@ HEIF（含 HEIC）、AVIF 和 JPEG 2000 目前只按文件头识别容器。
 | `MaoDingA/moodiainfo/timeline` | 读取剪辑工程文件（FCPXML / FCP7 XML / OTIO） | 全部 |
 | `MaoDingA/moodiainfo/mhl` | 核对交付包的哈希清单（纯 MoonBit 哈希引擎） | 全部 |
 | `MaoDingA/moodiainfo/web_wasm` | 浏览器端桥接核心（页缓存按需取字节，文件不上传） | wasm |
+| `MaoDingA/moodiainfo/codecs` | 长尾音频编码与字幕流的独立只读解析：WavPack / Monkey's Audio / DSF / DSDIFF / AMR / PGS .sup / VobSub .idx（同步纯函数，四目标含 wasm-gc；未接入主报告 `Report` 与 CLI） | 全部 |
 
 `trace` 与 `standards` 只到元素级 / 映射级：`trace` 不解码 Essence、不解析 TS 的 PSI 表与 MXF 的 Header Metadata 内部，MPEG-PS / AIFF / CAF / DPX / GXF / LXF / WTV / 裸流 / 光盘镜像按 `unknown` 返回；`standards` 中 MPEG-7 没有色彩元素、用注释节点如实记，EBUCore / FIMS / reVTMD 的 schema 站点不可达时走通用技术属性扩展点，README 逐项标明把握。
 
