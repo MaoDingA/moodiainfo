@@ -72,7 +72,7 @@
 | 样片 | MediaInfo 轨.字段 | MediaInfo | 我方 | 依据与结论 |
 |---|---|---|---|---|
 | wav_pcm16.wav、aiff_s16be.aiff | General.Title | WAV / AIFF 后接乱码 | WAV 标题 / AIFF 标题 | RIFF INFO 的 INAM 与 AIFF 的 NAME 按 UTF-8 写入（夹具如此）；MediaInfo 按单字节码页解读成乱码。我方按 UTF-8 解，正确，不对齐。 |
-| testsrc2_320x240.y4m | Video.Compression_Mode | Lossless | Lossy | oracle.mbtx 的无损名单没有 `rawvideo`（换算表的事，不是 Report 的事）；名单补上即相等。登记，不改判定。 |
+| testsrc2_320x240.y4m | Video.Compression_Mode | Lossless | Lossy → **Lossless（已修正，不再 diff）** | 原因在 oracle.mbtx 的无损名单没有 `rawvideo`（换算表的事，不是 Report 的事）；名单已补入，现相等，自测 F1b 锁定（直接按 codec 表换算，不依赖语料）。 |
 | testsrc2_720x576_mpeg2_pal.gxf | Video.Title | EXT:/PDR/default/ES | EXT:/PDR/default/ES.M0 | UMF 媒体名我方原样给；MediaInfo 截到 `.` 之前（同一文件的 Audio.Title / Other.Title 保留 `.A0` / `.T0`，口径不一致）。我方保留全名。 |
 | testsrc2_720x576_mpeg2_pal.gxf | General.Title、General.Movie；Other.Title / CodecID / TimeCode_DropFrame | 素材名；ES.T0 / 8 / No | null | 素材名只在 `material` 标签串里（`name …`），没有独立键；GXF 时间码轨我方 `kind=data`，与 MediaInfo 的 Other 轨不同种不配对（与既有 Other.Type / Format / ID 漏报同源）。记漏报。 |
 | mpeg2_pcm_op1a.mxf | Audio.FrameRate_Num / Den | 25 / 1 | null | 我方音频轨不出 timescale / frame_duration（视频轨与时间码轨出）。记漏报。 |

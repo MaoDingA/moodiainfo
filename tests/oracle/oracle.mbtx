@@ -78,7 +78,7 @@ let df_fps : Int64 = 30L
 let lossless_codecs : Array[String] = [
   "pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_s8", "pcm_u8", "pcm_f32le", "pcm_s16be",
   "pcm_s24be", "pcm_s32be", "flac", "alac", "wavpack", "ape", "mlp", "truehd", "dsd",
-  "lpcm",
+  "lpcm", "rawvideo",
 ]
 
 // MediaInfo 的名字 → 我们的名字。方向固定：把 MI 的值翻过来，和我们的原值比。
@@ -7249,6 +7249,16 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
       "F1 Compression_Mode 按 codec 表 → Lossy equal",
       // 同名字段现已在视频轨也登记，按轨类型取音频行（与上一条音频帧率的写法一致）
       find(resC, "Compression_Mode", mi_type="Audio")[0].result == "equal",
+    ),
+  )
+  // F1b 无损名单含 rawvideo（Y4M 的裸帧）：直接按 codec 表换算，不依赖语料里有没有样本
+  checks.push(
+    (
+      "F1b Compression_Mode：rawvideo 在无损名单 → Lossless",
+      match convert_ours("compression_mode", Some(pj("\"rawvideo\"")), None) {
+        ConvText(s) => s == "Lossless"
+        _ => false
+      },
     ),
   )
   checks.push(
