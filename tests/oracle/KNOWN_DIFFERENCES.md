@@ -81,6 +81,22 @@
 
 两项纯工装对齐的口径说明：`Video.ColorSpace` 由 `track.chroma_subsampling` 推出——按 YUV 编码的视频才有色度子采样字段，MediaInfo 对 4:2:0 / 4:2:2 写 YUV（两套语料 27/27 格一致），对 4:4:4 留空（口径不可核实，不给）；PCM 的 `Audio.Format` 早已按 MediaInfo 的 Endianness / Sign / BitDepth 推我方名（WAV / AIFF / MOV 11 格相等），余下 CAF 两份（MediaInfo 不给 Endianness / Sign）、MXF（我方为裸 `pcm`）、GXF（MediaInfo 不给 Sign）5 格是真实差异，不硬凑。
 
+### Report schema 1.1 的十个新键接入后仍漏报的格（真实缺口，不硬凑）
+
+十个键（音频 `ac3_acmod` / `ac3_lfeon` / `ac3_bsid` / `mp3_version` / `mp3_layer` / `aac_profile` / `samples_per_frame` / `block_align`，视频 `ref_frames` / `matrix_default`）接入后两套语料共 **+82 格相等、0 格由等变差**；下面是接入后 MediaInfo 报了、我方没有值的格，全部是解析器尚未读的事实：
+
+| 样片 | MediaInfo 轨.字段 | MediaInfo | 我方 | 依据与结论 |
+|---|---|---|---|---|
+| h264_ac3_chapters.mkv | Audio.extra.acmod / lfeon / bsid、SamplesPerFrame、FrameCount、FrameRate | 2 / 0 / 8；1536；null；31.250 | null | Matroska 内的 AC-3 不解同步帧头（Report 只在裸流 / TS / PS 读 AC-3 帧头）；采样数也不从时长推算。记漏报，后续源码批补帧头读取。 |
+| mpeg2_ac3_ps.mpg、mpeg2_ac3_vob.vob | Video.Format_Settings_Matrix | Default | null | MPEG-PS 的序列头 +11 字节（两个量化矩阵装载标志）未读；裸流 / GXF / MXF 已读且相等。记漏报，后续源码批补。 |
+| mpeg2_pcm_op1a.mxf | Audio.extra.BlockAlignment、SamplesPerFrame、FrameCount | 4；1920；50 | null | MXF 的 PCM 块对齐与块长是本质容器事实（每包 1920 采样 = 一帧），我方 PCM 不给每帧采样数、`block_align` 只在 WAV 读。记漏报。WAV 的 `block_align` 我方有值而 MediaInfo 不报，成多报（不进分母）。 |
+| caf_alac.caf | Audio.FrameCount | 11 | null | ALAC 帧长 4096 不整除 44100，MediaInfo 取整；我方只给整除的帧数，不猜。记漏报。 |
+| aac_id3.adts、aac_lc.adts | Audio.Format_Version | 4 | null | 这是 AAC 的版本（MPEG-4），我方 `mp3_version` 只对 MPEG 音频给；不借字段硬凑。记漏报。 |
+| aifc_f32be.aifc | Audio.Format_Profile | Float | null | PCM 的 Float 由 codec 可推但 `mp3_layer` 对非 MPEG 音频不给；记漏报。 |
+| aac_id3.adts、mp3_cbr.mp3、mp3_vbr.mp3 | General.Encoded_Library | Lavf63.1.102 / Lavc63.1. | null | ADTS 的 ID3 `TSSE` 与 MP3 的 LAME 扩展串我方不读；Matroska / WebM 的 14 格与 `Encoded_Application` 同一标签事实，已相等。记漏报。 |
+
+纯工装对齐的口径说明：`mp3_version` 外露的是解析器归一值（1 / 2 / 25），工装写回 MediaInfo 的 `1` / `2` / `2.5`（语料只有 1）；`extra.lfeon` 的 `0` / `1` 是布尔换算；`Format_Settings_Matrix` 的 `Default` / `Custom` 由 `matrix_default` 布尔换算（语料只有 Default）；`Audio.FrameCount` = 采样数 ÷ 每帧采样数、整除才给（语料 11 格全整除、全相等）；`Format_AdditionalFeatures` 的 `LC` 来自 ADTS 的 profile 1（MP4 / MKV 内的 AAC 不解帧头，10 格仍漏报）。按语料实值登记（与此前预估不同的三项）：`extra.BlockAlignment` MediaInfo 只在 MXF PCM 报、不在 WAV 报；MKV 内 AC-3 三键省略；`Encoded_Library` 的 MKV / WebM 是 14 格而非 15。
+
 ## 三、已对齐（原待核三项）
 
 - `Other.TimeCode_Stripped`：MediaInfo 源码（`File_Mpeg4_TimeCode.cpp`）定义为「全部时间码样本解析、没有一帧多个样本、没有跨多帧的样本」。我方用 `tmcd` 轨事实等价判定：`mdhd` 时长 = 样本数 × 每帧 tick ⇔ 每样本恰覆盖一帧 → Yes。语料 1 相等。

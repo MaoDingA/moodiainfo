@@ -2173,6 +2173,66 @@ fn convert_ours(
       _ => ConvNone
     }
   }
+
+  if convert == "bit01" {
+    // 布尔 → 对照工具 extra 里的 0 / 1 字串（lfeon 等）；非布尔不给
+    return match v {
+      Json::True => ConvText("1")
+      Json::False => ConvText("0")
+      _ => ConvNone
+    }
+  }
+  if convert == "mp3_version_text" {
+    // Report 的 mp3_version 是 MPEG 版本归一值（1 / 2 / 25），不是帧头 2 位原值；25 写成 2.5
+    return match jint(Some(v)) {
+      Some(1L) => ConvText("1")
+      Some(2L) => ConvText("2")
+      Some(25L) => ConvText("2.5")
+      _ => ConvNone
+    }
+  }
+  if convert == "mp3_layer_text" {
+    return match jint(Some(v)) {
+      Some(1L) => ConvText("Layer 1")
+      Some(2L) => ConvText("Layer 2")
+      Some(3L) => ConvText("Layer 3")
+      _ => ConvNone
+    }
+  }
+  if convert == "aac_profile_text" {
+    // ADTS 的 profile 字段：0 Main / 1 LC / 2 SSR；其余写法没核过，不给
+    return match jint(Some(v)) {
+      Some(0L) => ConvText("Main")
+      Some(1L) => ConvText("LC")
+      Some(2L) => ConvText("SSR")
+      _ => ConvNone
+    }
+  }
+  if convert == "matrix_default_text" {
+    // MPEG-2 序列头的两个量化矩阵装载标志都为 0 → Default；任一装载 → Custom
+    return match v {
+      Json::True => ConvText("Default")
+      Json::False => ConvText("Custom")
+      _ => ConvNone
+    }
+  }
+  if convert == "audio_frame_count" {
+    // 帧数 = 采样数 ÷ 每帧采样数，整除才给（每帧采样数只有帧长恒定的编码才有；PCM / Opus 不给）
+    let samples = jint(Some(v))
+    let spf = match track {
+      Some(t) => jint(jobj(t, "samples_per_frame"))
+      None => None
+    }
+    return match (samples, spf) {
+      (Some(n), Some(f)) =>
+        if n > 0L && f > 0L && n % f == 0L {
+          ConvText((n / f).to_string())
+        } else {
+          ConvNone
+        }
+      _ => ConvNone
+    }
+  }
   if convert == "duration_ms" {
     let ts = jint(jobj(v, "timescale"))
     let units = jint(jobj(v, "units"))
@@ -6564,6 +6624,103 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
       "H8 H7 bitrate null / 128：除这四行外逐行同",
       rows_equal_outside_h(h0, h7, false) &&
       rows_equal_outside_h(h0, h7b, false),
+    ),
+  )
+  // H9 schema 1.1 十个新键的换算（纯函数，语料实值）：Bool → 0/1、MPEG 版本归一值 → 文本、Layer → 文本、
+  //    AAC profile → 名称、矩阵缺省 → Default / Custom、帧数 = 采样数 ÷ 每帧采样数（整除才给）；非预期输入一律不给
+  let h9a = match convert_ours("bit01", Some(pj("true")), None) {
+    ConvText(s) => s == "1"
+    _ => false
+  }
+  let h9b = match convert_ours("bit01", Some(pj("false")), None) {
+    ConvText(s) => s == "0"
+    _ => false
+  }
+  let h9c = convert_ours("bit01", Some(pj("1")), None) is ConvNone
+  checks.push(("H9 bit01：true → 1、false → 0、数字 1 → 不给", h9a && h9b && h9c))
+  let h9d = match convert_ours("mp3_version_text", Some(pj("25")), None) {
+    ConvText(s) => s == "2.5"
+    _ => false
+  }
+  let h9e = match convert_ours("mp3_version_text", Some(pj("1")), None) {
+    ConvText(s) => s == "1"
+    _ => false
+  }
+  let h9f = match convert_ours("mp3_version_text", Some(pj("2")), None) {
+    ConvText(s) => s == "2"
+    _ => false
+  }
+  let h9g = convert_ours("mp3_version_text", Some(pj("3")), None) is ConvNone
+  checks.push(
+    (
+      "H9 mp3_version_text：归一值 25 → 2.5、1 → 1、2 → 2；帧头原值 3 → 不给",
+      h9d && h9e && h9f && h9g,
+    ),
+  )
+  let layer_of = fn(i : String) -> String {
+    match convert_ours("mp3_layer_text", Some(pj(i)), None) {
+      ConvText(s) => s
+      _ => "?"
+    }
+  }
+  checks.push(
+    (
+      "H9 mp3_layer_text：1 / 2 / 3 → Layer 1 / Layer 2 / Layer 3；0 → 不给",
+      layer_of("1") == "Layer 1" &&
+      layer_of("2") == "Layer 2" &&
+      layer_of("3") == "Layer 3" &&
+      convert_ours("mp3_layer_text", Some(pj("0")), None) is ConvNone,
+    ),
+  )
+  let prof_of = fn(i : String) -> String {
+    match convert_ours("aac_profile_text", Some(pj(i)), None) {
+      ConvText(s) => s
+      _ => "?"
+    }
+  }
+  checks.push(
+    (
+      "H9 aac_profile_text：0 → Main、1 → LC、2 → SSR；3 → 不给",
+      prof_of("0") == "Main" &&
+      prof_of("1") == "LC" &&
+      prof_of("2") == "SSR" &&
+      convert_ours("aac_profile_text", Some(pj("3")), None) is ConvNone,
+    ),
+  )
+  let h9m1 = match convert_ours("matrix_default_text", Some(pj("true")), None) {
+    ConvText(s) => s == "Default"
+    _ => false
+  }
+  let h9m2 = match convert_ours("matrix_default_text", Some(pj("false")), None) {
+    ConvText(s) => s == "Custom"
+    _ => false
+  }
+  checks.push(
+    (
+      "H9 matrix_default_text：true → Default、false → Custom、数字 → 不给",
+      h9m1 && h9m2 && convert_ours("matrix_default_text", Some(pj("1")), None) is ConvNone,
+    ),
+  )
+  let fc_of = fn(samples : String, spf : String?) -> String {
+    let track = match spf {
+      Some(x) => Some(pj("{\"kind\": \"audio\", \"samples_per_frame\": " + x + "}"))
+      None => Some(pj("{\"kind\": \"audio\"}"))
+    }
+    match convert_ours("audio_frame_count", Some(pj(samples)), track) {
+      ConvText(s) => s
+      _ => "?"
+    }
+  }
+  checks.push(
+    (
+      "H9 audio_frame_count：96768 ÷ 1536 → 63、89088 ÷ 1536 → 58、46080 ÷ 1152 → 40、49152 ÷ 1024 → 48；44100 ÷ 4096 不整除 → 不给；无每帧采样数 → 不给；0 → 不给",
+      fc_of("96768", Some("1536")) == "63" &&
+      fc_of("89088", Some("1536")) == "58" &&
+      fc_of("46080", Some("1152")) == "40" &&
+      fc_of("49152", Some("1024")) == "48" &&
+      fc_of("44100", Some("4096")) == "?" &&
+      fc_of("44100", None) == "?" &&
+      fc_of("0", Some("1536")) == "?",
     ),
   )
   // K. 映射补接三行的兼容性窄门（M2）：只在可靠 ISO 轨上改判；显式值优先；非 ISO / data 轨 / 非 tmcd 一律保根原判定。
