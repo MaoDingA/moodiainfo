@@ -38,7 +38,7 @@
 | caf_f32be / caf_s16le | Duration、SamplingCount、BitRate、OverallBitRate、Audio.Format | 0.340 s / 16320 / PCM … | 1.000 s / 48000 / pcm_f32be … | 两份 CAF 的 `pakt` 帧表覆盖的采样数与 `data` 块长度不一致（ffprobe 同样报 1.000 s）：我方按 `data` ÷ 每包字节给整秒，MediaInfo 按 `pakt` 给 0.340 / 0.370 s。样本自相矛盾，不对齐。Format：我方对 PCM 按字节序 / 符号 / 位深拼名，MediaInfo 对 CAF / AIFF 一律写 PCM。 |
 | caf_alac.caf | Audio.BitRate | 2880 | 2848 | 我方按帧字节实测；MediaInfo 按 ALAC 帧头声明。 |
 | aifc_f32be.aifc | Audio.Format | PCM | pcm_f32be | 同上 PCM 拼名口径。 |
-| mpeg2_ac3_ps / vob | Audio.ID | 189-128 | 189 | PS 的私有流 `0xBD` 子流号 128 与 AC-3 流号 189：MediaInfo 拼成 `189-128`；我方 `id` 只放 PES stream_id。 |
+| mpeg2_ac3_ps / vob（已对齐：`ps_audio_id` 把 id 与 codec_id 里的子流号拼成 MediaInfo 的写法） | Audio.ID | 189-128 | 189-128 | 同一事实：stream_id 0xBD = 189、子流号 0x80 = 128；我方 `id` 只放 stream_id、子流号在 `codec_id`，换算后相等。 |
 | mpeg2_ac3_ps / vob | Video.BitRate | 1735592 / 1751523 | 1768988 | 我方 = PES 帧数据字节（ffprobe 逐包之和 442247，两份相同）× 8 ÷ 2.000 s；MediaInfo 的 StreamSize 433898 / 437881 对同内容的 PS / VOB 给不同值，口径不明，登记。 |
 | mpeg2_pcm_op1a.mxf | Video.BitRate | 2000000 | 1768988 | 我方 = 本质容器该轨 GC 元素载荷字节（442247，与 ffprobe 逐包之和一致）× 8 ÷ 2.000 s；MediaInfo 的 StreamSize 500000 与载荷不符（按声明 / 索引推算），登记。 |
 | h264_ac3_ts / m2ts | Video.Duration | 1.980 | 2.000 | 我方 = 排序后 PTS 跨度（1.96 s）+ 唯一帧间隔（0.04 s）；MediaInfo 不加末帧间隔。 |
@@ -47,7 +47,7 @@
 | vp9_opus.webm、h264_ac3_chapters.mkv | Audio.Duration | 1.008 / 2.005 | 1.021 / 2.016 | Opus 每帧样本可变，我方按块显示时间戳跨度 + 块间隔，MediaInfo 按 48384 采样反推；AC-3 我方按块时间戳（每块 1024 B ≠ 帧界 768 B，2 帧 / 块），MediaInfo 按帧数。 |
 | h264_ac3_chapters.mkv | Audio.BitRate | 256000 | 256003 | 我方按块帧数据字节实测；MediaInfo 按声明。 |
 | vp9_opus.webm、h264_ac3_chapters.mkv | General.OverallBitRate | 39786 / 556912 | 39785 / 556911 | ±1：毫秒截断口径差。 |
-| h264_ac3_ts / m2ts、mpeg2_pcm_op1a.mxf、gxf | Video.CodecID、Audio.CodecID | 27 / 129；0D010301…-…；12 | stream_type 0x1B / 0x81, registration AC-3；06.0E.2B.34…；media_type 12 | 同一事实的两种写法：十进制 stream_type / 每 4 字节加连字符的 UL / 十进制 media_type 对我方的带前缀文本与点分 UL。 |
+| mpeg2_pcm_op1a.mxf、gxf（TS / M2TS 两份已对齐：`ts_stream_type_dec` 按同一事实把 stream_type 0xNN 写成十进制） | Video.CodecID、Audio.CodecID | 0D010301…-…；12 | 06.0E.2B.34…；media_type 12 | 同一事实的两种写法：每 4 字节加连字符的 UL / 十进制 media_type 对我方的点分 UL / 带前缀文本；MXF 的 UL 分组写法与 GXF 的 media_type 前缀暂不换算，登记。 |
 | mpeg2_pcm_op1a.mxf、gxf | Audio.Format | PCM | pcm | 我方对 PCM 带位深 / 字节序后缀（pcm / pcm_s16le），MediaInfo 一律写 PCM。 |
 | mpeg2_pcm_op1a.mxf | General.OtherCount、Other.ID | 3；1-Material / 1-Source | 2；1 / 1 | MediaInfo 把 Preface 关联的 GPI 时间码（SMPTE TC）也算一条 Other 轨并给轨号加包角色；我方只从包的轨道建轨，`id` 是包内轨号。 |
 | testsrc2_720x576_mpeg2_pal.gxf | Video.BitRate | 4360466 | 4000000 | 我方 = map 轨描述里 MPEG 辅助信息的 Br 声明值；MediaInfo 按媒体载荷实测。声明值与实测（同内容的 PS / MXF 为 1768988）不同，登记。 |
@@ -63,7 +63,7 @@
 | MXF 的 GPI 时间码轨（SMPTE TC）是 Preface 关联的独立数据，不是包内的轨；不建合成轨 | mpeg2_pcm_op1a.mxf、gxf | Other.@type / Type / Format / FrameRate / Num / Den / FirstFrame、Other.ID | 无此轨 |
 | MXF 的 MPEG-2 序列扩展没有全范围标志；MediaInfo 的 Limited 是缺省推断 | mpeg2_pcm_op1a.mxf | Video.colour_range | null |
 | GXF 的音频包「首 / 末有效样本号」是复用器写死的填充值（每包 0..32768，第三包同样），不是可证样本数；采样数不从时长推算 | gxf | Audio.SamplingCount | null |
-| ADTS 裸流没有 stream_id / stream_type 标识 | aac_lc.adts、aac_id3.adts | Audio.CodecID | null |
+| ADTS 裸流没有 stream_id / stream_type 标识（MediaInfo 的 `2` 是 AAC 的 audioObjectType；我方 Report 对 ADTS 不出该字段，工装侧无从推导，维持漏报、不硬凑） | aac_lc.adts、aac_id3.adts | Audio.CodecID | null |
 
 ### 补登记后的 diff（映射表把扩展语料里 MediaInfo 报过、此前未登记的 217 键全部归类之后）
 
@@ -77,7 +77,9 @@
 | testsrc2_720x576_mpeg2_pal.gxf | General.Title、General.Movie；Other.Title / CodecID / TimeCode_DropFrame | 素材名；ES.T0 / 8 / No | null | 素材名只在 `material` 标签串里（`name …`），没有独立键；GXF 时间码轨我方 `kind=data`，与 MediaInfo 的 Other 轨不同种不配对（与既有 Other.Type / Format / ID 漏报同源）。记漏报。 |
 | mpeg2_pcm_op1a.mxf | Audio.FrameRate_Num / Den | 25 / 1 | null | 我方音频轨不出 timescale / frame_duration（视频轨与时间码轨出）。记漏报。 |
 
-另有两类不进分母的副产物：①「多报」——我方有、MediaInfo 未报的样本（CAF 的 title / artist 在 MediaInfo 落 `extra.*`；MKV / WebM / TS 我方按 codec 推出 Lossy 而 MediaInfo 不报 Compression_Mode），与音频轨 `Compression_Mode` 行既有的多报同机制，单列；②`pending` 144 格——MediaInfo 报了、我方解析器未外露的码流级 / 私有字段，进分母不给相等。
+另有两类不进分母的副产物：①「多报」——我方有、MediaInfo 未报的样本（CAF 的 title / artist 在 MediaInfo 落 `extra.*`；MKV / WebM / TS 我方按 codec 推出 Lossy 而 MediaInfo 不报 Compression_Mode；VP9 的三份 WebM 我方按色度子采样给出 ColorSpace=YUV 而 MediaInfo 对 VP9 不报该字段），与音频轨 `Compression_Mode` 行既有的多报同机制，单列；②`pending` 142 格——MediaInfo 报了、我方解析器未外露的码流级 / 私有字段，进分母不给相等（MXF 的 `Other.TimeCode_Settings` 两格已接到 `track.mxf.package_role`，pending → equal）。
+
+两项纯工装对齐的口径说明：`Video.ColorSpace` 由 `track.chroma_subsampling` 推出——按 YUV 编码的视频才有色度子采样字段，MediaInfo 对 4:2:0 / 4:2:2 写 YUV（两套语料 27/27 格一致），对 4:4:4 留空（口径不可核实，不给）；PCM 的 `Audio.Format` 早已按 MediaInfo 的 Endianness / Sign / BitDepth 推我方名（WAV / AIFF / MOV 11 格相等），余下 CAF 两份（MediaInfo 不给 Endianness / Sign）、MXF（我方为裸 `pcm`）、GXF（MediaInfo 不给 Sign）5 格是真实差异，不硬凑。
 
 ## 三、已对齐（原待核三项）
 

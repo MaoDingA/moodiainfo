@@ -256,6 +256,7 @@ fn text_map(name : String, v : String) -> String {
     "track_kind" => Some(track_kind_map)
     "tc_type" => Some({ "Time code": "timecode" })
     "timecode_codec" => Some({ "QuickTime TC": "tmcd", "MXF TC": "mxf_tc" })
+    "mxf_package_role" => Some({ "Material Package": "material", "Source Package": "source" })
     "h273_name" => Some(h273_name_map)
     "video_codec" => Some(video_codec_map)
     "audio_codec" => Some(audio_codec_map)
@@ -2085,6 +2086,38 @@ fn tc_frame_conv(frame : Json?, track : Json?) -> Conv {
 }
 
 ///|
+// `s` 里 `marker` 之后紧接的十六进制数（到第一个非十六进制字符为止）；没有 marker 或一个数字都没有 → None
+fn hex_after(s : String, marker : String) -> Int64? {
+  let i = s.find_or_empty(marker)
+  if i < 0 {
+    return None
+  }
+  let mut n = 0L
+  let mut any = false
+  for c in s[i + marker.length():s.length()].to_owned() {
+    let d = if c >= '0' && c <= '9' {
+      c.to_int() - '0'.to_int()
+    } else if c >= 'a' && c <= 'f' {
+      c.to_int() - 'a'.to_int() + 10
+    } else if c >= 'A' && c <= 'F' {
+      c.to_int() - 'A'.to_int() + 10
+    } else {
+      -1
+    }
+    if d < 0 {
+      break
+    }
+    n = n * 16L + d.to_int64()
+    any = true
+  }
+  if any {
+    Some(n)
+  } else {
+    None
+  }
+}
+
+///|
 fn convert_ours(
   convert : String,
   value : Json?,
@@ -2107,6 +2140,38 @@ fn convert_ours(
   }
   if convert == "text" {
     return ConvText(py_str(v))
+  }
+  if convert == "ts_stream_type_dec" {
+    // TS / M2TS 的 stream_type：我方写成 "stream_type 0xNN"（后面可带注册说明），MediaInfo 只写十进制；其它写法原样
+    let s = py_str(v)
+    return match hex_after(s, "stream_type 0x") {
+      Some(n) => ConvText(n.to_string())
+      None => ConvText(s)
+    }
+  }
+  if convert == "ps_audio_id" {
+    // MPEG-PS 私有流：我方 id 只放 PES stream_id（0xBD = 189），子流号在 codec_id（"substream 0xNN"）里；
+    // MediaInfo 把两者拼成 "189-128"。有子流号才拼，没有就只写 id。
+    guard jint(Some(v)) is Some(id) else { return ConvNone }
+    let mut out = id.to_string()
+    match track {
+      Some(Json::Object(m)) =>
+        if jstr(m.get("codec_id")) is Some(cid) {
+          if hex_after(cid, "substream 0x") is Some(sub) {
+            out = "\{out}-\{sub}"
+          }
+        }
+      _ => ()
+    }
+    return ConvText(out)
+  }
+  if convert == "colorspace_from_chroma" {
+    // 色度子采样字段只对按 YUV 编码的视频给出（RGB 没有子采样）；MediaInfo 对 4:2:x 写 YUV。
+    // 4:4:4 时 MediaInfo 在语料里留空（口径不可核实）→ 不给，不猜。
+    return match py_str(v) {
+      "4:2:0" | "4:2:2" => ConvText("YUV")
+      _ => ConvNone
+    }
   }
   if convert == "duration_ms" {
     let ts = jint(jobj(v, "timescale"))
@@ -7259,6 +7324,73 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
         ConvText(s) => s == "Lossless"
         _ => false
       },
+    ),
+  )
+  // F1c TS / M2TS 的 stream_type：我方 "stream_type 0xNN" → MediaInfo 的十进制；其它写法原样
+  let f1c_a = match convert_ours("ts_stream_type_dec", Some(pj("\"stream_type 0x1B\"")), None) {
+    ConvText(s) => s == "27"
+    _ => false
+  }
+  let f1c_b = match
+    convert_ours(
+      "ts_stream_type_dec",
+      Some(pj("\"stream_type 0x81, registration AC-3\"")),
+      None,
+    ) {
+    ConvText(s) => s == "129"
+    _ => false
+  }
+  let f1c_c = match convert_ours("ts_stream_type_dec", Some(pj("\"avc1\"")), None) {
+    ConvText(s) => s == "avc1"
+    _ => false
+  }
+  checks.push(
+    (
+      "F1c ts_stream_type_dec：0x1B → 27、0x81（带说明）→ 129、非该写法原样",
+      f1c_a && f1c_b && f1c_c,
+    ),
+  )
+  // F1d MPEG-PS 私有流：id 只放 stream_id，子流号在 codec_id 里；MediaInfo 拼 "189-128"
+  let ps_track_sub = pj(
+    "{\"kind\": \"audio\", \"codec_id\": \"stream_id 0xBD, substream 0x80, AC-3 frame chain\"}",
+  )
+  let ps_track_nosub = pj("{\"kind\": \"audio\", \"codec_id\": \"stream_id 0xBD\"}")
+  let f1d_a = match convert_ours("ps_audio_id", Some(pj("189")), Some(ps_track_sub)) {
+    ConvText(s) => s == "189-128"
+    _ => false
+  }
+  let f1d_b = match convert_ours("ps_audio_id", Some(pj("189")), Some(ps_track_nosub)) {
+    ConvText(s) => s == "189"
+    _ => false
+  }
+  checks.push(
+    (
+      "F1d ps_audio_id：189 + substream 0x80 → 189-128；无子流 → 189",
+      f1d_a && f1d_b,
+    ),
+  )
+  // F1e MXF 包角色：MediaInfo 的 "Material Package" / "Source Package" ↔ 我方 track.mxf.package_role
+  checks.push(
+    (
+      "F1e text_map mxf_package_role：Material Package → material、Source Package → source",
+      text_map("mxf_package_role", "Material Package") == "material" &&
+      text_map("mxf_package_role", "Source Package") == "source",
+    ),
+  )
+  // F1f ColorSpace：色度子采样 4:2:0 / 4:2:2 ⇒ MediaInfo 写 YUV（语料 24/24）；4:4:4 时 MediaInfo 留空，不给、不猜
+  let f1f_a = match convert_ours("colorspace_from_chroma", Some(pj("\"4:2:0\"")), None) {
+    ConvText(s) => s == "YUV"
+    _ => false
+  }
+  let f1f_b = match convert_ours("colorspace_from_chroma", Some(pj("\"4:2:2\"")), None) {
+    ConvText(s) => s == "YUV"
+    _ => false
+  }
+  let f1f_c = convert_ours("colorspace_from_chroma", Some(pj("\"4:4:4\"")), None) is ConvNone
+  checks.push(
+    (
+      "F1f colorspace_from_chroma：4:2:0 / 4:2:2 → YUV；4:4:4 → 不给",
+      f1f_a && f1f_b && f1f_c,
     ),
   )
   checks.push(
