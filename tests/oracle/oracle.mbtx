@@ -6489,9 +6489,9 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
   )
   checks.push(
     (
-      "H8 H6 codec_id null / xxxx：除这四行外逐行同",
-      rows_equal_outside_h(h0, h6, false) &&
-      rows_equal_outside_h(h0, h6b, false),
+      "H8 H6 codec_id null / xxxx：除这四行 + CodecID（变体直改 codec_id，Other.CodecID 行读的就是它）外逐行同",
+      rows_equal_outside_h_extra(h0, h6, false, ["CodecID"]) &&
+      rows_equal_outside_h_extra(h0, h6b, false, ["CodecID"]),
     ),
   )
   checks.push(
@@ -6717,14 +6717,14 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
   // K8 非目标零变化：K1–K7 各变体里，除这四行（+ H5 已登记的 Num/Den/First/Last 连带）外逐行与 h0 同
   checks.push(
     (
-      "K8 K1/K1b/K1c/K2/K3/K3b/K4b/K6/K7 除这四行外逐行与 h0 同",
+      "K8 K1/K1b/K1c/K2/K3/K3b/K4b/K6/K7 除这四行 + CodecID（K3/K3b/K4b 变体直改 codec_id）外逐行与 h0 同",
       rows_equal_outside_h(h0, k1, false) &&
       rows_equal_outside_h(h0, k1b, false) &&
       rows_equal_outside_h(h0, k1c, false) &&
       rows_equal_outside_h(h0, k2, false) &&
-      rows_equal_outside_h(h0, k3, false) &&
-      rows_equal_outside_h(h0, k3b, false) &&
-      rows_equal_outside_h(h0, k4b, false) &&
+      rows_equal_outside_h_extra(h0, k3, false, ["CodecID"]) &&
+      rows_equal_outside_h_extra(h0, k3b, false, ["CodecID"]) &&
+      rows_equal_outside_h_extra(h0, k4b, false, ["CodecID"]) &&
       rows_equal_outside_h(h0, k6, false) &&
       rows_equal_outside_h(h0, k7, false),
     ),
@@ -6751,7 +6751,8 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
         h0,
         k4,
         true,
-        ["ID", "Duration", "FrameCount", "Language", "TimeCode_Stripped", "extra.Encoded_Date", "extra.Tagged_Date"],
+        // CodecID：夹具的 Other 轨没报该字段，两侧同 na；排除只为不让新登记的 Other.CodecID 行牵连本断言
+        ["ID", "Duration", "FrameCount", "CodecID", "Language", "TimeCode_Stripped", "extra.Encoded_Date", "extra.Tagged_Date"],
       ),
     ),
   )
@@ -7047,15 +7048,15 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
   //    （音频播放/源时长、视频、字幕、章节不变）
   checks.push(
     (
-      "L9 L1/L2/L3/L5/L5b/L6/L6b/L7/L8/L8b 除这四行 + Num/Den 外逐行与 h0 同（音频/视频/字幕/时长不变）",
+      "L9 L1/L2/L3/L5/L5b/L6/L6b/L7/L8/L8b 除这四行 + Num/Den + CodecID（L6/L6b/L7 变体直改 codec_id）外逐行与 h0 同（音频/视频/字幕/时长不变）",
       rows_equal_outside_h(h0, l1, true) &&
       rows_equal_outside_h(h0, l2, true) &&
       rows_equal_outside_h(h0, l3, true) &&
       rows_equal_outside_h(h0, l5, true) &&
       rows_equal_outside_h(h0, l5b, true) &&
-      rows_equal_outside_h(h0, l6, true) &&
-      rows_equal_outside_h(h0, l6b, true) &&
-      rows_equal_outside_h(h0, l7, true) &&
+      rows_equal_outside_h_extra(h0, l6, true, ["CodecID"]) &&
+      rows_equal_outside_h_extra(h0, l6b, true, ["CodecID"]) &&
+      rows_equal_outside_h_extra(h0, l7, true, ["CodecID"]) &&
       rows_equal_outside_h(h0, l8, true) &&
       rows_equal_outside_h(h0, l8b, true),
     ),
@@ -7246,7 +7247,8 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
   checks.push(
     (
       "F1 Compression_Mode 按 codec 表 → Lossy equal",
-      find(resC, "Compression_Mode")[0].result == "equal",
+      // 同名字段现已在视频轨也登记，按轨类型取音频行（与上一条音频帧率的写法一致）
+      find(resC, "Compression_Mode", mi_type="Audio")[0].result == "equal",
     ),
   )
   checks.push(

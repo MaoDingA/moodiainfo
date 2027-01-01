@@ -65,6 +65,20 @@
 | GXF 的音频包「首 / 末有效样本号」是复用器写死的填充值（每包 0..32768，第三包同样），不是可证样本数；采样数不从时长推算 | gxf | Audio.SamplingCount | null |
 | ADTS 裸流没有 stream_id / stream_type 标识 | aac_lc.adts、aac_id3.adts | Audio.CodecID | null |
 
+### 补登记后的 diff（映射表把扩展语料里 MediaInfo 报过、此前未登记的 217 键全部归类之后）
+
+217 键按既有规则分三类：`map` 且接到真实字段 15 键（Title / Performer / Album / Director / Movie、CAF 的 extra.title / artist / encoder、Video.Compression_Mode、Video / Audio / Other 的 Title、Other.CodecID、Audio.FrameRate_Num / Den）、`map` 但 Report 未出 19 键（记漏报进分母，如 Format_Version、Default / Forced、Encoded_Library）、`pending` 44 键（AC-3 私有字段、MPEG-2 序列头级事实、DVB SDT 的 Menu.* 等，进分母不给相等）；其余 139 键为显示串 / 文件名层 / MediaInfo 自算或自注 / 同一事实不重复计，`out_of_scope` 不进分母。默认 14 份语料里这 217 键一个都没出现，分母不变。新接通后多出的 diff 与漏报如下：
+
+| 样片 | MediaInfo 轨.字段 | MediaInfo | 我方 | 依据与结论 |
+|---|---|---|---|---|
+| wav_pcm16.wav、aiff_s16be.aiff | General.Title | WAV / AIFF 后接乱码 | WAV 标题 / AIFF 标题 | RIFF INFO 的 INAM 与 AIFF 的 NAME 按 UTF-8 写入（夹具如此）；MediaInfo 按单字节码页解读成乱码。我方按 UTF-8 解，正确，不对齐。 |
+| testsrc2_320x240.y4m | Video.Compression_Mode | Lossless | Lossy | oracle.mbtx 的无损名单没有 `rawvideo`（换算表的事，不是 Report 的事）；名单补上即相等。登记，不改判定。 |
+| testsrc2_720x576_mpeg2_pal.gxf | Video.Title | EXT:/PDR/default/ES | EXT:/PDR/default/ES.M0 | UMF 媒体名我方原样给；MediaInfo 截到 `.` 之前（同一文件的 Audio.Title / Other.Title 保留 `.A0` / `.T0`，口径不一致）。我方保留全名。 |
+| testsrc2_720x576_mpeg2_pal.gxf | General.Title、General.Movie；Other.Title / CodecID / TimeCode_DropFrame | 素材名；ES.T0 / 8 / No | null | 素材名只在 `material` 标签串里（`name …`），没有独立键；GXF 时间码轨我方 `kind=data`，与 MediaInfo 的 Other 轨不同种不配对（与既有 Other.Type / Format / ID 漏报同源）。记漏报。 |
+| mpeg2_pcm_op1a.mxf | Audio.FrameRate_Num / Den | 25 / 1 | null | 我方音频轨不出 timescale / frame_duration（视频轨与时间码轨出）。记漏报。 |
+
+另有两类不进分母的副产物：①「多报」——我方有、MediaInfo 未报的样本（CAF 的 title / artist 在 MediaInfo 落 `extra.*`；MKV / WebM / TS 我方按 codec 推出 Lossy 而 MediaInfo 不报 Compression_Mode），与音频轨 `Compression_Mode` 行既有的多报同机制，单列；②`pending` 144 格——MediaInfo 报了、我方解析器未外露的码流级 / 私有字段，进分母不给相等。
+
 ## 三、已对齐（原待核三项）
 
 - `Other.TimeCode_Stripped`：MediaInfo 源码（`File_Mpeg4_TimeCode.cpp`）定义为「全部时间码样本解析、没有一帧多个样本、没有跨多帧的样本」。我方用 `tmcd` 轨事实等价判定：`mdhd` 时长 = 样本数 × 每帧 tick ⇔ 每样本恰覆盖一帧 → Yes。语料 1 相等。

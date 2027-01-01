@@ -29,6 +29,63 @@ container	General	File_Modified_Date	-	text	longtail	out_of_scope	同上
 container	General	File_Modified_Date_Local	-	text	longtail	out_of_scope	同上
 container	General	extra.ConformanceErrors	-	text	longtail	out_of_scope	完整性检查（项目立项时裁掉的超越项「文件完整性」），不扩项
 container	General	extra.IsTruncated	-	text	longtail	out_of_scope	完整性检查（项目立项时裁掉的超越项「文件完整性」），不扩项
+container	General	Audio_Channels_Total	-	text	longtail	out_of_scope	各音轨 Channels 之和（Channels 行进分母），同一事实不重复计
+container	General	Audio_Codec_List	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+container	General	Audio_Format_List	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+container	General	Audio_Format_WithHint_List	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+container	General	CompleteName	-	text	longtail	out_of_scope	文件名层，不是文件内容
+container	General	Count	-	text	longtail	out_of_scope	与 FrameCount 是同一事实（FrameCount 行进分母），不重复计
+container	General	Duration_String	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
+container	General	Duration_String1	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
+container	General	Duration_String2	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
+container	General	Duration_String3	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
+container	General	Duration_String4	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
+container	General	Duration_String5	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
+container	General	Encoded_Application_CompanyName	-	text	longtail	map	MediaInfo 从编码器字串拆出的公司 / 名称 / 版本；与视频轨 Encoded_Library_Name / Version 同一写法，我方不拆
+container	General	Encoded_Application_Name	-	text	longtail	map	MediaInfo 从编码器字串拆出的公司 / 名称 / 版本；与视频轨 Encoded_Library_Name / Version 同一写法，我方不拆
+container	General	Encoded_Application_Version	-	text	longtail	map	MediaInfo 从编码器字串拆出的公司 / 名称 / 版本；与视频轨 Encoded_Library_Name / Version 同一写法，我方不拆
+container	General	Encoded_Library_Name	-	text	longtail	map	MediaInfo 从编码器字串拆出的公司 / 名称 / 版本；与视频轨 Encoded_Library_Name / Version 同一写法，我方不拆
+container	General	Encoded_Library_Version	-	text	longtail	map	MediaInfo 从编码器字串拆出的公司 / 名称 / 版本；与视频轨 Encoded_Library_Name / Version 同一写法，我方不拆
+container	General	FileName	-	text	longtail	out_of_scope	文件名层，不是文件内容
+container	General	FileNameExtension	-	text	longtail	out_of_scope	文件名层，不是文件内容
+container	General	FileSize_String	-	text	longtail	out_of_scope	FileSize 的显示版（同一事实，FileSize 行进分母）
+container	General	FileSize_String1	-	text	longtail	out_of_scope	FileSize 的显示版（同一事实，FileSize 行进分母）
+container	General	FileSize_String2	-	text	longtail	out_of_scope	FileSize 的显示版（同一事实，FileSize 行进分母）
+container	General	FileSize_String3	-	text	longtail	out_of_scope	FileSize 的显示版（同一事实，FileSize 行进分母）
+container	General	FileSize_String4	-	text	longtail	out_of_scope	FileSize 的显示版（同一事实，FileSize 行进分母）
+container	General	FolderName	-	text	longtail	out_of_scope	文件名层，不是文件内容
+container	General	Format_Commercial	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+container	General	Format_Extensions	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+container	General	Format_Info	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+container	General	Format_Settings	-	text	longtail	map	容器头标志（WAV 的 PcmWaveformat、MXF 头部 Closed / Complete）；Report 未出
+container	General	Format_String	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+container	General	Format_Version	-	text	longtail	map	容器版本（Matroska DocTypeVersion、CAF 版本、MXF 的 1.3 等）；Report 的 container 只有 kind / label，未出版本号
+container	General	FrameRate_String	-	text	longtail	out_of_scope	FrameRate 的显示版（同一事实，FrameRate 行进分母）
+container	General	ID	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
+container	General	MenuCount	-	text	longtail	map	Menu 流计数：Matroska 取自章节、TS / M2TS 取自 SDT；Report 无对应字段
+container	General	Other_Codec_List	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+container	General	Other_Format_List	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+container	General	Other_Format_WithHint_List	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+container	General	OverallBitRate_Mode_String	-	text	longtail	out_of_scope	OverallBitRate_Mode 的显示版（同一事实，OverallBitRate_Mode 行进分母）
+container	General	OverallBitRate_String	-	text	longtail	out_of_scope	OverallBitRate 的显示版（同一事实，OverallBitRate 行进分母）
+container	General	StreamCount	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
+container	General	StreamKind	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
+container	General	StreamKindID	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
+container	General	StreamKind_String	-	text	longtail	out_of_scope	StreamKind 的显示版（同一事实，StreamKind 行进分母）
+container	General	StreamSize_Proportion	-	text	longtail	out_of_scope	MediaInfo 的估算值或估算精度区间，不是文件里的事实
+container	General	StreamSize_String	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
+container	General	StreamSize_String1	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
+container	General	StreamSize_String2	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
+container	General	StreamSize_String3	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
+container	General	StreamSize_String4	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
+container	General	StreamSize_String5	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
+container	General	UniqueID	-	text	longtail	out_of_scope	MediaInfo 自算的标识串，不是文件里的事实
+container	General	Video_Codec_List	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+container	General	Video_Format_List	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+container	General	Video_Format_WithHint_List	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+container	General	extra.ErrorDetectionType	-	text	longtail	map	Matroska 一级元素的校验方式（Per level 1）；Report 未出
+container	General	extra.OverallBitRate_Precision_Max	-	text	longtail	out_of_scope	MediaInfo 的估算值或估算精度区间，不是文件里的事实
+container	General	extra.OverallBitRate_Precision_Min	-	text	longtail	out_of_scope	MediaInfo 的估算值或估算精度区间，不是文件里的事实
 container	*	@type	track.kind	text_map:track_kind	core	map	轨道类型：Video→video、Audio→audio、Text→subtitle、Other(Time code)→timecode、Menu→chapter；一条规则管所有轨，不按流类型再写一条
 container	*	StreamOrder	-	int	longtail	out_of_scope	数组顺序就是顺序，不是文件里的事实；七个流类型里都有 StreamOrder，这一条全覆盖，不按流类型再写
 container	Other	Type	track.kind	text_map:tc_type	core	map	MI 的 "Time code" → 我们的 timecode
@@ -46,6 +103,30 @@ container	Other	Language	track.language	text_map:lang_639_1	core	map	我们存 I
 container	Other	Default	-	text	longtail	map	tkhd 的默认标记，暂无字段
 container	Other	extra.Encoded_Date	track.created	unix_date_utc	core	map	时间码轨 tkhd 的 creation_time（1904 纪元换 Unix 秒，原值 0 视为未写）
 container	Other	extra.Tagged_Date	track.modified	unix_date_utc	core	map	时间码轨 tkhd 的 modification_time（1904 纪元换 Unix 秒，原值 0 视为未写）
+container	Other	@typeorder	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
+container	Other	CodecID	track.codec_id	text	core	map	GXF 媒体类型号；我方写成 media_type N，MediaInfo 只写 N（见 KNOWN_DIFFERENCES）
+container	Other	Count	-	text	longtail	out_of_scope	与 FrameCount 是同一事实（FrameCount 行进分母），不重复计
+container	Other	Format_Commercial	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+container	Other	Format_String	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+container	Other	ID_String	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
+container	Other	MuxingMode	-	text	longtail	pending	MXF 包角色（Material / Source Package）与 SDTI 复用模式；Report 的 track.mxf 另有结构，不按此键出
+container	Other	StreamCount	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
+container	Other	StreamKind	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
+container	Other	StreamKindID	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
+container	Other	StreamKind_String	-	text	longtail	out_of_scope	StreamKind 的显示版（同一事实，StreamKind 行进分母）
+container	Other	TimeCode_DropFrame	-	text	longtail	map	时间码丢帧标志；Report 无对应字段
+container	Other	TimeCode_Settings	-	text	longtail	pending	MXF 包角色（Material / Source Package）与 SDTI 复用模式；Report 的 track.mxf 另有结构，不按此键出
+container	Other	TimeCode_Stripped_String	-	text	longtail	out_of_scope	TimeCode_Stripped 的显示版（TimeCode_Stripped 行进分母）
+container	Other	Title	track.title	text	longtail	map	GXF UMF 时间码轨媒体名（我方 kind=data、codec=timecode）
+container	Menu	Delay	-	text	longtail	pending	MPEG-TS 的 DVB SDT 服务描述（Service01 等）；解析器未读 SDT
+container	Menu	List_StreamKind	-	text	longtail	pending	MPEG-TS 的 DVB SDT 服务描述（Service01 等）；解析器未读 SDT
+container	Menu	List_StreamPos	-	text	longtail	pending	MPEG-TS 的 DVB SDT 服务描述（Service01 等）；解析器未读 SDT
+container	Menu	MenuID	-	text	longtail	pending	MPEG-TS 的 DVB SDT 服务描述（Service01 等）；解析器未读 SDT
+container	Menu	ServiceName	-	text	longtail	pending	MPEG-TS 的 DVB SDT 服务描述（Service01 等）；解析器未读 SDT
+container	Menu	ServiceProvider	-	text	longtail	pending	MPEG-TS 的 DVB SDT 服务描述（Service01 等）；解析器未读 SDT
+container	Menu	ServiceType	-	text	longtail	pending	MPEG-TS 的 DVB SDT 服务描述（Service01 等）；解析器未读 SDT
+container	Menu	extra.pointer_field	-	text	longtail	pending	MPEG-TS 的 DVB SDT 服务描述（Service01 等）；解析器未读 SDT
+container	Menu	extra.section_length	-	text	longtail	pending	MPEG-TS 的 DVB SDT 服务描述（Service01 等）；解析器未读 SDT
 video	Video	ID	track.id	int	core	map	轨道号
 video	Video	Format	track.codec	text_map:video_codec	core	map	MI 的编码名 → 我们的 codec
 video	Video	Format_Commercial_IfAny	-	text	longtail	map	商用名（DNxHD 90），暂无字段
@@ -99,6 +180,76 @@ video	Video	Delay_Source	-	text	longtail	out_of_scope	MI 标注自己从哪读�
 video	Video	Delay_DropFrame	-	text	longtail	map	暂无字段
 video	Video	Delay_Settings	-	text	longtail	map	暂无字段
 video	Video	extra.CodecConfigurationBox	-	text	longtail	out_of_scope	avcC / hvcC 由 codec_id（进分母）唯一决定，同一事实不重复计
+video	Video	BitDepth_String	-	text	longtail	out_of_scope	BitDepth 的显示版（同一事实，BitDepth 行进分母）
+video	Video	BitRate_Mode_String	-	text	longtail	out_of_scope	BitRate_Mode 的显示版（同一事实，BitRate_Mode 行进分母）
+video	Video	BitRate_String	-	text	longtail	out_of_scope	BitRate 的显示版（同一事实，BitRate 行进分母）
+video	Video	BitsPixel_Frame	-	text	longtail	out_of_scope	MediaInfo 的估算值或估算精度区间，不是文件里的事实
+video	Video	BufferSize	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
+video	Video	ChromaSubsampling_String	-	text	longtail	out_of_scope	ChromaSubsampling 的显示版（同一事实，ChromaSubsampling 行进分母）
+video	Video	Compression_Mode	track.codec	compression_mode	core	map	与音频轨同一换算：无损名单内的 codec 记 Lossless，其余 Lossy（名单在 oracle.mbtx，rawvideo 不在其中 → y4m 记 diff，见 KNOWN_DIFFERENCES）
+video	Video	Compression_Mode_String	-	text	longtail	out_of_scope	Compression_Mode 的显示版（同一事实，Compression_Mode 行进分母）
+video	Video	Count	-	text	longtail	out_of_scope	与 FrameCount 是同一事实（FrameCount 行进分母），不重复计
+video	Video	Default	-	text	longtail	map	轨道的默认 / 强制标志（Matroska FlagDefault / FlagForced、ISO BMFF tkhd flags）；Report 无 default / forced 字段（与 Audio.Default 同一写法）
+video	Video	Delay_Original	-	text	longtail	map	首帧相对容器的原始延时及其丢帧标志；Report 无对应字段（与 Delay / Delay_DropFrame 同一写法）
+video	Video	Delay_Original_DropFrame	-	text	longtail	map	首帧相对容器的原始延时及其丢帧标志；Report 无对应字段（与 Delay / Delay_DropFrame 同一写法）
+video	Video	Delay_Original_Settings	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
+video	Video	Delay_Original_Source	-	text	longtail	out_of_scope	MI 标注自己从哪算的，不是文件里的事实
+video	Video	Delay_Original_String3	-	text	longtail	out_of_scope	Delay_Original 的显示版（同一事实，Delay_Original 行进分母）
+video	Video	Delay_Original_String4	-	text	longtail	out_of_scope	Delay_Original 的显示版（同一事实，Delay_Original 行进分母）
+video	Video	Delay_Original_String5	-	text	longtail	out_of_scope	Delay_Original 的显示版（同一事实，Delay_Original 行进分母）
+video	Video	Delay_Source_String	-	text	longtail	out_of_scope	MI 标注自己从哪算的，不是文件里的事实
+video	Video	Delay_String3	-	text	longtail	out_of_scope	Delay 的显示版（同一事实，Delay 行进分母）
+video	Video	Delay_String4	-	text	longtail	out_of_scope	Delay 的显示版（同一事实，Delay 行进分母）
+video	Video	Delay_String5	-	text	longtail	out_of_scope	Delay 的显示版（同一事实，Delay 行进分母）
+video	Video	DisplayAspectRatio_String	-	text	longtail	out_of_scope	DisplayAspectRatio 的显示版（同一事实，DisplayAspectRatio 行进分母）
+video	Video	Duration_String	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
+video	Video	Duration_String1	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
+video	Video	Duration_String2	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
+video	Video	Duration_String3	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
+video	Video	Duration_String4	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
+video	Video	Duration_String5	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
+video	Video	FirstPacketOrder	-	text	longtail	pending	交织里首包顺序统计；解析器未统计
+video	Video	Forced	-	text	longtail	map	轨道的默认 / 强制标志（Matroska FlagDefault / FlagForced、ISO BMFF tkhd flags）；Report 无 default / forced 字段（与 Audio.Default 同一写法）
+video	Video	Format_Commercial	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+video	Video	Format_Settings_BVOP	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
+video	Video	Format_Settings_BVOP_String	-	text	longtail	out_of_scope	Format_Settings_BVOP 的显示版（同一事实，Format_Settings_BVOP 行进分母）
+video	Video	Format_Settings_GOP	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
+video	Video	Format_Settings_Matrix	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
+video	Video	Format_Settings_Matrix_String	-	text	longtail	out_of_scope	Format_Settings_Matrix 的显示版（同一事实，Format_Settings_Matrix 行进分母）
+video	Video	Format_Settings_Wrapping	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
+video	Video	Format_String	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+video	Video	FrameRate_String	-	text	longtail	out_of_scope	FrameRate 的显示版（同一事实，FrameRate 行进分母）
+video	Video	Gop_OpenClosed	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
+video	Video	Gop_OpenClosed_FirstFrame	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
+video	Video	Gop_OpenClosed_FirstFrame_String	-	text	longtail	out_of_scope	Gop_OpenClosed_FirstFrame 的显示版（同一事实，Gop_OpenClosed_FirstFrame 行进分母）
+video	Video	Gop_OpenClosed_String	-	text	longtail	out_of_scope	Gop_OpenClosed 的显示版（同一事实，Gop_OpenClosed 行进分母）
+video	Video	Height_String	-	text	longtail	out_of_scope	Height 的显示版（同一事实，Height 行进分母）
+video	Video	ID_String	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
+video	Video	InternetMediaType	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+video	Video	MenuID	-	text	longtail	pending	MPEG-PS 的 DVD 复用模式与菜单关联；解析器未读
+video	Video	ScanType_String	-	text	longtail	out_of_scope	ScanType 的显示版（同一事实，ScanType 行进分母）
+video	Video	Standard	-	text	longtail	out_of_scope	由尺寸与帧率推出的制式名（Width / Height / FrameRate 行进分母），同一事实不重复计
+video	Video	Stored_Height	-	text	longtail	pending	GXF 媒体描述里的存储尺寸；Report 未外露
+video	Video	Stored_Width	-	text	longtail	pending	GXF 媒体描述里的存储尺寸；Report 未外露
+video	Video	StreamCount	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
+video	Video	StreamKind	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
+video	Video	StreamKindID	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
+video	Video	StreamKind_String	-	text	longtail	out_of_scope	StreamKind 的显示版（同一事实，StreamKind 行进分母）
+video	Video	StreamSize_Proportion	-	text	longtail	out_of_scope	MediaInfo 的估算值或估算精度区间，不是文件里的事实
+video	Video	StreamSize_String	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
+video	Video	StreamSize_String1	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
+video	Video	StreamSize_String2	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
+video	Video	StreamSize_String3	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
+video	Video	StreamSize_String4	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
+video	Video	StreamSize_String5	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
+video	Video	TimeCode_DropFrame	-	text	longtail	map	时间码丢帧标志；Report 无对应字段
+video	Video	TimeCode_FirstFrame	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
+video	Video	TimeCode_Source	-	text	longtail	out_of_scope	MI 标注自己从哪算的，不是文件里的事实
+video	Video	Title	track.title	text	longtail	map	GXF UMF 媒体名（MediaInfo 截到 . 之前，见 KNOWN_DIFFERENCES）
+video	Video	UniqueID	-	text	longtail	out_of_scope	MediaInfo 自算的标识串，不是文件里的事实
+video	Video	Width_String	-	text	longtail	out_of_scope	Width 的显示版（同一事实，Width 行进分母）
+video	Video	extra.Delay_SDTI	-	text	longtail	pending	SDTI 延时；解析器未读
+video	Video	extra.intra_dc_precision	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
 audio	Audio	ID	track.id	int	core	map	轨道号
 audio	Audio	Format	track.codec	text_map:audio_codec	core	map	AAC → aac；PCM 按 Endianness/Sign/BitDepth 拼成 pcm_s16le 这种
 audio	Audio	Format_Settings_Endianness	-	text	longtail	out_of_scope	并入 Format 行（codec=pcm_s16le 这种拼法，进分母），同一事实不重复计
@@ -134,6 +285,63 @@ audio	Audio	Delay	-	int	longtail	map	暂无字段
 audio	Audio	Delay_DropFrame	-	text	longtail	map	暂无字段
 audio	Audio	Delay_Source	-	text	longtail	out_of_scope	MI 标注自己从哪读的（Stream / Container），不是文件里的事实
 audio	Audio	Video_Delay	-	int	longtail	map	暂无字段
+audio	Audio	BitDepth_String	-	text	longtail	out_of_scope	BitDepth 的显示版（同一事实，BitDepth 行进分母）
+audio	Audio	BitRate_String	-	text	longtail	out_of_scope	BitRate 的显示版（同一事实，BitRate 行进分母）
+audio	Audio	Channels_String	-	text	longtail	out_of_scope	Channels 的显示版（同一事实，Channels 行进分母）
+audio	Audio	Count	-	text	longtail	out_of_scope	与 FrameCount 是同一事实（FrameCount 行进分母），不重复计
+audio	Audio	Delay_Source_String	-	text	longtail	out_of_scope	MI 标注自己从哪算的，不是文件里的事实
+audio	Audio	Delay_String3	-	text	longtail	out_of_scope	Delay 的显示版（同一事实，Delay 行进分母）
+audio	Audio	Delay_String5	-	text	longtail	out_of_scope	Delay 的显示版（同一事实，Delay 行进分母）
+audio	Audio	Duration_String	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
+audio	Audio	Duration_String1	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
+audio	Audio	Duration_String2	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
+audio	Audio	Duration_String3	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
+audio	Audio	Duration_String5	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
+audio	Audio	Encoded_Library	-	text	longtail	map	音频流自带的编码器字串（Matroska 轨元数据 / 编码器私有段）；与 General / Video 的 Encoded_Library 同一写法
+audio	Audio	FirstPacketOrder	-	text	longtail	pending	交织里首包顺序统计；解析器未统计
+audio	Audio	Forced	-	text	longtail	map	轨道的强制标志（Matroska FlagForced、ISO BMFF tkhd flags）；Report 无 forced 字段（与 Audio.Default 同一写法）
+audio	Audio	Format_Commercial	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+audio	Audio	Format_Commercial_IfAny	-	text	longtail	map	与视频轨同名行同一写法（商业名表按 codec 可查，Report 不出）
+audio	Audio	Format_Profile	-	text	longtail	pending	由码流头推出（MP3 的 MPEG 版本与 Layer 3、AAC 的版本、PCM 的 Float）；Report 对音频轨不出 profile，换算未接通
+audio	Audio	Format_Settings_Wrapping	-	text	longtail	pending	MXF 本质数据的包封装方式（Frame (AES)）；解析器未外露
+audio	Audio	Format_String	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
+audio	Audio	Format_Version	-	text	longtail	pending	由码流头推出（MP3 的 MPEG 版本与 Layer 3、AAC 的版本、PCM 的 Float）；Report 对音频轨不出 profile，换算未接通
+audio	Audio	FrameRate_Den	track.frame_duration	rational_den	longtail	map	同上
+audio	Audio	FrameRate_Num	track.timescale	rational_num	longtail	map	与视频轨 / 时间码轨同一写法；MXF 音频轨我方未出 timescale → 记未接通
+audio	Audio	ID_String	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
+audio	Audio	MenuID	-	text	longtail	pending	MPEG-PS 的 DVD 复用模式与菜单关联；解析器未读
+audio	Audio	MuxingMode	-	text	longtail	pending	MPEG-PS 的 DVD 复用模式与菜单关联；解析器未读
+audio	Audio	SamplingRate_String	-	text	longtail	out_of_scope	SamplingRate 的显示版（同一事实，SamplingRate 行进分母）
+audio	Audio	ServiceKind	-	text	longtail	pending	AC-3 同步帧的私有字段（acmod / bsid / dialnorm / dsurmod / lfeon / bsmod→ServiceKind）；解析器读进私有结构，Report 不外露
+audio	Audio	StreamCount	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
+audio	Audio	StreamKind	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
+audio	Audio	StreamKindID	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
+audio	Audio	StreamKind_String	-	text	longtail	out_of_scope	StreamKind 的显示版（同一事实，StreamKind 行进分母）
+audio	Audio	StreamSize_Proportion	-	text	longtail	out_of_scope	MediaInfo 的估算值或估算精度区间，不是文件里的事实
+audio	Audio	StreamSize_String	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
+audio	Audio	StreamSize_String1	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
+audio	Audio	StreamSize_String2	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
+audio	Audio	StreamSize_String3	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
+audio	Audio	StreamSize_String4	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
+audio	Audio	StreamSize_String5	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
+audio	Audio	Title	track.title	text	longtail	map	GXF UMF 媒体名
+audio	Audio	UniqueID	-	text	longtail	out_of_scope	MediaInfo 自算的标识串，不是文件里的事实
+audio	Audio	Video_Delay_String3	-	text	longtail	out_of_scope	Video_Delay 的显示版（同一事实，Video_Delay 行进分母）
+audio	Audio	Video_Delay_String5	-	text	longtail	out_of_scope	Video_Delay 的显示版（同一事实，Video_Delay 行进分母）
+audio	Audio	extra.BlockAlignment	-	text	longtail	pending	FLAC / WAV 头里的块对齐、锁定标志与未编码音频 MD5；解析器未外露
+audio	Audio	extra.Delay_SDTI	-	text	longtail	pending	SDTI 延时；解析器未读
+audio	Audio	extra.Duration_Source	-	text	longtail	out_of_scope	MI 标注自己从哪算的，不是文件里的事实
+audio	Audio	extra.Locked	-	text	longtail	pending	FLAC / WAV 头里的块对齐、锁定标志与未编码音频 MD5；解析器未外露
+audio	Audio	extra.MD5_Unencoded	-	text	longtail	pending	FLAC / WAV 头里的块对齐、锁定标志与未编码音频 MD5；解析器未外露
+audio	Audio	extra.SamplingCount_Source	-	text	longtail	out_of_scope	MI 标注自己从哪算的，不是文件里的事实
+audio	Audio	extra.acmod	-	text	longtail	pending	AC-3 同步帧的私有字段（acmod / bsid / dialnorm / dsurmod / lfeon / bsmod→ServiceKind）；解析器读进私有结构，Report 不外露
+audio	Audio	extra.bsid	-	text	longtail	pending	AC-3 同步帧的私有字段（acmod / bsid / dialnorm / dsurmod / lfeon / bsmod→ServiceKind）；解析器读进私有结构，Report 不外露
+audio	Audio	extra.dialnorm	-	text	longtail	pending	AC-3 同步帧的私有字段（acmod / bsid / dialnorm / dsurmod / lfeon / bsmod→ServiceKind）；解析器读进私有结构，Report 不外露
+audio	Audio	extra.dialnorm_Average	-	text	longtail	pending	AC-3 同步帧的私有字段（acmod / bsid / dialnorm / dsurmod / lfeon / bsmod→ServiceKind）；解析器读进私有结构，Report 不外露
+audio	Audio	extra.dialnorm_Minimum	-	text	longtail	pending	AC-3 同步帧的私有字段（acmod / bsid / dialnorm / dsurmod / lfeon / bsmod→ServiceKind）；解析器读进私有结构，Report 不外露
+audio	Audio	extra.dsurmod	-	text	longtail	pending	AC-3 同步帧的私有字段（acmod / bsid / dialnorm / dsurmod / lfeon / bsmod→ServiceKind）；解析器读进私有结构，Report 不外露
+audio	Audio	extra.format_identifier	-	text	longtail	out_of_scope	注册描述符里的格式标识已并入 codec_id 字串（CodecID 行进分母），不重复计
+audio	Audio	extra.lfeon	-	text	longtail	pending	AC-3 同步帧的私有字段（acmod / bsid / dialnorm / dsurmod / lfeon / bsmod→ServiceKind）；解析器读进私有结构，Report 不外露
 subtitle	Text	ID	track.id	int	core	map	轨道号
 subtitle	Text	Format	track.codec	text_map:subtitle_codec	core	map	Timed Text → tx3g
 subtitle	Text	MuxingMode	-	text	longtail	map	hdlr 的处理器类型（sbtl / text），是文件里写的；字幕轨暂无 handler 字段
@@ -155,6 +363,15 @@ subtitle	Text	Encoded_Date	track.created	unix_date_utc	core	map	tkhd 的 creatio
 subtitle	Text	Tagged_Date	track.modified	unix_date_utc	core	map	tkhd 的 modification_time（1904 纪元换 Unix 秒，原值 0 视为未写）
 tags	General	Encoded_Application	tags[tag:©too|©swr|WritingApp|vendor|ISFT].value	text	core	map	编码器声明：ISO BMFF 的 ilst ©too、QuickTime 的 ©swr（ffmpeg 的 mov 复用器写法）、Matroska 的 WritingApp、FLAC 的 VORBIS_COMMENT vendor、RIFF INFO 的 ISFT（软件字段）依次回退
 tags	General	Encoded_Library	-	text	longtail	map	只有 MKV 等把编码器放在容器层，本语料没有
+tags	General	Album	tags[tag:album|TALB].value	text	longtail	map	专辑标签：Vorbis Comment 的 album、ID3v2 的 TALB
+tags	General	Director	tags[tag:IART].value	text	longtail	map	RIFF INFO 的 IART，MediaInfo 对 WAV 落在 General.Director
+tags	General	Movie	tags[tag:Title].value	text	longtail	map	Matroska 段 Info 的 Title，MediaInfo 落在 General.Movie
+tags	General	Performer	tags[tag:artist|TPE1].value	text	core	map	演唱者标签：Vorbis Comment 的 artist、ID3v2 的 TPE1（RIFF INFO 的 IART 按 MediaInfo 口径落 Director，不在此行）
+tags	General	Title	tags[tag:title|Title|TIT2|INAM|NAME].value	text	core	map	标题标签：Vorbis Comment 的 title、ID3v2 的 TIT2、RIFF INFO 的 INAM、AIFF 的 NAME、Matroska 段 Title
+tags	General	Track	-	text	longtail	map	音轨号标签（TRCK / trkn）；我方标签表未保留该键
+tags	General	extra.artist	tags[tag:artist].value	text	longtail	map	CAF info chunk 的 artist
+tags	General	extra.encoder	tags[tag:encoder].value	text	longtail	map	CAF info chunk 的 encoder（MediaInfo 对 CAF 的标签一律落 extra.*）
+tags	General	extra.title	tags[tag:title|Title].value	text	longtail	map	CAF info chunk 的 title
 chapter	Menu	@typeorder	-	text	longtail	out_of_scope	MI 区分两条 Menu 轨的序号，结构信息，不是文件里的事实
 chapter	Menu	ID	track.id	int	core	map	章节轨的轨道号（typeorder=1）
 chapter	Menu	Format	track.codec	text_map:subtitle_codec	core	map	章节轨是 QuickTime text 采样描述（CodecID=text）→ quicktext
