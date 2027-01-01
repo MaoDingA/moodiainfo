@@ -438,6 +438,17 @@ fn wtv_video_desc(
 }
 
 ///|
+/// WTV 音频轨的编码名：有效 tag 先过 ASF 的名表（WMA 四种；其余回落 WAV 的 tag 表，MP3 / PCM 等），
+/// 再认 WTV 常见的 AC-3（WAVE_FORMAT_DVM_AC3，0x2000——真样片的子类型 base 就是它，ffprobe 报 ac3）。
+/// 读不到的 tag 不给，不猜
+fn wtv_audio_codec(fmt : WavFmt) -> String? {
+  match asf_audio_codec(fmt) {
+    Some(c) => Some(c)
+    None => if fmt.tag == 0x2000 { Some("ac3") } else { None }
+  }
+}
+
+///|
 /// 音频流：WAVEFORMATEX（tag u16、声道 u16、采样率 u32、字节率 u32、块对齐 u16、位深 u16）；子类型 base 时 tag 取子类型
 fn wtv_audio_desc(
   tl : Bytes,
@@ -492,7 +503,7 @@ fn wtv_audio_desc(
       bit_depth=if bits > 0 { Some(bits) } else { None },
       bitrate~,
     ),
-    codec: wav_codec(fmt, be=false),
+    codec: wtv_audio_codec(fmt),
   })
 }
 
