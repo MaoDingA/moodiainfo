@@ -144,7 +144,7 @@ async test "W1）cmd 文本 + JSON 全文逐字：AU 单文件（header 24 + 16 
   // JSON 全文逐字（schema 0.5、kind au、label AU、duration 对象、bitrate、tags/chapters 空数组、tracks 一条）
   assert_eq(
     j,
-    "{\"schema_version\":\"1.0\",\"container\":{\"kind\":\"au\",\"label\":\"AU\"},\"file_size\":40,\"duration\":{\"units\":4,\"timescale\":44100},\"bitrate\":1411200,\"profile\":null,\"is_streamable\":null,\"created\":null,\"modified\":null,\"tags\":[],\"tracks\":[{\"kind\":\"audio\",\"id\":1,\"codec\":\"pcm_s16be\",\"codec_id\":\"3\",\"title\":null,\"language\":null,\"duration\":{\"units\":4,\"timescale\":44100},\"playback_duration\":{\"units\":4,\"timescale\":44100},\"bitrate\":1411200,\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":44100,\"bit_depth\":16,\"samples\":4}],\"chapters\":[]}",
+    "{\"schema_version\":\"1.1\",\"container\":{\"kind\":\"au\",\"label\":\"AU\"},\"file_size\":40,\"duration\":{\"units\":4,\"timescale\":44100},\"bitrate\":1411200,\"profile\":null,\"is_streamable\":null,\"created\":null,\"modified\":null,\"tags\":[],\"tracks\":[{\"kind\":\"audio\",\"id\":1,\"codec\":\"pcm_s16be\",\"codec_id\":\"3\",\"title\":null,\"language\":null,\"duration\":{\"units\":4,\"timescale\":44100},\"playback_duration\":{\"units\":4,\"timescale\":44100},\"bitrate\":1411200,\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":44100,\"bit_depth\":16,\"samples\":4}],\"chapters\":[]}",
     msg="JSON 全文：\{j}",
   )
   assert_eq(r.duration, @moodiainfo.Duration::make(units=4L, timescale=44100L))

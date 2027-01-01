@@ -236,6 +236,14 @@ fn adts_report(
             samples,
             created: None,
             modified: None,
+            ac3_acmod: None,
+            ac3_lfeon: None,
+            ac3_bsid: None,
+            mp3_version: None,
+            mp3_layer: None,
+            aac_profile: Some(first.profile),
+            samples_per_frame: Some(adts_samples_per_block.to_int()),
+            block_align: None,
           }),
         )
       }

@@ -1549,6 +1549,8 @@ fn ps_track(s : PsStream, layout : PsLayout) -> Track? {
         tier: None,
         created: None,
         modified: None,
+        ref_frames: None,
+        matrix_default: None,
       }),
     )
   } else {
@@ -1569,6 +1571,14 @@ fn ps_track(s : PsStream, layout : PsLayout) -> Track? {
         samples: None,
         created: None,
         modified: None,
+        ac3_acmod: None,
+        ac3_lfeon: None,
+        ac3_bsid: None,
+        mp3_version: None,
+        mp3_layer: None,
+        aac_profile: None,
+        samples_per_frame: None,
+        block_align: None,
       }),
     )
   }

@@ -95,6 +95,8 @@ fn iso_parse_entry_vc(
                       info.vc_profile = a.profile_idc
                       info.vc_constraints = a.constraint_flags
                       info.vc_level = a.level_idc
+                      // SPS 的 max_num_ref_frames 原值（avc_parse_config 已读）
+                      info.vc_ref_frames = a.ref_frames
                       // 扫描类型（mp4_avc_scan1）：同一可信 avcC 的 SPS frame_mbs_only_flag=1 才记「只含帧」；=0 可能 MBAFF / PAFF 不记
                       if a.frame_only is Some(true) {
                         info.vc_frame_only = true

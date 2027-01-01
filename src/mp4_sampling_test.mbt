@@ -346,12 +346,12 @@ async test "采样计时·重复轨号：两条 trak 都是 id 1 且有分片 �
 }
 
 ///|
-async test "采样计时·JSON 与 schema_version：视频对象末尾有 sampling / profile / level / tier 键（缺证写 null）；schema 1.0" {
+async test "采样计时·JSON 与 schema_version：视频对象末尾有 sampling / profile / level / tier 键（缺证写 null）；schema 1.1" {
   let file = stts_file(
     stts_trak(1, 30000, stts_box(0, 0, [(1, 3000), (240, 1001)]), 241, true),
   )
   let j = probe_bytes(file).to_json_string(indent=0)
-  assert_true(j.contains("\"schema_version\":\"1.0\""), msg=j)
+  assert_true(j.contains("\"schema_version\":\"1.1\""), msg=j)
   assert_true(
     j.contains(
       "\"sampling\":{\"samples\":241,\"constant_interval\":false,\"last_interval\":{\"units\":1001,\"timescale\":30000}}",

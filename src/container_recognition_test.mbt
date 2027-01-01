@@ -743,7 +743,7 @@ test "识别·相邻格式不串：MP3 / ADTS 同步字 FF Fx、AC-3 0B77、RIFF
 }
 
 ///|
-async test "probe·WTV：识别为 Wtv，零轨、无时长 / 码率、file_size 对；JSON kind \"wtv\" label \"WTV\"；schema 1.0" {
+async test "probe·WTV：识别为 Wtv，零轨、无时长 / 码率、file_size 对；JSON kind \"wtv\" label \"WTV\"；schema 1.1" {
   let data = cr_wtv() + Bytes::make(100, b'\x00')
   let r = cr_probe(data)
   assert_eq(r.container, @moodiainfo.Container::Wtv)
@@ -754,7 +754,7 @@ async test "probe·WTV：识别为 Wtv，零轨、无时长 / 码率、file_size
   let j = r.to_json_string(indent=0)
   assert_true(j.contains("\"kind\":\"wtv\",\"label\":\"WTV\""), msg=j)
   assert_true(j.contains("\"tracks\":[]"), msg=j)
-  assert_true(j.contains("\"schema_version\":\"1.0\""), msg=j)
+  assert_true(j.contains("\"schema_version\":\"1.1\""), msg=j)
 }
 
 ///|

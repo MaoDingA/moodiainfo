@@ -519,6 +519,8 @@ fn ps_video_track(v : PsVideo, layout : PsLayout) -> Track {
     tier: None,
     created: None,
     modified: None,
+    ref_frames: None,
+    matrix_default: None,
   })
 }
 

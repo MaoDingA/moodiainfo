@@ -87,6 +87,7 @@ test "ac3_declared_bitrate：AC-3 48 kHz 帧长 1024 B（6 块）→ 256000；�
     sample_rate: 48000L,
     acmod: 2,
     lfe: false,
+    bsid: 8,
     channels: Some(2),
     frame_len: 1024L,
     blocks: 6,

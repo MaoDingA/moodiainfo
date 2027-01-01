@@ -638,6 +638,16 @@ fn mp3_report(
             samples,
             created: None,
             modified: None,
+            ac3_acmod: None,
+            ac3_lfeon: None,
+            ac3_bsid: None,
+            mp3_version: Some(f.version),
+            mp3_layer: Some(f.layer),
+            aac_profile: None,
+            samples_per_frame: Some(
+              mp3_samples_per_frame(version=f.version, layer=f.layer).to_int(),
+            ),
+            block_align: None,
           }),
         )
       }

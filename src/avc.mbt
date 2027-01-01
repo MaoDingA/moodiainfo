@@ -34,6 +34,8 @@ priv struct AvcInfo {
   constraint_flags : Int32
   /// level_idc（SPS 第 4 字节原值）；级别名由 `avc_level_name` 给
   level_idc : Int32
+  /// max_num_ref_frames（SPS 已读的 ue(v) 原值；1.1 起保留并外露为视频轨 `ref_frames`）
+  ref_frames : Int64
 }
 
 ///|
@@ -317,7 +319,10 @@ fn avc_parse_sps(nal : Bytes) -> AvcInfo? {
       guard br.se() is Some(_) else { return None }
     }
   }
-  guard br.ue() is Some(_) else { return None } // max_num_ref_frames
+  let ref_frames = match br.ue() {
+    Some(v) => v
+    None => return None
+  } // max_num_ref_frames
   guard br.flag() is Some(_) else { return None } // gaps_in_frame_num_value_allowed_flag
   let w_mbs = match br.ue() {
     Some(v) => v
@@ -516,6 +521,7 @@ fn avc_parse_sps(nal : Bytes) -> AvcInfo? {
     chroma_bit_depth: bd_chroma,
     frame_rate,
     profile_idc: profile,
+    ref_frames,
     constraint_flags: constraints,
     level_idc,
   })
@@ -749,6 +755,7 @@ fn avc_apply(t : MkvTrack, info : AvcInfo) -> Unit {
       level: info.level_idc,
       tier: -1,
       compat_rext: false,
+      ref_frames: info.ref_frames,
     })
   }
   if t.width == 0 {

@@ -481,6 +481,27 @@ fn ps_audio_track(a : PsAudio) -> Track {
     samples,
     created: None,
     modified: None,
+    ac3_acmod: match a.first {
+      None => None
+      Some(f) => Some(f.acmod)
+    },
+    ac3_lfeon: match a.first {
+      None => None
+      Some(f) => Some(f.lfe)
+    },
+    ac3_bsid: match a.first {
+      None => None
+      Some(f) => Some(f.bsid)
+    },
+    mp3_version: None,
+    mp3_layer: None,
+    aac_profile: None,
+    // AC-3 / E-AC-3 每帧块数 × 每块 256 采样（帧头已读）
+    samples_per_frame: match a.first {
+      None => None
+      Some(f) => Some(f.blocks * ac3_samples_per_block.to_int())
+    },
+    block_align: None,
   })
 }
 

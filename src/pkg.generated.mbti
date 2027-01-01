@@ -45,6 +45,14 @@ pub(all) struct AudioTrack {
   samples : Int64?
   created : Int64?
   modified : Int64?
+  ac3_acmod : Int32?
+  ac3_lfeon : Bool?
+  ac3_bsid : Int32?
+  mp3_version : Int32?
+  mp3_layer : Int32?
+  aac_profile : Int32?
+  samples_per_frame : Int32?
+  block_align : Int32?
 }
 pub fn AudioTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for AudioTrack
@@ -353,6 +361,8 @@ pub(all) struct VideoTrack {
   tier : String?
   created : Int64?
   modified : Int64?
+  ref_frames : Int32?
+  matrix_default : Bool?
 }
 pub fn VideoTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for VideoTrack

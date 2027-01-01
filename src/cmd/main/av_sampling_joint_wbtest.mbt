@@ -192,7 +192,7 @@ async test "合流·同文件双轨：视频 sampling 241|false|1001/30000，音
 async test "合流·JSON 两键同存：\"sampling\":{\"samples\":241,\"constant_interval\":false,\"last_interval\":{…}} 与 \"samples\":null 各归各轨" {
   let report = @moodiainfo.probe(@moodiainfo.memory_reader(asj_av_file()))
   let json = report.to_json_string(indent=0)
-  assert_true(json.contains("\"schema_version\":\"1.0\""), msg=json)
+  assert_true(json.contains("\"schema_version\":\"1.1\""), msg=json)
   // 视频对象：sampling 是末键，三项齐全（rotation 后面还有 interlaced，所以只核 sampling 子串精确）
   assert_true(
     json.contains(

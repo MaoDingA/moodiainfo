@@ -1721,6 +1721,14 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
         sampling: None,
         created: None,
         modified: None,
+        ref_frames: match s.es {
+          Some(e) => e.ref_frames
+          None => None
+        },
+        matrix_default: match s.es {
+          Some(e) => e.matrix_default
+          None => None
+        },
       })
     1 =>
       Track::Audio({
@@ -1782,6 +1790,35 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
         },
         created: None,
         modified: None,
+        ac3_acmod: match s.es {
+          Some(e) => e.ac3_acmod
+          None => None
+        },
+        ac3_lfeon: match s.es {
+          Some(e) => e.ac3_lfeon
+          None => None
+        },
+        ac3_bsid: match s.es {
+          Some(e) => e.ac3_bsid
+          None => None
+        },
+        mp3_version: match s.es {
+          Some(e) => e.mp3_version
+          None => None
+        },
+        mp3_layer: match s.es {
+          Some(e) => e.mp3_layer
+          None => None
+        },
+        aac_profile: match s.es {
+          Some(e) => e.aac_profile
+          None => None
+        },
+        samples_per_frame: match s.es {
+          Some(e) => e.samples_per_frame
+          None => None
+        },
+        block_align: None,
       })
     _ =>
       Track::Data({

@@ -856,6 +856,8 @@ priv struct MkvGrade {
   level : Int32
   tier : Int32
   compat_rext : Bool
+  /// AVC 的 SPS max_num_ref_frames（ue(v) 原值）；HEVC / 未读为 -1。1.1 起外露为视频轨 ref_frames
+  ref_frames : Int64
 }
 
 ///|
@@ -3201,6 +3203,20 @@ fn mkv_track_bps_lookup(
 }
 
 ///|
+/// MkvGrade 里 AVC 的 SPS max_num_ref_frames → 公开 Int32（HEVC / 未读为 -1 → None；超出 Int32 不猜）
+fn mkv_ref_frames(g : MkvGrade?) -> Int32? {
+  match g {
+    None => None
+    Some(x) =>
+      if x.ref_frames >= 0L && x.ref_frames <= 2147483647L {
+        Some(x.ref_frames.to_int())
+      } else {
+        None
+      }
+  }
+}
+
+///|
 /// MKV 视频轨的编码档位 (profile, level, tier)：只按这条轨的 CodecID 用对应编码的规范名函数换算，
 /// CodecPrivate 没证出档位原值（grade 为 None）→ 全 None；VP9 的档位由首 Block 关键帧头补进 grade（mkv_cluster.mbt）。
 fn mkv_grade_names(t : MkvTrack) -> (String?, String?, String?) {
@@ -3323,6 +3339,8 @@ fn mkv_make_tracks(
           tier: mkv_grade_names(t).2,
           created: None,
           modified: None,
+          ref_frames: mkv_ref_frames(t.grade),
+          matrix_default: None,
         }),
       )
     } else if t.track_type == 2 {
@@ -3356,6 +3374,14 @@ fn mkv_make_tracks(
           samples: mkv_payload_samples(t, payload_ok~),
           created: None,
           modified: None,
+          ac3_acmod: None,
+          ac3_lfeon: None,
+          ac3_bsid: None,
+          mp3_version: None,
+          mp3_layer: None,
+          aac_profile: None,
+          samples_per_frame: None,
+          block_align: None,
         }),
       )
     } else if t.track_type == 17 {

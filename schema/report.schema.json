@@ -2,12 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/MaoDingA/moodiainfo/blob/main/schema/report.schema.json",
   "title": "MoodiaInfo Report",
-  "description": "moodiainfo 自家输出格式：一个文件的读取结果。顶层严格校验 Report::to_json 的输出；读不到的项是 null（Timecode.mxf 在缺省时省略键），列表没有就是空数组。Int64 字段按原值写成数字，不设 2^53 上限。字段名是自家 schema 命名，不含任何第三方工具的参数名。1.0 冻结版：新增容器 profile / is_streamable / created / modified 与各轨 created / modified、视频轨 profile / level / tier，全部为可空键且必须出现（缺证写 null）。",
+  "description": "moodiainfo 自家输出格式：一个文件的读取结果。顶层严格校验 Report::to_json 的输出；读不到的项是 null（Timecode.mxf 在缺省时省略键），列表没有就是空数组。Int64 字段按原值写成数字，不设 2^53 上限。字段名是自家 schema 命名，不含任何第三方工具的参数名。1.1 加法版（在 1.0 冻结版之上只新增可选键，缺证时省略键而非写 null）：音频轨 ac3_acmod / ac3_lfeon / ac3_bsid / mp3_version / mp3_layer / aac_profile / samples_per_frame / block_align，视频轨 ref_frames / matrix_default。1.0 冻结版：新增容器 profile / is_streamable / created / modified 与各轨 created / modified、视频轨 profile / level / tier，全部为可空键且必须出现（缺证写 null）。",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "container", "file_size", "duration", "bitrate", "profile", "is_streamable", "created", "modified", "tags", "tracks", "chapters"],
   "properties": {
-    "schema_version": { "const": "1.0", "description": "自家输出格式的 schema 版本；1.0 冻结，之后改格式走大版本。" },
+    "schema_version": { "const": "1.1", "description": "自家输出格式的 schema 版本；1.0 冻结，之后改格式走版本号。1.1 是加法小版本：只新增可选键，消费方按「未知键忽略」即兼容。" },
     "container": { "$ref": "#/$defs/Container" },
     "file_size": { "type": "integer", "description": "文件大小，字节；来自读取器的 length。" },
     "duration": { "$ref": "#/$defs/DurationNullable", "description": "容器层的时长。" },
@@ -236,7 +236,9 @@
         "sampling": { "$ref": "#/$defs/VideoSamplingNullable" },
         "profile": { "$ref": "#/$defs/StringNullable", "description": "编码档位的规范名：AVC 的 Baseline / Constrained Baseline / Main / High / High 10 / High 4:2:2 / High 4:4:4 Predictive（含 Intra 变体），HEVC 的 Main / Main 10 / Main Still Picture / Range Extensions，ProRes 的 422 Proxy / 422 LT / 422 / 422 HQ / 4444 / 4444 XQ，DNxHD 的 HD / RI，MPEG-1/2 Video 的 Simple / Main / High / 4:2:2，VP9 的 Profile 0–3，AV1 的 Main / High / Professional；认不出是 null。" },
         "level": { "$ref": "#/$defs/StringNullable", "description": "档位的级别规范名：AVC 的 1 / 1b / 1.1 / 1.3 / 3.1 / 4 …（level_idc），HEVC 的 2 / 3.1 / 5.1 …（general_level_idc ÷ 30），AV1 的 2.0 / 3.1 …（seq_level_idx），DNxHD 的 HQX / HQ / SQ / LB / 444，MPEG-1/2 Video 的 Low / Main / High 1440 / High；认不出是 null。" },
-        "tier": { "$ref": "#/$defs/StringNullable", "description": "档位的层级：HEVC 的 Main / High（general_tier_flag）；没有这个概念的编码是 null。" }
+        "tier": { "$ref": "#/$defs/StringNullable", "description": "档位的层级：HEVC 的 Main / High（general_tier_flag）；没有这个概念的编码是 null。" },
+        "ref_frames": { "type": "integer", "description": "1.1 可选（缺证省略键）：AVC SPS 的 max_num_ref_frames。" },
+        "matrix_default": { "type": "boolean", "description": "1.1 可选（缺证省略键）：MPEG-2 序列头的两个量化矩阵装载标志都为 0（使用默认矩阵）。" }
       }
     },
     "AudioTrack": {
@@ -258,7 +260,15 @@
         "channels": { "type": ["integer", "null"], "description": "声道数。" },
         "sample_rate": { "type": ["integer", "null"], "description": "采样率，Hz。" },
         "bit_depth": { "type": ["integer", "null"] },
-        "samples": { "$ref": "#/$defs/Int64Nullable", "description": "每声道源采样数（容器自己证出的原始计数）；不是声道合计、不是压缩包数、不由时长推算。" }
+        "samples": { "$ref": "#/$defs/Int64Nullable", "description": "每声道源采样数（容器自己证出的原始计数）；不是声道合计、不是压缩包数、不由时长推算。" },
+        "ac3_acmod": { "type": "integer", "description": "1.1 可选（缺证省略键）：AC-3 / E-AC-3 声道模式 acmod 原值（0..7）。" },
+        "ac3_lfeon": { "type": "boolean", "description": "1.1 可选：AC-3 / E-AC-3 有无 LFE 声道。" },
+        "ac3_bsid": { "type": "integer", "description": "1.1 可选：AC-3 / E-AC-3 的 bsid 原值。" },
+        "mp3_version": { "type": "integer", "description": "1.1 可选：MPEG 音频帧头的版本（解析器归一值：1 MPEG 1 / 2 MPEG 2 / 25 MPEG 2.5）。" },
+        "mp3_layer": { "type": "integer", "description": "1.1 可选：MPEG 音频帧头层字段原值（1 / 2 / 3）。" },
+        "aac_profile": { "type": "integer", "description": "1.1 可选：ADTS 的 profile 字段原值（0 Main / 1 LC / 2 SSR）。" },
+        "samples_per_frame": { "type": "integer", "description": "1.1 可选：每帧采样数，只对帧长恒定的编码给（AC-3 块数×256、MPEG 音频按版本 / 层、AAC 1024）。" },
+        "block_align": { "type": "integer", "description": "1.1 可选：WAV fmt 块的块对齐字节数。" }
       }
     },
     "SubtitleTrack": {

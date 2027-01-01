@@ -441,7 +441,7 @@ async test "samples·错轨：视频轨不受影响（Track::Video 没有 sample
 }
 
 ///|
-async test "samples·JSON：键序 …bit_depth, samples} 在音轨末尾；indent=0 原文精确" {
+async test "samples·JSON：键序 …bit_depth, samples 在 1.0 键末尾（1.1 起之后只跟有值的可选键，这里是 WAV 的 block_align）；indent=0 原文精确" {
   let data = wv_wave(
     wv_chunk(b"fmt ", wv_fmt(tag=1)) +
     wv_chunk(b"data", Bytes::make(1600, b'\x00')),
@@ -451,7 +451,7 @@ async test "samples·JSON：键序 …bit_depth, samples} 在音轨末尾；inde
     r
     .to_json_string(indent=0)
     .contains(
-      "\"channels\":2,\"sample_rate\":48000,\"bit_depth\":16,\"samples\":400}]",
+      "\"channels\":2,\"sample_rate\":48000,\"bit_depth\":16,\"samples\":400,\"block_align\":4}]",
     ),
     msg=r.to_json_string(indent=0),
   )
@@ -503,6 +503,14 @@ test "samples·大整数序列化：直接构造 AudioTrack samples = 2^53 + 1 �
     samples: Some(9007199254740993L),
     created: None,
     modified: None,
+    ac3_acmod: None,
+    ac3_lfeon: None,
+    ac3_bsid: None,
+    mp3_version: None,
+    mp3_layer: None,
+    aac_profile: None,
+    samples_per_frame: None,
+    block_align: None,
   }
   let j = @moodiainfo.Track::Audio(t).to_json().stringify()
   assert_true(

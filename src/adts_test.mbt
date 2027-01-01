@@ -114,10 +114,10 @@ async test "ADTS 基本帧：两帧一致的 AAC LC 44.1 kHz 立体声——容�
   assert_eq(report.tags.length(), 0)
   assert_eq(
     report.to_json_string(indent=0),
-    "{\"schema_version\":\"1.0\",\"container\":{\"kind\":\"adts\",\"label\":\"ADTS\"}," +
+    "{\"schema_version\":\"1.1\",\"container\":{\"kind\":\"adts\",\"label\":\"ADTS\"}," +
     "\"file_size\":\{data.length()},\"duration\":null,\"bitrate\":null,\"profile\":null,\"is_streamable\":null,\"created\":null,\"modified\":null,\"tags\":[]," +
     "\"tracks\":[{\"kind\":\"audio\",\"id\":1,\"codec\":\"aac\",\"codec_id\":null,\"title\":null,\"language\":null," +
-    "\"duration\":null,\"playback_duration\":null,\"bitrate\":null,\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":44100,\"bit_depth\":null,\"samples\":null}],\"chapters\":[]}",
+    "\"duration\":null,\"playback_duration\":null,\"bitrate\":null,\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":44100,\"bit_depth\":null,\"samples\":null,\"aac_profile\":1,\"samples_per_frame\":1024}],\"chapters\":[]}",
   )
 }
 

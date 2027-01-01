@@ -281,6 +281,14 @@ fn flac_report(
           samples,
           created: None,
           modified: None,
+          ac3_acmod: None,
+          ac3_lfeon: None,
+          ac3_bsid: None,
+          mp3_version: None,
+          mp3_layer: None,
+          aac_profile: None,
+          samples_per_frame: None,
+          block_align: None,
         }),
       )
     }

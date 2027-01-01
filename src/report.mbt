@@ -1,12 +1,16 @@
 ///|
-/// 自家输出格式的 schema 版本。0.x 不稳，改了就升；1.0 冻结，之后改格式走大版本。
+/// 自家输出格式的 schema 版本。0.x 不稳，改了就升；1.0 冻结，之后改格式走版本号。
+/// 1.1（加法，消费方按「未知键忽略」即兼容）：音频轨新增 8 个可选键、视频轨新增 2 个可选键，**缺证时省略键**（与 1.0 的「缺证写 null」不同），
+/// 全部来自各解析器已读事实：`ac3_acmod` / `ac3_lfeon` / `ac3_bsid`（AC-3 / E-AC-3 同步帧头原值）、`mp3_version` / `mp3_layer`（MPEG 音频帧头原值）、
+/// `aac_profile`（ADTS 的 profile 字段：0 Main / 1 LC / 2 SSR）、`samples_per_frame`（只对帧长恒定的编码：AC-3 块数 × 256、MPEG 音频按版本 / 层表、AAC 1024；Opus 不给）、
+/// `block_align`（WAV fmt 块）、`ref_frames`（AVC SPS 的 max_num_ref_frames）、`matrix_default`（MPEG-2 序列头两个量化矩阵装载标志都为 0）。既有键名与语义一字不变。
 /// 1.0（冻结）：新增 `Report.is_streamable`（流式布局）、`Report.created` / `Report.modified` 与各轨的 `created` / `modified`（Unix 秒）、
 /// `Report.profile`（容器 profile）、视频轨 `profile` / `level` / `tier`（编码档位），全部缺省 null；
 /// 0.5 的 `AudioTrack.samples`、`VideoTrack.sampling`、0.4 的 `static_hdr` 等键名与语义一字不变。
 /// 0.5（audio_samples1 + mp4_timing1 同版合流）：音频轨新增 `samples`（每声道源采样数，Int64，缺省 null）；
 /// 视频轨新增可选嵌套对象 `sampling`（解码样本数 / 解码间隔是否固定 / 最后一个解码采样的 stts 间隔；三项各自缺证各自 null，都没有时整个是 null）。
 /// 0.4（mkv_hdr_joint1）：视频轨新增 `static_hdr`（MKV 的 MaxCLL / MaxFALL / MasteringMetadata 原值，缺省 null）；0.3 的时间码结构与其它键不变。
-pub let schema_version : String = "1.0"
+pub let schema_version : String = "1.1"
 
 ///|
 /// 一个文件的读取结果：容器、文件级的事实、标签、轨道、章节。
@@ -161,6 +165,10 @@ pub(all) struct VideoTrack {
   created : Int64?
   /// 这条轨的修改时间，Unix 秒（UTC）：ISO BMFF 取 `tkhd` 的 modification_time。没写是 `None`。
   modified : Int64?
+  /// 1.1（可选，缺证省略键）：AVC SPS 的 max_num_ref_frames
+  ref_frames : Int32?
+  /// 1.1：MPEG-2 序列头的两个量化矩阵装载标志都为 0（即使用默认矩阵）
+  matrix_default : Bool?
 }
 
 ///|
@@ -196,6 +204,22 @@ pub(all) struct AudioTrack {
   created : Int64?
   /// 这条轨的修改时间，Unix 秒（UTC）：ISO BMFF 取 `tkhd` 的 modification_time。没写是 `None`。
   modified : Int64?
+  /// 1.1（以下全部可选，缺证省略键）：AC-3 / E-AC-3 的声道模式 acmod 原值（0..7）
+  ac3_acmod : Int32?
+  /// AC-3 / E-AC-3 有无 LFE 声道
+  ac3_lfeon : Bool?
+  /// AC-3 / E-AC-3 的 bsid 原值（AC-3 本版 8、E-AC-3 本版 16）
+  ac3_bsid : Int32?
+  /// MPEG 音频帧头的版本（解析器归一值：1 = MPEG 1、2 = MPEG 2、25 = MPEG 2.5）
+  mp3_version : Int32?
+  /// MPEG 音频帧头的层字段原值（1 = Layer I、2 = Layer II、3 = Layer III）
+  mp3_layer : Int32?
+  /// ADTS 的 profile 字段原值（0 Main、1 LC、2 SSR）
+  aac_profile : Int32?
+  /// 每帧采样数，只对帧长恒定的编码给（AC-3 块数 × 256、MPEG 音频按版本 / 层、AAC 1024）
+  samples_per_frame : Int32?
+  /// WAV fmt 块的块对齐字节数
+  block_align : Int32?
 }
 
 ///|

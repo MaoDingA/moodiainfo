@@ -556,6 +556,7 @@ fn mkv_apply_first_frame(t : MkvTrack) -> Unit {
           level: -1,
           tier: -1,
           compat_rext: false,
+          ref_frames: -1L,
         })
       }
     }

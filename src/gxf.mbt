@@ -1540,6 +1540,11 @@ fn gxf_report(
           tier: None,
           created: None,
           modified: None,
+          ref_frames: None,
+          matrix_default: match seq {
+            Some(v) => v.matrix_default
+            None => None
+          },
         }),
       )
     } else if gxf_is_audio(t.media_type) {
@@ -1587,6 +1592,14 @@ fn gxf_report(
           samples: None,
           created: None,
           modified: None,
+          ac3_acmod: None,
+          ac3_lfeon: None,
+          ac3_bsid: None,
+          mp3_version: None,
+          mp3_layer: None,
+          aac_profile: None,
+          samples_per_frame: None,
+          block_align: None,
         }),
       )
     } else if gxf_is_timecode(t.media_type) {

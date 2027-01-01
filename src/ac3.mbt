@@ -176,6 +176,8 @@ priv struct Ac3Info {
   acmod : Int32
   /// 有无 LFE 声道（独立子流）。
   lfe : Bool
+  /// bsid 原值（帧头已读并校验；AC-3 本版 8、E-AC-3 本版 16）
+  bsid : Int32
   /// 声道数 = acmod 主声道数 + LFE；有依赖子流时合计不明 → None。
   channels : Int32?
   /// 整个同步帧的字节数（E-AC-3 = 帧内各子流之和）。
@@ -226,6 +228,7 @@ fn ac3_parse_ac3_head(b : Bytes) -> Ac3Info? {
     sample_rate: ac3_fscod_rate(fscod),
     acmod,
     lfe,
+    bsid,
     channels: Some(ac3_acmod_channels(acmod) + (if lfe { 1 } else { 0 })),
     frame_len: (words * 2).to_int64(),
     blocks: ac3_ac3_blocks,
@@ -247,6 +250,8 @@ priv struct Ac3Sub {
   lfe : Bool
   /// 每帧块数（numblkscod → 1 / 2 / 3 / 6；独立与依赖子流都有、须一致）。
   blocks : Int32
+  /// bsid 原值（子流头已读并校验）
+  bsid : Int32
 }
 
 ///|
@@ -295,6 +300,7 @@ fn ac3_parse_eac3_sub(b : Bytes) -> Ac3Sub? {
     sample_rate: ac3_fscod_rate(fscod),
     acmod,
     lfe: lfeon == 1,
+    bsid,
     blocks: [1, 2, 3, 6][nb],
   })
 }
@@ -329,6 +335,7 @@ fn ac3_frame_info(subs : Array[Ac3Sub]) -> Ac3Info? {
     sample_rate: ind.sample_rate,
     acmod: ind.acmod,
     lfe: ind.lfe,
+    bsid: ind.bsid,
     channels: if subs.length() > 1 {
       None
     } else {
@@ -830,6 +837,15 @@ fn ac3_report(
         samples,
         created: None,
         modified: None,
+        ac3_acmod: Some(first.acmod),
+        ac3_lfeon: Some(first.lfe),
+        ac3_bsid: Some(first.bsid),
+        mp3_version: None,
+        mp3_layer: None,
+        aac_profile: None,
+        // 每帧块数 × 每块 256 采样（同步帧头已读）
+        samples_per_frame: Some(first.blocks * ac3_samples_per_block.to_int()),
+        block_align: None,
       }),
     )
   }

@@ -222,11 +222,11 @@ async test "WAV PCM16：容器、轨道事实、时长按 data ÷ 帧长、码�
   assert_eq(report.chapters, [])
   assert_eq(
     report.to_json_string(indent=0),
-    "{\"schema_version\":\"1.0\",\"container\":{\"kind\":\"riff\",\"label\":\"WAV\",\"form_type\":\"WAVE\"}," +
+    "{\"schema_version\":\"1.1\",\"container\":{\"kind\":\"riff\",\"label\":\"WAV\",\"form_type\":\"WAVE\"}," +
     "\"file_size\":1644,\"duration\":{\"units\":400,\"timescale\":48000},\"bitrate\":1578240,\"profile\":null,\"is_streamable\":null,\"created\":null,\"modified\":null,\"tags\":[]," +
     "\"tracks\":[{\"kind\":\"audio\",\"id\":1,\"codec\":\"pcm_s16le\",\"codec_id\":\"0001\",\"title\":null," +
     "\"language\":null,\"duration\":{\"units\":400,\"timescale\":48000},\"playback_duration\":{\"units\":400,\"timescale\":48000}," +
-    "\"bitrate\":1536000,\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":48000,\"bit_depth\":16,\"samples\":400}],\"chapters\":[]}",
+    "\"bitrate\":1536000,\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":48000,\"bit_depth\":16,\"samples\":400,\"block_align\":4}],\"chapters\":[]}",
   )
 }
 

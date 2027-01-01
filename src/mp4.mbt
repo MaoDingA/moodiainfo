@@ -507,6 +507,8 @@ priv struct MdiaInfo {
   mut vc_profile : Int32
   mut vc_constraints : Int32
   mut vc_level : Int32
+  /// AVC 的 avcC 里 SPS 的 max_num_ref_frames（ue(v) 原值）；-1 = 没读到或不是 AVC。1.1 起外露为视频轨 ref_frames
+  mut vc_ref_frames : Int64
   mut vc_tier : Int32
   mut vc_compat_rext : Bool
   // 视觉条目里 fiel 盒的 field_count（1 逐行 / 2 隔行；-1 = 没有 fiel 或体不足 2 字节）：组装处按它优先于 SPS 给扫描类型
@@ -787,6 +789,7 @@ fn iso_default_mdia() -> MdiaInfo {
     vc_profile: -1,
     vc_constraints: -1,
     vc_level: -1,
+    vc_ref_frames: -1L,
     vc_tier: -1,
     vc_compat_rext: false,
     fiel_fields: -1,
@@ -3052,6 +3055,13 @@ fn iso_make_track(
         ).2,
         created: iso_1904_to_unix(t.created),
         modified: iso_1904_to_unix(t.modified),
+        ref_frames: if info.vc_ref_frames >= 0L &&
+          info.vc_ref_frames <= 2147483647L {
+          Some(info.vc_ref_frames.to_int())
+        } else {
+          None
+        },
+        matrix_default: None,
       })
     }
     // esds 里的 AAC-LC 采样率 / 声道数只在条目固定头没写（0）时补，且只在首条目确实适用时借（stsc + 分片描述选择 + stsd 可信，与视觉轨同口径）；
@@ -3102,6 +3112,14 @@ fn iso_make_track(
         samples: iso_pcm_samples(info),
         created: iso_1904_to_unix(t.created),
         modified: iso_1904_to_unix(t.modified),
+        ac3_acmod: None,
+        ac3_lfeon: None,
+        ac3_bsid: None,
+        mp3_version: None,
+        mp3_layer: None,
+        aac_profile: None,
+        samples_per_frame: None,
+        block_align: None,
       })
     }
     "tmcd" => {

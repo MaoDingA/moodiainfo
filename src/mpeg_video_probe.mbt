@@ -38,6 +38,15 @@ fn m12_facts(head : Bytes) -> VideoTrack? {
   if hs <= 0 || vs <= 0 || after < 0 {
     return None
   }
+  // 量化矩阵装载标志（序列头 +11：bit1 intra、bit0 非 intra；intra 装载时非 intra 在 +75 最低位）：
+  // 两个都为 0 即使用默认矩阵；after ≥ 0 已保证这些字节都在窗内
+  let load_intra = (head[11].to_int() >> 1) & 1
+  let load_non = if load_intra == 1 {
+    head[75].to_int() & 1
+  } else {
+    head[11].to_int() & 1
+  }
+  let matrix_default = load_intra == 0 && load_non == 0
   let mut width = hs
   let mut height = vs
   let mut codec = "mpeg1video"
@@ -105,7 +114,13 @@ fn m12_facts(head : Bytes) -> VideoTrack? {
     bit_depth~,
     chroma_subsampling=if chroma_fmt < 0 { None } else { cf_chroma(chroma_fmt) },
   )
-  Some({ ..track, profile, level, tier: None, })
+  Some({
+    ..track,
+    profile,
+    level,
+    tier: None,
+    matrix_default: Some(matrix_default),
+  })
 }
 
 ///|

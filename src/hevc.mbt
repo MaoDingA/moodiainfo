@@ -185,6 +185,7 @@ fn hevc_apply(t : MkvTrack, info : HevcInfo) -> Unit {
         0
       },
       compat_rext: info.compat_rext,
+      ref_frames: -1L,
     })
   }
   if t.width == 0 {

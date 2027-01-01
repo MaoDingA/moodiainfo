@@ -284,3 +284,27 @@ fn mxf_essence_mpeg_grade(
     Some(v) => (v.profile, v.level)
   }
 }
+
+///|
+/// 同一首个元素载荷头的 MPEG-1/2 序列头：两个量化矩阵装载标志都为 0（m12_facts 已读）→ 视频
+/// 轨 `matrix_default`；没有头 / 不认 → None
+fn mxf_essence_mpeg_matrix_default(
+  layout : MxfLayout,
+  track_number : Bytes?,
+) -> Bool? {
+  if !layout.essence_complete {
+    return None
+  }
+  let e = match mxf_essence_of(layout, track_number) {
+    None => return None
+    Some(v) => v
+  }
+  let head = match e.first {
+    None => return None
+    Some(h) => h
+  }
+  match m12_facts(head) {
+    None => None
+    Some(v) => v.matrix_default
+  }
+}

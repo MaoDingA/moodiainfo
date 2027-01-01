@@ -23,7 +23,7 @@
 ///     report.to_json_string(),
 ///     content=(
 ///       #|{
-///       #|  "schema_version": "1.0",
+///       #|  "schema_version": "1.1",
 ///       #|  "container": {
 ///       #|    "kind": "isobmff",
 ///       #|    "label": "QuickTime",
@@ -360,6 +360,8 @@ pub extend VideoSampling with ToJson::{to_json}
 ///     tier: None,
 ///     created: Some(1767225600L),
 ///     modified: None,
+///     ref_frames: None,
+///     matrix_default: None,
 ///   }
 ///   inspect(
 ///     ToJson::to_json(v).stringify(),
@@ -398,7 +400,10 @@ pub impl ToJson for VideoTrack with fn to_json(self) {
       ("profile", json_opt(self.profile)),
       ("level", json_opt(self.level)),
       ("tier", json_opt(self.tier)),
-    ],
+    ] +
+    // 1.1：只在有值时输出（缺证省略键）
+    json_opt_i32_key("ref_frames", self.ref_frames) +
+    json_opt_bool_key("matrix_default", self.matrix_default),
   )
 }
 
@@ -427,6 +432,14 @@ pub extend VideoTrack with ToJson::{to_json}
 ///     sample_rate: Some(48000),
 ///     bit_depth: None,
 ///     samples: Some(9007199254740993L),
+///     ac3_acmod: None,
+///     ac3_lfeon: None,
+///     ac3_bsid: None,
+///     mp3_version: None,
+///     mp3_layer: None,
+///     aac_profile: None,
+///     samples_per_frame: None,
+///     block_align: None,
 ///   }
 ///   inspect(
 ///     ToJson::to_json(a).stringify(),
@@ -460,7 +473,16 @@ pub impl ToJson for AudioTrack with fn to_json(self) {
       ("bit_depth", json_opt(self.bit_depth)),
       // 每声道源采样数（schema 0.5 新增）：Int64 原样数字，2^53 以上不丢位；缺省 null
       ("samples", json_opt_i64(self.samples)),
-    ],
+    ] +
+    // 1.1：以下可选键只在有值时输出（缺证省略键，不写 null）
+    json_opt_i32_key("ac3_acmod", self.ac3_acmod) +
+    json_opt_bool_key("ac3_lfeon", self.ac3_lfeon) +
+    json_opt_i32_key("ac3_bsid", self.ac3_bsid) +
+    json_opt_i32_key("mp3_version", self.mp3_version) +
+    json_opt_i32_key("mp3_layer", self.mp3_layer) +
+    json_opt_i32_key("aac_profile", self.aac_profile) +
+    json_opt_i32_key("samples_per_frame", self.samples_per_frame) +
+    json_opt_i32_key("block_align", self.block_align),
   )
 }
 
@@ -651,6 +673,31 @@ fn[T : ToJson] json_opt(value : T?) -> @json.Json {
 /// Int64 原样写成 JSON 数字，不经过 Double，大整数不丢精度。
 fn json_int64(value : Int64) -> @json.Json {
   @json.Json::number(value.to_double(), repr=value.to_string())
+}
+
+///|
+/// 1.1 可选键：有值才给出一对，缺证给空数组（不写 null）
+fn json_opt_i32_key(
+  key : String,
+  value : Int32?,
+) -> Array[(String, @json.Json)] {
+  match value {
+    Some(v) =>
+      [(key, @json.Json::number(v.to_int64().to_double(), repr=v.to_string()))]
+    None => []
+  }
+}
+
+///|
+/// 1.1 可选布尔键：有值才给出一对，缺证给空数组
+fn json_opt_bool_key(
+  key : String,
+  value : Bool?,
+) -> Array[(String, @json.Json)] {
+  match value {
+    Some(v) => [(key, @json.Json::boolean(v))]
+    None => []
+  }
 }
 
 ///|

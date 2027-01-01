@@ -43,6 +43,29 @@
 /// 不跨 SPS 补拼；口径同 MP4 / MKV（video_signal_type 写了才报、代码 ≥ 0 原样、2 = 未定义不报）；HEVC / 音频恒 None；映射撤回同步清空。
 
 ///|
+/// SPS 的 max_num_ref_frames（ue(v)，Int64）→ 公开 Int32：超出 Int32 范围不猜，给 None
+fn ts_ref_frames_i32(v : Int64) -> Int32? {
+  if v >= 0L && v <= 2147483647L {
+    Some(v.to_int())
+  } else {
+    None
+  }
+}
+
+///|
+/// MPEG 音频每帧采样数（版本 / 层表）→ 公开 Int32（表值都小，必在范围内）
+fn mp3_samples_per_frame_i32(version : Int32, layer : Int32) -> Int32? {
+  let n = mp3_samples_per_frame(version~, layer~)
+  if n > 0L && n <= 2147483647L {
+    Some(n.to_int())
+  } else {
+    None
+  }
+}
+
+///|
+
+///|
 priv struct TsEsFacts {
   width : Int32
   height : Int32
@@ -68,6 +91,21 @@ priv struct TsEsFacts {
   tier : String?
   sample_rate : Int32?
   channels : Int32?
+  /// 1.1 透传（缺证 None）：AVC SPS 的 max_num_ref_frames
+  ref_frames : Int32?
+  /// 1.1：MPEG-2 序列头两个量化矩阵装载标志都为 0
+  matrix_default : Bool?
+  /// 1.1：AC-3 / E-AC-3 的 acmod / lfeon / bsid 原值
+  ac3_acmod : Int32?
+  ac3_lfeon : Bool?
+  ac3_bsid : Int32?
+  /// 1.1：MPEG 音频帧头 version / layer 原值
+  mp3_version : Int32?
+  mp3_layer : Int32?
+  /// 1.1：ADTS 的 profile 原值
+  aac_profile : Int32?
+  /// 1.1：每帧采样数（只对帧长恒定的编码）
+  samples_per_frame : Int32?
 }
 
 ///|
@@ -764,6 +802,15 @@ fn ts_es_find_sps(e : TsEs) -> TsEsFacts? {
             tier: None,
             sample_rate: None,
             channels: None,
+            ref_frames: ts_ref_frames_i32(info.ref_frames),
+            matrix_default: None,
+            ac3_acmod: None,
+            ac3_lfeon: None,
+            ac3_bsid: None,
+            mp3_version: None,
+            mp3_layer: None,
+            aac_profile: None,
+            samples_per_frame: None,
           })
         None => ()
       }
@@ -859,6 +906,15 @@ fn ts_es_find_hevc_sps(e : TsEs) -> (TsEsFacts?, Bool) {
             tier: Some(hevc_tier_name(s.tier)),
             sample_rate: None,
             channels: None,
+            ref_frames: None,
+            matrix_default: None,
+            ac3_acmod: None,
+            ac3_lfeon: None,
+            ac3_bsid: None,
+            mp3_version: None,
+            mp3_layer: None,
+            aac_profile: None,
+            samples_per_frame: None,
           }
           match got {
             None => got = Some(f)
@@ -950,6 +1006,15 @@ fn ts_es_check_ac3(e : TsEs) -> TsEsFacts?? {
       tier: None,
       sample_rate: Some(h1.sample_rate.to_int()),
       channels: h1.channels,
+      ref_frames: None,
+      matrix_default: None,
+      ac3_acmod: Some(h1.acmod),
+      ac3_lfeon: Some(h1.lfe),
+      ac3_bsid: Some(h1.bsid),
+      mp3_version: None,
+      mp3_layer: None,
+      aac_profile: None,
+      samples_per_frame: Some(h1.blocks * ac3_samples_per_block.to_int()),
       ac3_bitrate: ac3_declared_bitrate(h1),
       ac3_frame_len: if h1.e_ac3 {
         None
@@ -1041,6 +1106,15 @@ fn ts_es_check_adts(e : TsEs) -> TsEsFacts?? {
       tier: None,
       sample_rate: Some(h1.sample_rate.to_int()),
       channels: h1.channels,
+      ref_frames: None,
+      matrix_default: None,
+      ac3_acmod: None,
+      ac3_lfeon: None,
+      ac3_bsid: None,
+      mp3_version: None,
+      mp3_layer: None,
+      aac_profile: Some(h1.profile),
+      samples_per_frame: Some(adts_samples_per_block.to_int()),
       ac3_bitrate: None,
       ac3_frame_len: None,
       ac3_samples_per_frame: None,
@@ -1120,6 +1194,15 @@ fn ts_es_check_mpa(e : TsEs, want_version : Int32) -> TsEsFacts?? {
       tier: None,
       sample_rate: Some(h1.sample_rate.to_int()),
       channels: Some(h1.channels),
+      ref_frames: None,
+      matrix_default: None,
+      ac3_acmod: None,
+      ac3_lfeon: None,
+      ac3_bsid: None,
+      mp3_version: Some(h1.version),
+      mp3_layer: Some(h1.layer),
+      aac_profile: None,
+      samples_per_frame: mp3_samples_per_frame_i32(h1.version, h1.layer),
     }),
   )
 }
@@ -1164,6 +1247,15 @@ fn ts_es_check_mpeg2(e : TsEs) -> TsEsFacts?? {
       tier: None,
       sample_rate: None,
       channels: None,
+      ref_frames: None,
+      matrix_default: None,
+      ac3_acmod: None,
+      ac3_lfeon: None,
+      ac3_bsid: None,
+      mp3_version: None,
+      mp3_layer: None,
+      aac_profile: None,
+      samples_per_frame: None,
     }),
   )
 }

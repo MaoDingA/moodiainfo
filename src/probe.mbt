@@ -1977,6 +1977,8 @@ fn y4m_make_tracks(head : Bytes) -> Array[Track] {
       tier: None,
       created: None,
       modified: None,
+      ref_frames: None,
+      matrix_default: None,
     }),
   ]
 }
