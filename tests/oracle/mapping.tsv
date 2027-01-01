@@ -90,7 +90,7 @@ container	*	@type	track.kind	text_map:track_kind	core	map	轨道类型：Video�
 container	*	StreamOrder	-	int	longtail	out_of_scope	数组顺序就是顺序，不是文件里的事实；七个流类型里都有 StreamOrder，这一条全覆盖，不按流类型再写
 container	Other	Type	track.kind	text_map:tc_type	core	map	MI 的 "Time code" → 我们的 timecode
 container	Other	Format	track.codec	text_map:timecode_codec	core	map	QuickTime TC ↔ tmcd；显式 codec 优先；可靠 ISO tmcd 轨（isobmff ∧ kind=timecode ∧ codec_id=tmcd）且 codec 为 null 时由 compare_row 窄门临时接 codec_id，非 ISO / data 轨 / 非 tmcd 不接
-container	Other	ID	track.id	int	core	map	轨道号
+container	Other	ID	track.id	track_id_role	core	map	轨道号；MXF 时间码轨对照工具写成「轨 ID-包角色」（1-Material / 1-Source），我方 id 只放数字、角色在 track.mxf.package_role，按同一事实拼接；没有包角色的轨只写 ID
 container	Other	Duration	track.duration	duration_ms	core	map	毫秒
 container	Other	FrameRate	track.frame_rate	fps	core	map	帧率 = timescale / frame_duration，按 MI 的三位小数比；显式 frame_rate 优先；可靠 ISO tmcd 轨（isobmff ∧ kind=timecode ∧ codec_id=tmcd）缺显式值时由 compare_row 窄门临时接 timescale 走 tc_rational（与 FrameRate_Num 同源），非 ISO / 非 tmcd 不接
 container	Other	FrameRate_Num	track.timescale	rational_num	core	map	约分后的分子
@@ -136,7 +136,7 @@ video	Video	Format_Level	track.level	text	core	map	档位的级别规范名：AV
 video	Video	Format_Tier	track.tier	text	longtail	map	HEVC 的 general_tier_flag（Main / High）
 video	Video	Format_Settings_CABAC	-	text	longtail	map	SPS 里的 CABAC，暂无字段
 video	Video	Format_Settings_RefFrames	track.ref_frames	int	longtail	map	AVC 的 SPS max_num_ref_frames（ue(v) 原值，超 Int32 不猜）；HEVC / AV1 / MPEG-2 不给；两套语料 17/17 格与对照工具一致（MKV ×7、TS ×2、MP4 ×8）
-video	Video	CodecID	track.codec_id	ts_stream_type_dec	core	map	采样条目类型（ISO）/ 轨道编解码 ID（Matroska）；TS / M2TS 我方写 stream_type 0xNN，MediaInfo 只写十进制，按同一事实换算；其它容器按采样描述类型 / 轨道编解码 ID 原样
+video	Video	CodecID	track.codec_id	codec_id_dec	core	map	采样条目类型（ISO）/ 轨道编解码 ID（Matroska）原样；TS / M2TS 我方写 stream_type 0xNN、GXF 写 media_type N，对照工具都只写十进制，按同一事实换算；MXF 我方是编码 UL、对照工具写本质容器 UL（不同事实），登记差异
 video	Video	Duration	track.duration	duration_ms	core	map	毫秒
 video	Video	BitRate	track.bitrate	int	core	map	MI 多由流大小 / 时长算出；我们按样本载荷 × 8 ÷ 源时长计算（实测值，不取文件声明值）；不同的行只列数、不归因
 video	Video	BitRate_Mode	-	text	longtail	map	暂无字段
@@ -251,12 +251,12 @@ video	Video	Width_String	-	text	longtail	out_of_scope	Width 的显示版（同�
 video	Video	extra.Delay_SDTI	-	text	longtail	pending	SDTI 延时；解析器未读
 video	Video	extra.intra_dc_precision	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
 audio	Audio	ID	track.id	ps_audio_id	core	map	轨道号；MPEG-PS 私有流我方 id 只放 stream_id（0xBD = 189），子流号在 codec_id 里，MediaInfo 拼成 189-128，按同一事实换算
-audio	Audio	Format	track.codec	text_map:audio_codec	core	map	AAC → aac；PCM 按 Endianness/Sign/BitDepth 拼成 pcm_s16le 这种
+audio	Audio	Format	track.codec	text_map:audio_codec	core	map	AAC → aac；MPEG Audio 按层 → mp1 / mp2 / mp3；PCM 按对照工具的 Endianness / Sign / BitDepth 推成 pcm_s16le 这种，推不出（Float / MXF / GXF 缺字段）时按我方 pcm 族前缀判等（对照工具对全部 PCM 只写 PCM）
 audio	Audio	Format_Settings_Endianness	-	text	longtail	out_of_scope	并入 Format 行（codec=pcm_s16le 这种拼法，进分母），同一事实不重复计
 audio	Audio	Format_Settings_Sign	-	text	longtail	out_of_scope	同上
 audio	Audio	Format_AdditionalFeatures	track.aac_profile	aac_profile_text	longtail	map	ADTS 的 profile：0 Main / 1 LC / 2 SSR；MP4 / MKV 内的 AAC 不解帧头 → 记漏报
 audio	Audio	Format_Settings_SBR	-	text	longtail	map	暂无字段
-audio	Audio	CodecID	track.codec_id	ts_stream_type_dec	core	map	MI 在 mp4a 后面拼 esds 的 objectType（mp4a-40-2），我们 codec_id 只放采样描述类型，差异登记；TS 的 AC-3 我方写 stream_type 0x81 加注册说明，MediaInfo 只写 129，按同一事实换算；其它容器原样
+audio	Audio	CodecID	track.codec_id	codec_id_dec	core	map	同上：TS 的 AC-3 我方写 stream_type 0x81 加注册说明 → 129、GXF 的 media_type 10 → 10；mp4a-40-2 等（对照工具拼 esds 的 objectType）原样比较，差异登记；MXF 的 UL 口径不同，登记差异
 audio	Audio	Duration	track.duration	duration_ms_iso	core	map	毫秒；MI 的 Audio.Duration 是播放时长（编辑表后），仅可靠 ISO 音轨（容器 isobmff + 轨 audio + playback_duration 可分辨）换 playback_duration 比对，播放不可辨记待核、其余走源时长旧路径
 audio	Audio	Source_Duration	-	duration_ms_iso_src	longtail	map	编辑表裁掉之前的时长（源时长）；仅可靠 ISO 音轨且有可靠源时长时临时接 track.duration 比对，非 ISO 维持未映射
 audio	Audio	Source_Duration_LastFrame	-	duration	longtail	map	暂无字段

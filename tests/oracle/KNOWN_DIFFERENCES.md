@@ -112,6 +112,18 @@
 
 纯工装对齐的口径说明：`Audio.Default` = tkhd 的 enabled 且 in_movie（12/12）；`AlternateGroup` 原值（0 = 无组时双方都不报）；`Video.StreamSize` 11/11 等于 stsz 求和；`Audio.ChannelPositions` 1 → `Front: C`、2 → `Front: L R`（24/24）；`ChannelLayout` 2 → `L R`（12/12）、1 → `M`（9/12，`C` ×3 见上表）；`DisplayAspectRatio` = 宽 ÷ 高 ×（可选像素比）千分位半进位（32/32）。37 份里 `Default` / `AlternateGroup` / `StreamSize` / 四尺寸在非 ISO 容器上没有 Report 字段，维持漏报（MKV 的 FlagDefault / FlagForced 与各容器载荷字节留后续批次）。
 
+### 核心表三处接入后的差异与口径（37 份）
+
+接入 `Audio.Format` 的 PCM 族匹配、GXF `media_type` 前缀换算、MXF 时间码轨「ID-角色」拼接后，37 份核心 +9 格相等、零格变差；仍不同的是：
+
+| 样片 | MediaInfo 轨.字段 | MediaInfo | 我方 | 依据与结论 |
+|---|---|---|---|---|
+| mpeg2_pcm_op1a.mxf | Video.CodecID | 0D01030102046001-0401020201011100 | 06.0E.2B.34.04.01.01.03.04.01.02.02.01.01.11.00 | 对照工具写的是**本质容器 / 复用 UL**（0D010301…，带 MPEG-2 Video GC 的 -0401… 后缀），我方写的是**编码 UL**（06.0E.2B.34…）。两个不同事实，我方 JSON 没有容器 UL，不从编码 UL 推——登记差异，不硬凑。 |
+| mpeg2_pcm_op1a.mxf | Audio.CodecID | 0D01030102060300 | 06.0E.2B.34.04.01.01.0A.04.02.02.01.01.00.00.00 | 同上（PCM 的容器 UL vs 编码 UL）。 |
+| testsrc2_720x576_mpeg2_pal.gxf | Video.Title | EXT:/PDR/default/ES | EXT:/PDR/default/ES.M0 | 对照工具截到 `.` 之前，但同一文件的 Audio.Title / Other.Title 保留 `.A0` / `.T0`（口径不一致）；我方保留 UMF 媒体全名，不对齐。 |
+
+已对齐的口径：`Audio.Format` 对照工具对全部 PCM 只写 `PCM`，按 Endianness / Sign / BitDepth 推我方名时 Float（CAF / AIFF 的 f32be）与 MXF / GXF（缺 Endianness / Sign）推不出，改按我方 `pcm` 族前缀判等（51 份语料里 pcm 族 11 条全部对应 PCM，非 PCM 编码不受影响）；GXF 的 `media_type 12 / 10` 与对照工具的 `12 / 10` 是同一事实；MXF 两条时间码轨的 `1-Material / 1-Source` 由我方 `id = 1` 与 `track.mxf.package_role` 拼出（第三条 GPI 时间码轨我方没有，仍漏报）。
+
 ## 三、已对齐（原待核三项）
 
 - `Other.TimeCode_Stripped`：MediaInfo 源码（`File_Mpeg4_TimeCode.cpp`）定义为「全部时间码样本解析、没有一帧多个样本、没有跨多帧的样本」。我方用 `tmcd` 轨事实等价判定：`mdhd` 时长 = 样本数 × 每帧 tick ⇔ 每样本恰覆盖一帧 → Yes。语料 1 相等。

@@ -2234,6 +2234,45 @@ fn convert_ours(
     }
   }
 
+  if convert == "codec_id_dec" {
+    // 容器编解码 ID 的两种前缀写法 → 对照工具的十进制：TS / M2TS 的 stream_type 0xNN（可带注册说明）；
+    // GXF 的 media_type N / media_type 0xNN。其它容器（采样描述类型、MKV 编解码 ID、mp4a-40-N）原样
+    let s = py_str(v)
+    match hex_after(s, "stream_type 0x") {
+      Some(n) => return ConvText(n.to_string())
+      None => ()
+    }
+    let i = s.find_or_empty("media_type ")
+    if i >= 0 {
+      let rest = s[i + 11:s.length()].to_owned()
+      match hex_after(rest, "0x") {
+        Some(n) => return ConvText(n.to_string())
+        None => ()
+      }
+      return ConvText(rest)
+    }
+    return ConvText(s)
+  }
+  if convert == "track_id_role" {
+    // MXF 时间码轨的对照工具写法 = 轨 ID + "-" + 包角色首字母大写（Material / Source）；没有包角色就只写 ID
+    let id = match jint(Some(v)) {
+      Some(i) => i.to_string()
+      None => py_str(v)
+    }
+    let role = match track {
+      Some(t) =>
+        match jobj(t, "mxf") {
+          Some(m) => jstr(jobj(m, "package_role"))
+          None => None
+        }
+      None => None
+    }
+    return match role {
+      Some("material") => ConvText("\{id}-Material")
+      Some("source") => ConvText("\{id}-Source")
+      _ => ConvText(id)
+    }
+  }
   if convert == "channel_positions" {
     // 声道数 → 对照工具的位置串：语料只核过 1 / 2 声道；其它声道数的位置写法没核过，不给
     return match jint(Some(v)) {
@@ -3031,7 +3070,10 @@ fn compare_row(
   if mi_txt is None && ours_txt is Some(_) {
     return { rule, mi: None, ours: ours_txt, result: "extra", note: "", }
   }
-  if same_value(mi_txt.unwrap(), ours_txt.unwrap()) {
+  // 音频格式行的 PCM 族：对照工具只写 PCM、推不出我方具体名时按我方 pcm 前缀判等（其它行不走这条）
+  if same_value(mi_txt.unwrap(), ours_txt.unwrap()) ||
+    (rule.convert == "text_map:audio_codec" &&
+    pcm_family_match(mi_txt.unwrap(), ours_txt.unwrap())) {
     return { rule, mi: mi_txt, ours: ours_txt, result: "equal", note: "", }
   }
   { rule, mi: mi_txt, ours: ours_txt, result: "diff", note: rule.note, }
@@ -3045,6 +3087,13 @@ fn py_value_text(v : Json) -> String {
     Json::String(s) => Some(s).unwrap()
     _ => py_dumps(v)
   }
+}
+
+///|
+/// PCM 族匹配：对照工具对全部 PCM 只写 PCM，按 Endianness / Sign / BitDepth 推我方名时 Float / MXF / GXF 缺字段推不出；
+/// 我方 codec 的 pcm 前缀是编码事实（pcm / pcm_s16le / pcm_f32be …），不是猜——只在对照工具写 PCM 时按前缀判等
+fn pcm_family_match(mi_txt : String, ours_txt : String) -> Bool {
+  mi_txt == "PCM" && starts_with(ours_txt, "pcm")
 }
 
 ///|
@@ -6818,6 +6867,55 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
       dar_of("320", "240", "{\"num\": 2, \"den\": 1}") == "2.667" &&
       dar_of("320", "0", "null") == "?" &&
       dar_of("320", "240", "{\"num\": 1, \"den\": 0}") == "?",
+    ),
+  )
+  // H11 核心表三处纯函数（语料实值）：容器编解码 ID 的两种前缀写法 → 对照工具的十进制；MXF 时间码轨 ID + 包角色 →
+  //     「1-Material」写法（无角色原样）；PCM 族匹配只在对照工具写 PCM 且我方 codec 以 pcm 开头时成立
+  let cid_of = fn(x : String) -> String {
+    match convert_ours("codec_id_dec", Some(pj("\"" + x + "\"")), None) {
+      ConvText(s) => s
+      _ => "?"
+    }
+  }
+  checks.push(
+    (
+      "H11 codec_id_dec：stream_type 0x1B → 27、stream_type 0x81, registration AC-3 → 129、media_type 12 → 12、media_type 0x0A → 10；avc1 / mp4a-40-2 原样",
+      cid_of("stream_type 0x1B") == "27" &&
+      cid_of("stream_type 0x81, registration AC-3") == "129" &&
+      cid_of("media_type 12") == "12" &&
+      cid_of("media_type 0x0A") == "10" &&
+      cid_of("avc1") == "avc1" &&
+      cid_of("mp4a-40-2") == "mp4a-40-2",
+    ),
+  )
+  let id_role = fn(role : String?) -> String {
+    let track = match role {
+      Some(r) => Some(pj("{\"kind\": \"timecode\", \"mxf\": {\"package_role\": \"" + r + "\"}}"))
+      None => Some(pj("{\"kind\": \"timecode\"}"))
+    }
+    match convert_ours("track_id_role", Some(pj("1")), track) {
+      ConvText(s) => s
+      _ => "?"
+    }
+  }
+  checks.push(
+    (
+      "H11 track_id_role：id 1 + material → 1-Material、+ source → 1-Source；无 mxf 子对象 → 1；角色值不认识 → 1",
+      id_role(Some("material")) == "1-Material" &&
+      id_role(Some("source")) == "1-Source" &&
+      id_role(None) == "1" &&
+      id_role(Some("other")) == "1",
+    ),
+  )
+  checks.push(
+    (
+      "H11 pcm_family_match：PCM ↔ pcm / pcm_s16le / pcm_f32be 成立；PCM ↔ aac / mp3 不成立；AAC ↔ aac 不触发（非 PCM 走原比较）",
+      pcm_family_match("PCM", "pcm") &&
+      pcm_family_match("PCM", "pcm_s16le") &&
+      pcm_family_match("PCM", "pcm_f32be") &&
+      !pcm_family_match("PCM", "aac") &&
+      !pcm_family_match("PCM", "mp3") &&
+      !pcm_family_match("AAC", "aac"),
     ),
   )
   // K. 映射补接三行的兼容性窄门（M2）：只在可靠 ISO 轨上改判；显式值优先；非 ISO / data 轨 / 非 tmcd 一律保根原判定。
