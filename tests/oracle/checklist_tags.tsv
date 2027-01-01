@@ -9,6 +9,6 @@ core	RIFF INFO（AVI / WAV）	INAM / IART 等	Report.tags[]	已实现（单测�
 core	ASF 内容描述（WMV / WMA）	Title / Author / …	Report.tags[]	已实现（单测 cp11：Content_Description UTF-16LE → tags[]；孤立代理按 U+FFFD）	没样本，未验证
 core	MXF 元数据（DMS / 素材标识）	（MediaInfo 多个字段）	Report.tags[]	未开始	没样本，未验证
 core	IPTC / XMP	（嵌入图片或 udta）	Report.tags[]	未开始	没样本，未验证
-longtail	APE 标签	（Monkey's Audio）	Report.tags[]	未开始	没样本，未验证
+longtail	APE 标签	（Monkey's Audio）	Report.tags[]	部分：子包 src/tags 已实现 parse_apev2（APEv1 / v2 文本与二进制项、页脚 / 页头判定、上限），未接入主报告 Report.tags	子包真实快照（WavPack 的 APEv2）断言通过；主报告接入待后续
 longtail	封面 art（APIC / covr）	Cover / Cover_Data	-	未开始	二进制，先定存不存
 longtail	标签键的统一命名（各容器同一含义不同键）	MediaInfo 把 ©ART 和 TPE1 都叫 Artist	-	规划（超越项：相机拍摄参数统一的前提）	现在先原样存键，不做翻译

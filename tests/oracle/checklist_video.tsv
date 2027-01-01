@@ -16,5 +16,5 @@ core	MPEG-1/2/4、VP8/9、AV1、VC-3、CineForm、JPEG/MJPEG/PNG、Theora、Dira
 core	H.266/VVC	Format=VVC	codec=h266	已实现（单测：MKV V_MPEGI/ISO/VVC → vvc）	没样本，未验证
 core	DV（DV / DVCPRO）	Format=DV	-	已实现（单测：GXF DV → dvvideo）	没样本，未验证
 longtail	位深扩展（10/12/16bit、float）	BitDepth	VideoTrack.bit_depth	接口已定 · 解析已实现（VideoTrack.bit_depth；avc / hevc / prores 单测）
-longtail	Sampled_Width/Height、Stored_Width/Height（clap 清 aperture）	Sampled_Width / Stored_Width	-	未开始	本语料与 Width 相同，未验证
+longtail	Sampled_Width/Height、Stored_Width/Height（clap 清 aperture）	Sampled_Width / Stored_Width	track.width / track.height（ISO BMFF 窄门：Sampled = 视觉条目的编码尺寸，与 Width 同源；clap 清孔径后的显示尺寸不另给）	已实现（窄门只在 ISO 容器接，非 ISO 不借 PixelWidth；默认 14 份语料我方多报 Sampled_Width / Sampled_Height 各 1）；Stored_Width 不另给	清孔径后的显示尺寸不进 Report
 longtail	Format_Version / Format_Commercial_IfAny	Format_Version / Format_Commercial_IfAny	-	未开始	商用名是厂商标签，按原样存还是不存待定

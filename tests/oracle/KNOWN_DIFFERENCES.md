@@ -6,7 +6,7 @@
 
 ## 一、默认语料 14 份（`tests/corpus/samples`，全为 ISO BMFF）
 
-### diff（19 格）
+### diff（21 格）
 
 | 样片 | MediaInfo 轨.字段 | MediaInfo | 我方 | 依据与结论 |
 |---|---|---|---|---|
