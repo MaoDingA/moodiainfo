@@ -1492,6 +1492,27 @@ fn iso_audio_track(report : Json, track : Json?) -> Bool {
 }
 
 ///|
+/// 播放时长改判的适用轨：可靠 ISO 音轨，或 MPEG Audio 裸流的音轨——后者 LAME 的编码器延迟 / 填充已扣在
+/// playback_duration（与 ISO 编辑表后的播放时长同义）。只认容器 kind 与轨 kind 两个结构事实；是否可辨由调用方再核。
+fn pb_audio_track(report : Json, track : Json?) -> Bool {
+  if iso_audio_track(report, track) {
+    return true
+  }
+  match get_path(report, "container.kind") {
+    Some(Json::String(s)) => if s != "mpeg_audio" { return false }
+    _ => return false
+  }
+  match track {
+    None => false
+    Some(t) =>
+      match jobj(t, "kind") {
+        Some(Json::String(s)) => s == "audio"
+        _ => false
+      }
+  }
+}
+
+///|
 fn iso_source_duration(track : Json?) -> Json? {
   match track {
     None => None
@@ -2877,6 +2898,8 @@ fn compare_row(
   //   ② `duration_ms_iso_src`（Source_Duration，mapping 里路径仍为 `-`）：只在 ISO 音轨且 track.duration 可靠时临时接源比对；
   //      非 ISO 容器（RIFF / MKV / …）维持根未映射（根怎么记就怎么记）。
   let is_iso_audio = iso_audio_track(ours.unwrap(), our_t)
+  // 播放时长改判的适用轨（ISO 音轨 + MPEG Audio 裸流音轨）；ISO 专属的「不可辨 → pending」与 Source_Duration 仍只看 is_iso_audio
+  let is_pb_audio = pb_audio_track(ours.unwrap(), our_t)
   // ISO 音轨但播放时长不可辨 → 缺证（pending）：仅在 MI 报了 Duration 时才进分母（mi 为 None 时下方 Uncertain 分支记 na）
   let iso_pb_unresolved = rule.convert == "duration_ms_iso" &&
     is_iso_audio &&
@@ -2884,7 +2907,7 @@ fn compare_row(
   let (present, raw, conv_kind) = if iso_pb_unresolved {
     (false, None, rule.convert) // 走 Uncertain
   } else if rule.convert == "duration_ms_iso" &&
-    is_iso_audio &&
+    is_pb_audio &&
     iso_playback_duration(our_t) is Some(pd) {
     // 后续修订：去掉 M3 的 `present0 &&`（= mapping 路径 track.duration 存在）——播放时长独立对比，源缺键 / null 也要用播放值；
     // 源时长在不在只影响 Source_Duration 那一行（duration_ms_iso_src 分支自看 iso_source_duration）。
@@ -2931,7 +2954,7 @@ fn compare_row(
     rule.mi_field == "SamplingCount" {
     // 仅可靠 ISO 音轨（容器 isobmff ∧ 轨 audio ∧ 播放时长可分辨）：MediaInfo 的 SamplingCount 是毫秒截断后的 Duration × 采样率，
     // 我们用精确播放时长 × 采样率 ÷ 时间基换算后比对；换不出（采样率缺）→ 漏报，非 ISO 轨走根原路径（track.samples）
-    if is_iso_audio && iso_playback_duration(our_t) is Some(pd) {
+    if is_pb_audio && iso_playback_duration(our_t) is Some(pd) {
       match iso_samples_from_playback(pd, our_t) {
         Some(n) => (true, Some(Json::number(n.to_double())), "int", false)
         None => (false, None, conv_kind, false)
@@ -6916,6 +6939,62 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
       !pcm_family_match("PCM", "aac") &&
       !pcm_family_match("PCM", "mp3") &&
       !pcm_family_match("AAC", "aac"),
+    ),
+  )
+  // H12 MPEG Audio 裸流的播放时长窄门（语料实值）：LAME 延迟 / 填充已扣在 playback_duration（与 ISO 编辑表同义）——
+  //     只在容器 mpeg_audio ∧ 轨 audio 且播放时长可辨时改判 Duration / SamplingCount；非该容器不触发；不可辨保持原值
+  let pb_rep = fn(kind : String, track_kind : String, pd : String) -> Json {
+    pj(
+      "{\"schema_version\": \"1.2\", \"container\": {\"kind\": \"" + kind +
+      "\", \"label\": \"x\"}, \"file_size\": 0, \"duration\": null, \"bitrate\": null, \"tags\": [], \"chapters\": [], \"tracks\": [{\"kind\": \"" +
+      track_kind +
+      "\", \"id\": 1, \"codec\": \"mp3\", \"codec_id\": null, \"duration\": {\"units\": 46080, \"timescale\": 44100}, \"playback_duration\": " +
+      pd +
+      ", \"sample_rate\": 44100, \"samples\": 46080}]}",
+    )
+  }
+  let pb_trk = fn(rep : Json) -> Json? {
+    match jobj(rep, "tracks") {
+      Some(Json::Array(a)) => if a.length() > 0 { Some(a[0]) } else { None }
+      _ => None
+    }
+  }
+  checks.push(
+    (
+      "H12 pb_audio_track：mpeg_audio ∧ audio → true；mpeg_audio ∧ video → false；isobmff ∧ audio → true；matroska / riff ∧ audio → false",
+      pb_audio_track(pb_rep("mpeg_audio", "audio", "null"), pb_trk(pb_rep("mpeg_audio", "audio", "null"))) &&
+      !pb_audio_track(pb_rep("mpeg_audio", "video", "null"), pb_trk(pb_rep("mpeg_audio", "video", "null"))) &&
+      pb_audio_track(pb_rep("isobmff", "audio", "null"), pb_trk(pb_rep("isobmff", "audio", "null"))) &&
+      !pb_audio_track(pb_rep("matroska", "audio", "null"), pb_trk(pb_rep("matroska", "audio", "null"))) &&
+      !pb_audio_track(pb_rep("riff", "audio", "null"), pb_trk(pb_rep("riff", "audio", "null"))),
+    ),
+  )
+  let mp3_rep = pb_rep("mpeg_audio", "audio", "{\"units\": 44100, \"timescale\": 44100}")
+  let mp3_t = pb_trk(mp3_rep)
+  let h12_s = match iso_playback_duration(mp3_t) {
+    Some(pd) => iso_samples_from_playback(pd, mp3_t)
+    None => None
+  }
+  checks.push(
+    (
+      "H12 MP3 播放时长可辨：44100/44100 × 44100 = 44100（整除）；pb 为 null → 不可辨（不改判）；pb 时间基 0 → 不可辨",
+      h12_s == Some(44100L) &&
+      iso_playback_duration(pb_trk(pb_rep("mpeg_audio", "audio", "null"))) is None &&
+      iso_playback_duration(
+        pb_trk(pb_rep("mpeg_audio", "audio", "{\"units\": 10, \"timescale\": 0}")),
+      ) is
+      None,
+    ),
+  )
+  let mi_mp3 = pj(
+    "{\"media\": {\"track\": [{\"@type\": \"General\", \"Format\": \"MPEG Audio\", \"FileSize\": \"17236\"}, {\"@type\": \"Audio\", \"ID\": \"1\", \"Format\": \"MPEG Audio\", \"Duration\": \"1.000\", \"SamplingCount\": \"44100\"}]}}",
+  )
+  let res_mp3 = compare_sample(ctx, mi_mp3, Some(mp3_rep), "")
+  checks.push(
+    (
+      "H12 端到端：mpeg_audio 轨 dur 46080/44100、pb 44100/44100 ↔ MI Duration 1.000 / SamplingCount 44100 → 两行 equal（按播放时长改判）",
+      find(res_mp3, "Duration", mi_type="Audio")[0].result == "equal" &&
+      find(res_mp3, "SamplingCount")[0].result == "equal",
     ),
   )
   // K. 映射补接三行的兼容性窄门（M2）：只在可靠 ISO 轨上改判；显式值优先；非 ISO / data 轨 / 非 tmcd 一律保根原判定。

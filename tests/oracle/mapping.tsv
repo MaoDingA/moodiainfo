@@ -257,7 +257,7 @@ audio	Audio	Format_Settings_Sign	-	text	longtail	out_of_scope	同上
 audio	Audio	Format_AdditionalFeatures	track.aac_profile	aac_profile_text	longtail	map	ADTS 的 profile：0 Main / 1 LC / 2 SSR；MP4 / MKV 内的 AAC 不解帧头 → 记漏报
 audio	Audio	Format_Settings_SBR	-	text	longtail	map	暂无字段
 audio	Audio	CodecID	track.codec_id	codec_id_dec	core	map	同上：TS 的 AC-3 我方写 stream_type 0x81 加注册说明 → 129、GXF 的 media_type 10 → 10；mp4a-40-2 等（对照工具拼 esds 的 objectType）原样比较，差异登记；MXF 的 UL 口径不同，登记差异
-audio	Audio	Duration	track.duration	duration_ms_iso	core	map	毫秒；MI 的 Audio.Duration 是播放时长（编辑表后），仅可靠 ISO 音轨（容器 isobmff + 轨 audio + playback_duration 可分辨）换 playback_duration 比对，播放不可辨记待核、其余走源时长旧路径
+audio	Audio	Duration	track.duration	duration_ms_iso	core	map	毫秒；MI 的 Audio.Duration 是播放时长：可靠 ISO 音轨按编辑表后的 playback_duration 换（playback_duration 可分辨才改判，不可辨记待核），MPEG Audio 裸流按 LAME 延迟 / 填充扣除后的 playback_duration 换（与 MI 同口径）；其它容器按 track.duration 原值
 audio	Audio	Source_Duration	-	duration_ms_iso_src	longtail	map	编辑表裁掉之前的时长（源时长）；仅可靠 ISO 音轨且有可靠源时长时临时接 track.duration 比对，非 ISO 维持未映射
 audio	Audio	Source_Duration_LastFrame	-	duration	longtail	map	暂无字段
 audio	Audio	Source_StreamSize	-	int	longtail	map	暂无字段
@@ -271,7 +271,7 @@ audio	Audio	ChannelLayout	track.channels	channel_layout	longtail	map	声道数 �
 audio	Audio	ChannelLayout_Original	-	text	longtail	map	暂无字段
 audio	Audio	SamplesPerFrame	track.samples_per_frame	int	longtail	map	帧长恒定编码的每帧采样数：AC-3 块数 × 256、MPEG 音频按版本 / 层 384 / 1152 / 576、AAC 1024；PCM / Opus / ALAC 不给（对照工具对 MXF PCM 写 1920、对 ALAC 不写，我方不猜）
 audio	Audio	SamplingRate	track.sample_rate	int	core	map	Hz
-audio	Audio	SamplingCount	track.samples	int	core	map	每声道采样数：ISO 音轨由可靠播放时长 × 采样率换算（MediaInfo 用毫秒截断后的 Duration 乘采样率，精确值与之差几采样时登记差异）；其它容器按容器证出的原始计数
+audio	Audio	SamplingCount	track.samples	int	core	map	每声道采样数：可靠 ISO 音轨与 MPEG Audio 裸流由播放时长 × 采样率换算（MI 用毫秒截断后的 Duration 乘采样率，精确值与之差几采样时登记差异）；其它容器按容器证出的原始计数
 audio	Audio	FrameRate	track.samples_per_frame	audio_fps	longtail	map	音频帧率 = 采样率 ÷ 每帧采样数（AC-3 1536、MPEG 音频 1152、AAC 1024）；PCM / Opus / 容器内不解帧头的 AAC 记漏报
 audio	Audio	FrameCount	track.samples	audio_frame_count	longtail	map	帧数 = 采样数 ÷ 每帧采样数，整除才给（AC-3 58 / 63、MP3 40、AAC 45 / 48 与对照工具一致）；每帧采样数缺失或不能整除的记漏报
 audio	Audio	Compression_Mode	track.codec	compression_mode	core	map	有损 / 无损是编码的属性（codec 决定），可核验；工装按 codec 名表算，不是主观判断

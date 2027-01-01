@@ -124,6 +124,19 @@
 
 已对齐的口径：`Audio.Format` 对照工具对全部 PCM 只写 `PCM`，按 Endianness / Sign / BitDepth 推我方名时 Float（CAF / AIFF 的 f32be）与 MXF / GXF（缺 Endianness / Sign）推不出，改按我方 `pcm` 族前缀判等（51 份语料里 pcm 族 11 条全部对应 PCM，非 PCM 编码不受影响）；GXF 的 `media_type 12 / 10` 与对照工具的 `12 / 10` 是同一事实；MXF 两条时间码轨的 `1-Material / 1-Source` 由我方 `id = 1` 与 `track.mxf.package_role` 拼出（第三条 GPI 时间码轨我方没有，仍漏报）。
 
+### 源码级核查后确认不可对齐的格（按字节核实改写原因）
+
+| 样片 | MediaInfo 轨.字段 | MediaInfo | 我方 | 依据与结论 |
+|---|---|---|---|---|
+| caf_f32be、caf_s16le | Audio.Duration / SamplingCount / BitRate、General.Duration / OverallBitRate（8 格） | 0.340 / 0.370 s；16320 / 16317 | 1.000 s；48000 / 44100 | 两份 PCM CAF **没有 pakt 块**，我方按 `data` 数据区 ÷ 每帧字节 = 48000 / 44100，与文件事实一致；对照工具把 ffmpeg 写的奇数长度 `info` 块（25 字节、未按规范补 1 字节）错位后读少了。我方正确，不对齐。 |
+| vp9_opus.webm | Audio.Duration（1 格） | 1.008 | 1.021 | `OpusHead` 的 pre-skip = 312 采样，但对照工具与我方差 624 = 2 × 312，另一半来源（CodecDelay / 末块 end-trim）不可从字节证实；不猜，不对齐。 |
+| trunc_moov_last_byte.mp4 | General.Encoded_Application（1 格） | Lavf63.1.10 | null | 文件恰少 1 字节，被截的正是 ©too 值的末字节（完整应为 Lavf63.1.102）；对照工具报的是越界读出的截断串。我方对声明越界的子盒整体不采信，正确，不对齐。 |
+| mp3_cbr、mp3_vbr | General.Duration（2 格） | 1.000 | 1.045 | 对照工具的容器时长 = 播放时长（已扣 LAME 延迟 / 填充）；我方容器级 `duration` 是源时长。多轨语义未核，本批不把容器时长改按最长轨播放时长推，登记。 |
+| mpeg2_ac3_ps / vob、mpeg2_pcm_op1a.mxf、gxf | Video.Gop_OpenClosed、Format_Settings_GOP（8 格） | Open；N=12 | null | 需扫到末个 GOP 头 / 统计 GOP 长度，本批只登记；首个 GOP 的 time_code / closed_gop 留后续源码批。 |
+| flac.flac | Audio.extra.MD5_Unencoded | 不报 | null | 对照工具对本语料不报该键，无对账收益，不做。 |
+
+已对齐的口径（本批）：MPEG Audio 裸流的 `Audio.Duration` / `SamplingCount` 按播放时长换算——LAME 的编码器延迟 / 填充已扣在我方 `playback_duration`（与 ISO 编辑表后的播放时长同义），只在容器 `mpeg_audio` ∧ 轨 `audio` 且播放时长可辨时改判（`mp3_cbr` / `mp3_vbr`：44100/44100 × 44100 = 44100 整除）；其余容器与 ISO 专属的「不可辨 → 待核」口径不变。
+
 ## 三、已对齐（原待核三项）
 
 - `Other.TimeCode_Stripped`：MediaInfo 源码（`File_Mpeg4_TimeCode.cpp`）定义为「全部时间码样本解析、没有一帧多个样本、没有跨多帧的样本」。我方用 `tmcd` 轨事实等价判定：`mdhd` 时长 = 样本数 × 每帧 tick ⇔ 每样本恰覆盖一帧 → Yes。语料 1 相等。
