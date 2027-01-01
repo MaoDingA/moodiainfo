@@ -76,7 +76,7 @@ fn s15_stream(seq : Bytes, ext : Bytes, tail~ : Bytes = b"") -> Bytes {
 }
 
 ///|
-test "1.5 vbv_buffer_size：value 35 + 扩展 0 → 71680；value 3 + 扩展 1 → 35 单位；value 0 → None；非 MPEG-2 扩展只按 value" {
+test "1.5 vbv_buffer_size：value 35 + 扩展 0 → 71680；value 3 + 扩展 1 → (1024 + 3) × 2048 = 2103296；上限 255 / 1023 → 536868864；value 0 → None；非 MPEG-2 扩展只按 value" {
   let seq35 = s15_seq(35L)
   let seq3 = s15_seq(3L)
   let seq0 = s15_seq(0L)
@@ -86,19 +86,28 @@ test "1.5 vbv_buffer_size：value 35 + 扩展 0 → 71680；value 3 + 扩展 1 �
     mpeg12_vbv_buffer_size(seq35 + s15_ext(), ext_at=seq35.length()),
     Some(71680L),
   )
-  // 扩展 1 + value 3 → (3 + 32) × 2048 = 71680（GXF 真样片是 value 69、扩展 0 → 141312，同一公式）
+  // 扩展 1 + value 3：H.262 §6.3.3 的 18 位值 = (extension << 10) | value = 1027 → × 2048 = 2103296
+  //（extension 占 bit 10..17，不是 value 的 32 倍；GXF 真样片 value 69、扩展 0 → 141312 同一公式）
   assert_eq(
     mpeg12_vbv_buffer_size(seq3 + s15_ext(vbv_ext=1L), ext_at=seq3.length()),
-    Some(71680L),
+    Some(2103296L),
   )
-  // value 与 extension 全 0 → 诚实 None；只有 value 0 而扩展 1 → 32 单位
+  // 上限：extension 255、value 1023 → 262143 × 2048 = 536868864（无溢出、无掩码截断）
+  assert_eq(
+    mpeg12_vbv_buffer_size(
+      s15_seq(1023L) + s15_ext(vbv_ext=255L),
+      ext_at=s15_seq(1023L).length(),
+    ),
+    Some(536868864L),
+  )
+  // value 与 extension 全 0 → 诚实 None；只有 value 0 而扩展 1 → 1024 × 2048 = 2097152
   assert_true(mpeg12_vbv_buffer_size(seq0, ext_at=-1) is None)
   assert_true(
     mpeg12_vbv_buffer_size(seq0 + s15_ext(), ext_at=seq0.length()) is None,
   )
   assert_eq(
     mpeg12_vbv_buffer_size(seq0 + s15_ext(vbv_ext=1L), ext_at=seq0.length()),
-    Some(65536L),
+    Some(2097152L),
   )
   // identifier 不是 1（非 MPEG-2 的扩展）→ extension 不读，只按 value
   assert_eq(
@@ -127,7 +136,7 @@ test "1.5 vbv_buffer_size 透传：m12_facts（裸流 / MXF / GXF 同一入口�
     Some(v) => v
     None => fail("序列头应可解")
   }
-  assert_eq(ext3.vbv_buffer_size, Some(71680L))
+  assert_eq(ext3.vbv_buffer_size, Some(2103296L))
   // MPEG-1：没有 sequence_extension（直接 GOP）→ 只按 value
   let m1 = match m12_facts(s15_stream(seq35, b"")) {
     Some(v) => v

@@ -89,8 +89,9 @@ fn mpeg12_tc2(v : Int32) -> String {
 ///|
 /// MPEG-1/2 的 VBV 缓冲区大小（字节；H.262 §6.3.3）：序列头（起点 00 00 01 B3）bit_rate 18 位 + marker 之后是
 /// vbv_buffer_size_value 10 位（bit 83）；MPEG-2 的 sequence_extension（B5，identifier = 1）里 marker_bit 之后是
-/// vbv_buffer_size_extension 8 位（扩展起点 +4 字节再 +32 位）。vbv_buffer_size = value + 32 × extension，单位 16 × 1024 bit
-/// = 2048 字节 → bytes = units × 2048。value 与 extension 全 0 → None；ext_at < 0 或扩展不是 MPEG-2 的 → 只按 value。
+/// vbv_buffer_size_extension 8 位（扩展起点 +4 字节再 +32 位）。两者拼成 18 位整数：extension 占 bit 10..17、value 占
+/// bit 0..9，vbv_buffer_size = (extension << 10) | value，单位 16 × 1024 bit = 2048 字节 → bytes = units × 2048。
+/// value 与 extension 全 0 → None；ext_at < 0 或扩展不是 MPEG-2 的 → 只按 value。
 fn mpeg12_vbv_buffer_size(head : Bytes, ext_at~ : Int32) -> Int64? {
   let n = head.length()
   if n < 12 {
@@ -109,7 +110,7 @@ fn mpeg12_vbv_buffer_size(head : Bytes, ext_at~ : Int32) -> Int64? {
       ext = bits_be(head, bit=b + 32, n=8).to_int64()
     }
   }
-  let units = val + 32L * ext
+  let units = (ext << 10) | val
   if units <= 0L || units > 4611686018427387903L {
     None
   } else {

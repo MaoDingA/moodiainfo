@@ -211,8 +211,8 @@ pub(all) struct VideoTrack {
   mpeg2_gop_timecode : String?
   /// 1.4：首个 GOP 头的 closed_gop_flag（1 = Closed）；没有 GOP 不给
   mpeg2_first_gop_closed : Bool?
-  /// 1.5（可选，缺证省略键）：MPEG-1/2 的 VBV 缓冲区大小（字节）= (vbv_buffer_size_value + 32 × vbv_buffer_size_extension) × 2048，
-  /// value 与 extension 全 0 时不给；非 MPEG-1/2 不给
+  /// 1.5（可选，缺证省略键）：MPEG-1/2 的 VBV 缓冲区大小（字节）= ((vbv_buffer_size_extension << 10) | vbv_buffer_size_value) × 2048
+  ///（H.262 §6.3.3：extension 占 18 位值的 bit 10..17），value 与 extension 全 0 时不给；非 MPEG-1/2 不给
   vbv_buffer_size : Int64?
 }
 
