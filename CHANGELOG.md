@@ -34,6 +34,16 @@ minor version; a change to an existing key's value or meaning is called out expl
 - 六种外部标准输出（PBCore 2.1 / EBUCore 1.10 / FIMS 1.3 / NISO Z39.87-MIX 2.0 / reVTMD / MPEG-7）接入 Schema 1.2 / 1.3 的新事实。
 - 识别 JPEG 2000（JP2 签名盒与 `FF 4F FF 51` 原始码流）与独立 SubRip / ASS / WebVTT 字幕文件：只识别为容器，不出轨；
   字幕内容经 `captions` 子包读取。
+- ASF 音频轨与 IVF 视频轨外露码率：ASF 取 WAVEFORMATEX 的 `nAvgBytesPerSec` × 8（声明码率，≤ 0 不给；WAV / BWF 自身仍按实际
+  数据载荷算）；IVF 单视频轨按 `(文件大小 − 32) × 8 ÷ 时长` 四舍五入（含 32 字节文件头与各帧 12 字节帧头的开销；对照工具按去帧头的
+  流字节数报，两者相差帧头开销），时长未知或文件只有头时不给。
+- WTV 音频轨外露 `codec`：有效 tag（EXTENSIBLE 取 base 子类型首 u32，否则 wFormatTag）先过 ASF 的 WMA 名表（wmav1 / wmav2 / wmapro /
+  wmalossless），再回落 WAV 的 tag 表（MP3 / PCM 等），并认 WTV 常见的 AC-3（`0x2000` → ac3）。
+- `template` 与 `i18n`（中英文）接入 Schema 1.1–1.4 新增的全部 31 个键：容器级 6、视频轨 10、音频轨 15（同名键 `StreamSize` /
+  `Default` / `AlternateGroup` / `BitrateMode` 按所在节取对应层级），`supported_fields` / `supported_field_keys` 去重后各 +25；
+  模板纯值（布尔 true / false、码率模式 / 版本 / GOP 时间码原值），本地化文本字节数带单位（N bytes / N 字节），缺证给空串或整行省略。
+- Matroska 内嵌字幕轨（`S_TEXT/UTF8` / `S_TEXT/ASS`）外露 `duration`：读 `Cluster > BlockGroup` 末块的 `BlockDuration`，
+  时长 = 末块时间戳 + 末块 BlockDuration − 首块时间戳（末 cue 的结束时间）；没有 BlockDuration 时沿用块间隔口径；字幕块不参与码率。
 - 命令行接入标签块、编码码流与目录包三个子包。
 - 对照工装（`tests/oracle/`，字段名只出现在该目录、不进公开 API）：映射表登记扩展语料里对照工具报过的 217 键；接入
   Schema 1.1–1.4 的全部新键（含 `ChannelPositions` / `ChannelLayout` / 显示比换算、TS CodecID、PS Audio.ID、MXF 包角色、
@@ -44,7 +54,7 @@ minor version; a change to an existing key's value or meaning is called out expl
 - MPEG Audio 裸流的码率口径（与对照工具一致）：Info 索引（CBR 带）→ 首帧头声明码率；Xing / VBRI（VBR）→ 音频帧字节
   （索引字节数减索引帧帧长）× 8 ÷ 精确源时长，四舍五入；单轨带索引时容器码率 = 轨码率。
 - QuickTime 风格 `mp4a` 条目（版本 1：28 字节基础头 + 16 字节 v1 扩展）的 `esds` 放在 `wave` 子盒里：走查进 `wave` 一层
-  （深度上限 2；第二张 / 越界 / 体超限规则不变），`codec_id` 对 14 份核心语料的 AAC 轨 10/10 写 `mp4a-40-2`（此前 9/10）。
+  （深度上限 2；第二张 / 越界 / 体超限规则不变），`codec_id` 对 14 份核心语料中的 10 条 AAC 轨 10/10 写 `mp4a-40-2`（此前 9/10）。
   `aac_object_type` / `sbr` / `samples_per_frame` 与 `aac_rate` 同受一道门：esds 走坏时不外露残留值。
 - 对照工装的无损名单补入 rawvideo。
 
