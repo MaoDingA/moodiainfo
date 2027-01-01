@@ -128,11 +128,11 @@ async test "CLI 文本·四格式：容器名各对、零轨、无时长 / 码�
   let rt = @moodiainfo.probe(@moodiainfo.memory_reader(cr2_thd()))
   let tt = text_report("a.thd", rt)
   assert_true(tt.contains("容器：TrueHD"), msg=tt)
-  // cr2_thd：采样率码 B → 44100×8 = 352800；13 位掩码 (0x52&0x1F)<<8 = 0x1200 → 2 声道；无时长
+  // cr2_thd：rate_bits = head[8] 高 4 位 = 0 → 48000；主呈现 5 位声道图 11111 → 8 声道；无时长
   assert_true(
     tt.contains("音频轨 #1  编码：truehd") &&
-    tt.contains("352800 Hz") &&
-    tt.contains("声道数：2"),
+    tt.contains("48000 Hz") &&
+    tt.contains("声道数：8"),
     msg=tt,
   )
   assert_false(tt.contains("时长："), msg=tt)
@@ -142,8 +142,6 @@ async test "CLI 文本·四格式：容器名各对、零轨、无时长 / 码�
     .contains("\"kind\":\"truehd\",\"label\":\"TrueHD\""),
   )
   assert_true(
-    rt
-    .to_json_string(indent=0)
-    .contains("\"channels\":2,\"sample_rate\":352800"),
+    rt.to_json_string(indent=0).contains("\"channels\":8,\"sample_rate\":48000"),
   )
 }

@@ -47,6 +47,14 @@ pub fn sniff(data : BytesView) -> Container {
   if has_bytes(data, at=0, b"\x1A\x45\xDF\xA3") {
     return Matroska(ebml_doctype(data))
   }
+  // JPEG 2000：JP2 的 12 字节签名盒，或原始码流的 SOC + SIZ
+  if has_bytes(data, at=0, b"\x00\x00\x00\x0C") &&
+    has_bytes(data, at=4, b"\x6A\x50\x20\x20\x0D\x0A\x87\x0A") {
+    return Jpeg2000
+  }
+  if has_bytes(data, at=0, b"\xFF\x4F\xFF\x51") {
+    return Jpeg2000
+  }
   if has_bytes(data, at=0, b"OggS") {
     return Ogg
   }
@@ -156,7 +164,99 @@ pub fn sniff(data : BytesView) -> Container {
   if dvd_ifo_ok(data) {
     return DvdVideo
   }
+  // 独立字幕文件（纯文本，与上面的魔数都不撞）：判定与 captions 子包的 parse_captions_auto 一致，
+  // 这里按字节实现（根包不能反向依赖子包）
+  match text_subtitle_kind(data) {
+    Some(c) => return c
+    None => ()
+  }
   Unknown
+}
+
+///|
+/// 独立字幕文件的签名：去 UTF-8 BOM（EF BB BF）与前导 ASCII 空白后——`WEBVTT` → WebVtt；
+/// `[Script Info]` / `[Events]`（大小写无关）→ Ass；首个含 `-->` 的行在 `-->` 前呈 `数字:数字:数字` 的时间轴形态 → Subrip。
+/// 只看前 4 KiB。
+fn text_subtitle_kind(data : BytesView) -> Container? {
+  let limit = if data.length() < 4096 { data.length() } else { 4096 }
+  let mut i = 0
+  if has_bytes(data, at=0, b"\xEF\xBB\xBF") {
+    i = 3
+  }
+  // 跳过前导空白（空格 / 制表 / CR / LF）
+  while i < limit {
+    let b = byte_at(data, at=i)
+    if b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D {
+      i += 1
+    } else {
+      break
+    }
+  }
+  let startswith = fn(pattern : BytesView) -> Bool {
+    has_bytes(data, pattern, at=i)
+  }
+  let startswith_ci = fn(pattern : BytesView) -> Bool {
+    let mut k = 0
+    let mut ok = true
+    while k < pattern.length() {
+      let want = pattern[k].to_int()
+      let got = byte_at(data, at=i + k)
+      let lower = if got >= 0x41 && got <= 0x5A { got + 0x20 } else { got }
+      if lower != want {
+        ok = false
+        break
+      }
+      k += 1
+    }
+    ok
+  }
+  if startswith(b"WEBVTT") {
+    return Some(WebVtt)
+  }
+  if startswith_ci(b"[script info]") || startswith_ci(b"[events]") {
+    return Some(Ass)
+  }
+  // SRT：找首个 `-->`，其所在行在它之前须有 `d:d:d` 形态（至少两个冒号，冒号两侧是数字）
+  let mut j = i
+  let mut line_start = i
+  let mut colons = 0
+  let mut digits_ok = true
+  while j + 2 < limit {
+    let b = byte_at(data, at=j)
+    if b == 0x0A {
+      line_start = j + 1
+      colons = 0
+      digits_ok = true
+      j += 1
+      continue
+    }
+    if b == 0x2D &&
+      byte_at(data, at=j + 1) == 0x2D &&
+      byte_at(data, at=j + 2) == 0x3E {
+      // `-->`：看本行到此是否有 ≥ 2 个冒号且其间只有数字 / 冒号 / 逗号 / 句点 / 空白
+      let mut digits = 0
+      let mut m = line_start
+      while m < j {
+        let c = byte_at(data, at=m)
+        if c >= 0x30 && c <= 0x39 {
+          digits += 1
+        } else if c != 0x3A && c != 0x2C && c != 0x2E && c != 0x20 {
+          digits_ok = false
+          break
+        }
+        m += 1
+      }
+      if colons >= 2 && digits_ok && digits >= 6 {
+        return Some(Subrip)
+      }
+      return None
+    }
+    if b == 0x3A {
+      colons += 1
+    }
+    j += 1
+  }
+  None
 }
 
 ///|

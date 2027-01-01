@@ -1246,3 +1246,40 @@ async test "sp-11）native：盘上 schema 合法 Draft 2020-12；5 份规范 pa
 fn good_bad_name(name : String) -> String {
   "\{name}/sample"
 }
+
+///|
+test "sp-13）容器 kind 表：只识别的新容器（JPEG 2000 / SubRip / ASS / WebVTT）与报告 JSON 的 container.kind 同表" {
+  let cases = [
+    (@moodiainfo.Jpeg2000, "jpeg2000"),
+    (@moodiainfo.Subrip, "subrip"),
+    (@moodiainfo.Ass, "ass"),
+    (@moodiainfo.WebVtt, "webvtt"),
+  ]
+  for c in cases {
+    let (container, want) = c
+    assert_eq(@spec.container_kind(container), want)
+    let report : @moodiainfo.Report = {
+      container,
+      file_size: 0L,
+      duration: None,
+      bitrate: None,
+      profile: None,
+      is_streamable: None,
+      created: None,
+      modified: None,
+      tags: [],
+      tracks: [],
+      chapters: [],
+      header_size: None,
+      data_size: None,
+      footer_size: None,
+      stream_size: None,
+      container_version: None,
+      bitrate_mode: None,
+    }
+    assert_true(
+      report.to_json_string(indent=0).contains("\"kind\":\"\{want}\""),
+      msg=want,
+    )
+  }
+}

@@ -243,6 +243,11 @@ pub fn container_kind(c : @moodiainfo.Container) -> String {
     @moodiainfo.Wtv => "wtv"
     @moodiainfo.Dts => "dts"
     @moodiainfo.Truehd => "truehd"
+    // 图像与独立字幕的只识别容器（与报告 JSON 的 container.kind 同表）
+    @moodiainfo.Jpeg2000 => "jpeg2000"
+    @moodiainfo.Subrip => "subrip"
+    @moodiainfo.Ass => "ass"
+    @moodiainfo.WebVtt => "webvtt"
     @moodiainfo.Mpeg12Video => "mpeg_video"
     @moodiainfo.Mpeg4Visual => "mpeg4_visual"
     @moodiainfo.Bdmv => "bdmv"

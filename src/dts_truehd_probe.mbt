@@ -180,6 +180,10 @@ async fn dts_make_report(
 ///|
 /// major sync 采样率码（4 位）：0..7 → 48000 << c；8..15 → 44100 << (c − 8)
 fn thd_sample_rate(code : Int32) -> Int32? {
+  // 码 15 保留（对照工具解为 0 = 无效），不认
+  if code >= 15 {
+    return None
+  }
   let v = if code <= 7 { 48000 << code } else { 44100 << (code - 8) }
   if v > 0 {
     Some(v)
@@ -189,18 +193,43 @@ fn thd_sample_rate(code : Int32) -> Int32? {
 }
 
 ///|
-/// MLP 4 位声道表（ffmpeg mlp_layout_ch）
+/// TrueHD 主呈现的 5 位声道图 → 声道数（每位一组：LR 2 / C 1 / LFE 1 / LRs 2 / LRvh 2 / LRc 2 / LRrs 2 / Cs 1 / Ts 1 / LRsd 2 / LRw 2 / Cvh 1 / LFE2 1；5 位只用前 5 组）
+fn thd_channels(chanmap : Int32) -> Int32 {
+  let counts = [2, 1, 1, 2, 2]
+  let mut n = 0
+  for i in 0..<5 {
+    if ((chanmap >> i) & 1) == 1 {
+      n += counts[i]
+    }
+  }
+  n
+}
+
+///|
+/// MLP 5 位声道安排表（major sync 的 channel_arrangement，32 项；21–31 保留不认）
 fn mlp_channels(code : Int32) -> Int32? {
   match code {
     0 => Some(1)
     1 => Some(2)
-    2 | 3 => Some(2)
-    4 | 5 => Some(3)
-    6 | 7 => Some(4)
-    8 | 9 => Some(5)
-    10 | 11 => Some(6)
-    12 => Some(7)
-    13 => Some(8)
+    2 => Some(3)
+    3 => Some(4)
+    4 => Some(3)
+    5 => Some(4)
+    6 => Some(5)
+    7 => Some(3)
+    8 => Some(4)
+    9 => Some(5)
+    10 => Some(4)
+    11 => Some(5)
+    12 => Some(6)
+    13 => Some(4)
+    14 => Some(5)
+    15 => Some(4)
+    16 => Some(5)
+    17 => Some(6)
+    18 => Some(5)
+    19 => Some(5)
+    20 => Some(6)
     _ => None
   }
 }
@@ -223,15 +252,24 @@ fn truehd_make_report(head : Bytes, size : Int64) -> Report {
   if !is_mlp && !truehd_header_ok(head) {
     return cf_empty_report(container=Truehd, file_size=size)
   }
-  let rate_code = (byte_at(head, at=12) >> 4) & 0xF
-  let mask = ((byte_at(head, at=13) & 0x1F) << 8) |
-    (byte_at(head, at=14) & 0xFF)
+  // major sync 的位布局（32 位 sync 之后；major sync 从 head[4] 起，所以 sync 后第 k 字节 = head[4 + k]）：
+  //   TrueHD（BA）：ratebits(4) | skip(4) | modifier0(2) | modifier1(2) | ch_arr_stream1(5) | modifier2(2) | ch_arr_stream2(13)
+  //   MLP（BB）：group1_bits(4) | group2_bits(4) | ratebits(4) | rate2(4) | skip(11) | ch_arr(5)
+  // 两者 ratebits 都在 sync 后第 1 字节（head[8]）的高 4 位；此前误读到 head[12]（已进入 peak_bitrate 区）
+  let rate_code = (byte_at(head, at=8) >> 4) & 0xF
+  // MLP 声道：sync 后第 2 字节（head[9]）低 5 位的 arrangement（32 项表）
+  // TrueHD 声道：主呈现（stream1）的 5 位声道图 = head[9] 低 4 位 << 1 | head[10] 最高位（位 44–48，紧随两个 2 位 modifier）；
+  // 每位对应一组声道（LR 2 / C 1 / LFE 1 / LRs 2 / LRvh 2），求和
   let channels = if is_mlp {
-    mlp_channels((byte_at(head, at=13) >> 4) & 0xF)
-  } else if mask == 0 {
-    None
+    mlp_channels(byte_at(head, at=9) & 0x1F)
   } else {
-    Some(cf_popcount(mask))
+    let chanmap = ((byte_at(head, at=9) & 0x0F) << 1) |
+      ((byte_at(head, at=10) >> 7) & 0x01)
+    if chanmap == 0 {
+      None
+    } else {
+      Some(thd_channels(chanmap))
+    }
   }
   let track = cf_audio(
     id=1,

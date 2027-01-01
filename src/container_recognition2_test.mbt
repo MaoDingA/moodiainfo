@@ -169,7 +169,7 @@ test "TrueHD 完整字段头反例：签名错 / 子流数改而校验未改 / �
 }
 
 ///|
-async test "probe·TrueHD 完整字段头 C/D/E/F：识别、各 1 轨（采样率码 B → 44100×8 = 352800；13 位掩码 (0x52&0x1F)<<8 = 0x1200 → 2 声道）、无时长 / 码率；JSON kind \"truehd\"" {
+async test "probe·TrueHD 完整字段头 C/D/E/F：识别、各 1 轨（rate_bits = head[8] 高 4 位 = 0 → 48000；主呈现 5 位声道图 11111 → 8 声道；此前误读 head[12] 签名字节 B7 → 352800 / 2）、无时长 / 码率；JSON kind \"truehd\"" {
   for
     (name, data) in [
       ("c", cr2_thd_c()),
@@ -193,7 +193,7 @@ async test "probe·TrueHD 完整字段头 C/D/E/F：识别、各 1 轨（采样�
     let j = r.to_json_string(indent=0)
     assert_true(
       j.contains(
-        "\"codec\":\"truehd\",\"codec_id\":null,\"title\":null,\"language\":null,\"duration\":null,\"playback_duration\":null,\"bitrate\":null,\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":352800",
+        "\"codec\":\"truehd\",\"codec_id\":null,\"title\":null,\"language\":null,\"duration\":null,\"playback_duration\":null,\"bitrate\":null,\"created\":null,\"modified\":null,\"channels\":8,\"sample_rate\":48000",
       ),
       msg=name,
     )

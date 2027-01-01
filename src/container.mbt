@@ -54,6 +54,14 @@ pub(all) enum Container {
   /// WTV：Windows Media Center 录制的电视节目（ASF 派生的扇区文件系统）——文件头 16 字节 GUID `B7D80020-3749-DA11-A64E-0007E95EAD8D`（container_recognition1）。
   /// 本版只识别，不出轨。
   Wtv
+  /// JPEG 2000 图像：JP2 容器以 12 字节签名盒 `00 00 00 0C 6A 50 20 20 0D 0A 87 0A` 起；原始码流以 SOC + SIZ `FF 4F FF 51` 起。只识别，不出轨。
+  Jpeg2000
+  /// 独立 SubRip 字幕文件（`.srt`）：去 BOM 与前导空白后，首个含 `-->` 的行呈 `时:分:秒,毫秒 --> …` 时间轴形态。只识别，不出轨；内容经 captions 子包解析。
+  Subrip
+  /// 独立 ASS / SSA 字幕文件（`.ass` / `.ssa`）：去 BOM 与前导空白后以 `[Script Info]` 或 `[Events]` 起（大小写无关）。只识别，不出轨。
+  Ass
+  /// 独立 WebVTT 字幕文件（`.vtt`）：去 BOM 与前导空白后以 `WEBVTT` 起。只识别，不出轨。
+  WebVtt
   /// DTS 裸流（ETSI TS 102 114 核心流）：每帧以 32 位同步字 0x7FFE8001 起，帧头按 Table 5-1 校验（container_recognition1）。本版只识别，不出轨。
   Dts
   /// TrueHD 裸流（Dolby MLP FBA，stream_type 0xBA）：access unit 头 + major sync 0xF8726FBA + 校验和（container_recognition1）。本版只识别，不出轨。
@@ -112,6 +120,10 @@ pub fn Container::label(self : Container) -> String {
     Wtv => "WTV"
     Dts => "DTS"
     Truehd => "TrueHD"
+    Jpeg2000 => "JPEG 2000"
+    Subrip => "SubRip"
+    Ass => "ASS"
+    WebVtt => "WebVTT"
     Mpeg12Video => "MPEG Video"
     Mpeg4Visual => "MPEG-4 Visual"
     Bdmv => "BDMV"

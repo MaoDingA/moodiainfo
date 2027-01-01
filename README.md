@@ -13,6 +13,8 @@ Matroska、WebM、AVI、WAV、BWF、FLAC、MP3、ADTS、AC-3、E-AC-3、AIFF、C
 视频编码能认出 H.264、H.265、AV1、VP8、VP9、MPEG-1/2/4、ProRes、DNxHD / VC-3、Theora、FFV1、VC-1、VVC、DV 等，音频编码能认出 AAC、MP1/2/3、AC-3、E-AC-3、DTS、TrueHD、FLAC、Opus、Vorbis、ALAC、WMA、PCM（`pcm_s16le` / `pcm_s24le` / `pcm_s32le` / `pcm_f32le` / `pcm_f64le`）等。
 
 HEIF（含 HEIC）、AVIF 和 JPEG 2000 目前只按文件头识别容器。
+JPEG 2000 同时认 JP2 签名盒（`00 00 00 0C 6A 50 20 20 0D 0A 87 0A`）与原始码流（`FF 4F FF 51`）。独立的 SubRip（`.srt`）/ ASS（`.ass`）/ WebVTT（`.vtt`）字幕文件也只识别为容器（不出轨）；字幕内容经 `captions` 子包读取。
+裸 TrueHD（`.thd`）的采样率与声道数取 major sync（ratebits；主呈现 5 位声道图按组求和）；Matroska 内的 TrueHD 走容器元数据。
 
 报告结构是 Schema 1.0（`schema/report.schema.json`，`schema_version = "1.0"`，已冻结）：含 `is_streamable`（moov 在 mdat 前）、文件与各轨的 `created` / `modified`（Unix 秒）、容器 `profile`、视频轨的 `profile` / `level` / `tier`，以及视频轨 `color`（H.273 四元组：primaries / transfer / matrix / range）；取不到的键缺省 null。
 

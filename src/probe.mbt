@@ -1845,6 +1845,9 @@ async fn probe_report(r : &Reader) -> Report {
     Au => au_make_report(head, size)
     Ivf => ivf_make_report(head, size)
     Dpx => dpx_make_report(r, head, size, budget)
+    // 只识别、不出轨：JPEG 2000 图像与独立字幕文件（内容经 captions 子包解析，不进 Report）
+    Jpeg2000 | Subrip | Ass | WebVtt as c =>
+      cf_empty_report(container=c, file_size=size)
     // 裸视频基本流：序列头 / VOL 都在头窗内；帧率与码率只给精确值
     Mpeg12Video => m12_make_report(head, size)
     Mpeg4Visual => m4_make_report(head, size)

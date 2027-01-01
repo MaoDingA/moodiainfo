@@ -135,6 +135,10 @@ pub(all) enum Container {
   Gxf
   Lxf
   Wtv
+  Jpeg2000
+  Subrip
+  Ass
+  WebVtt
   Dts
   Truehd
   Mpeg12Video

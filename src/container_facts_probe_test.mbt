@@ -522,16 +522,16 @@ async test "cp6）DTS：两帧闭合（512 + 1024 采样 @ 48 kHz）→ 时长 1
 // ---------- TrueHD ----------
 
 ///|
-async test "cp7）TrueHD major sync（识别夹具）：byte12 高位 0xB → 44100×8 = 352800；13 位掩码 (0x52&0x1F)<<8 = 0x1200 → 2 声道；CRC 不过 → 零轨" {
+async test "cp7）TrueHD major sync（识别夹具，按位序：rate_bits = head[8] 高 4 位 = 0 → 48000；主呈现 5 位声道图 = head[9] 低 4 位 1111 + head[10] 最高位 1 = 11111 → LR+C+LFE+LRs+LRvh = 8）；CRC 不过 → 零轨" {
   let r = cp_probe(cr2_thd_c())
   assert_eq(r.container, @moodiainfo.Truehd)
   assert_eq(r.tracks.length(), 1)
   let a = cp_audio(r, 0)
   assert_eq(a.codec, Some("truehd"))
-  assert_eq(a.sample_rate, Some(352800))
-  assert_eq(a.channels, Some(2))
+  assert_eq(a.sample_rate, Some(48000))
+  assert_eq(a.channels, Some(8))
   assert_eq(r.duration, None)
-  // CRC 坏（改 major[8] 签名字节 B7 → B8）：sniff 即不认 → Unknown 零轨
+  // CRC 坏（改 major[8] 签名字节 B7 → B8）：sniff 即不认 → Unknown 零轨（签名字节在 head[12]，与 rate_bits 的 head[8] 无关）
   let bad = Bytes::makei(32, fn(i) {
     if i == 12 {
       b'\xB8'

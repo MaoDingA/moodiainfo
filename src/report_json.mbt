@@ -173,6 +173,11 @@ fn container_kind(container : Container) -> String {
     Wtv => "wtv"
     Dts => "dts"
     Truehd => "truehd"
+    // 图像与独立字幕的只识别容器
+    Jpeg2000 => "jpeg2000"
+    Subrip => "subrip"
+    Ass => "ass"
+    WebVtt => "webvtt"
     // mpeg_es_recognition1：两种裸视频识别容器（只识别不出轨）
     Mpeg12Video => "mpeg_video"
     Mpeg4Visual => "mpeg4_visual"
