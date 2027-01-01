@@ -503,6 +503,11 @@ async test "english report: general, video, audio, timecode, chapters and tags w
       #|  Creation time: 2020-09-13T12:26:40Z
       #|  Modification time: 2020-09-13T13:26:40Z
       #|  Track count: 4
+      #|  Header size: 1784 bytes
+      #|  Data size: 35 bytes
+      #|  Footer size: 0 bytes
+      #|  Stream size: 1792 bytes
+      #|  Bitrate mode: vbr
       #|Video #1
       #|  ID: 1
       #|  Codec: h264
@@ -520,6 +525,8 @@ async test "english report: general, video, audio, timecode, chapters and tags w
       #|  Constant decode interval: true
       #|  Duration: 00:00:02.402
       #|  Duration (ms): 2402
+      #|  Default track: false
+      #|  Bitrate mode: cbr
       #|Audio #1
       #|  ID: 2
       #|  Codec: aac
@@ -528,6 +535,10 @@ async test "english report: general, video, audio, timecode, chapters and tags w
       #|  Sampling rate: 48000 Hz
       #|  Duration: 00:00:02.500
       #|  Duration (ms): 2500
+      #|  Default track: false
+      #|  Bitrate mode: vbr
+      #|  AAC object type: 2
+      #|  Samples per frame: 1024
       #|Timecode #1
       #|  ID: 3
       #|  Codec ID: tmcd

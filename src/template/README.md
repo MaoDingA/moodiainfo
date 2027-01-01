@@ -79,6 +79,16 @@ match @template.format_with_template(report, "General;%Format% %FileSize% bytes\
 | Subtitle | `ID` `Kind`（`subtitle`）`Codec` `CodecID` `Title` `Language` `BitRate` `Duration` `DurationMs` |
 | Data | 同 Subtitle（`Kind` 为 `data` 或 `chapter`，另有 `Handler`）；`ChapterTrack` 轨道也归本节 |
 | Timecode | `ID` `Codec` `CodecID` `StartTimecode`（`HH:MM:SS:FF`，丢帧标志 → `;`）`TimecodeDropFrame`（`true` / `false`）`StartFrame` `Timescale` `FrameDuration` `FrameCount` `Title` `Language` `BitRate` `Duration` `DurationMs` |
+
+### schema 1.1–1.4 新增字段（纯值，`None` → 空串）
+| 节 | 字段 |
+|---|---|
+| General | `ContainerVersion`（原值）/ `HeaderSize` `DataSize` `FooterSize` `StreamSize`（字节数）/ `BitrateMode`（`cbr` / `vbr` 原值） |
+| Video | `RefFrames` / `MatrixDefault`（`true` / `false`）/ `Default`（`true` / `false`）/ `AlternateGroup` / `StreamSize`（字节数）/ `Cabac`（`true` / `false`）/ `Forced`（`true` / `false`）/ `BitrateMode` / `Mpeg2GopTimecode`（`HH:MM:SS:FF` 原值）/ `Mpeg2FirstGopClosed`（`true` / `false`） |
+| Audio | `Default` / `AlternateGroup` / `StreamSize` / `BitrateMode`；`Ac3Acmod` `Ac3Bsid`（整数原值）、`Ac3Lfeon`（布尔）；`MpegAudioVersion`（1 / 2 / 25）、`MpegAudioLayer`；`AacProfile` `AacObjectType`；`SamplesPerFrame`；`BlockAlign`（字节）；`Sbr`（布尔）；`Encoder`（原值） |
+
+同名键（`StreamSize` / `Default` / `AlternateGroup` / `BitrateMode`）按所在节取对应层级的事实；`supported_fields()` 去重后新增 25 个名字。
+
 | Chapter（`Report.chapters`） | `Index` `Title` `Start` `StartMs` `End` `EndMs` |
 
 **不提供的名字**：`ChannelLayout`——根包只有声道数，没有声道布局事实，不猜（`%ChannelLayout%` 在编译期报未知字段）。`MIME`、文件路径同理。

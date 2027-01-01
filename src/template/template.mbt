@@ -376,6 +376,12 @@ pub fn supported_fields() -> Array[String] {
     "Profile", "Rotation", "SampleRate", "Samples", "ScanType", "Start", "StartFrame",
     "StartMs", "StartTimecode", "Streamable", "Tier", "TimecodeDropFrame", "Timescale",
     "Title", "TrackCount", "Transfer", "Width", "FileSize",
+    // schema 1.1–1.4 新增（容器 6 / 视频 10 / 音频 15，同名键按节解析，清单去重后 25 个）
+     "ContainerVersion", "HeaderSize", "DataSize", "FooterSize", "StreamSize", "BitrateMode",
+    "RefFrames", "MatrixDefault", "Default", "AlternateGroup", "Cabac", "Forced",
+    "Mpeg2GopTimecode", "Mpeg2FirstGopClosed", "Ac3Acmod", "Ac3Lfeon", "Ac3Bsid",
+    "MpegAudioVersion", "MpegAudioLayer", "AacProfile", "AacObjectType", "SamplesPerFrame",
+    "BlockAlign", "Sbr", "Encoder",
   ]
   // 字母序（ASCII 序）
   names.sort()

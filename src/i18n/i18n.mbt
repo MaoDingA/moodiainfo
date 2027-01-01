@@ -96,6 +96,12 @@ pub fn field_label(locale : Locale, key : String) -> String? {
     "DurationMs" => Some("Duration (ms)")
     "OverallBitRate" => Some("Overall bit rate")
     "Streamable" => Some("Streamable layout")
+    "ContainerVersion" => Some("Container version")
+    "HeaderSize" => Some("Header size")
+    "DataSize" => Some("Data size")
+    "FooterSize" => Some("Footer size")
+    "StreamSize" => Some("Stream size")
+    "BitrateMode" => Some("Bitrate mode")
     "Created" => Some("Creation time")
     "Modified" => Some("Modification time")
     "TrackCount" => Some("Track count")
@@ -129,6 +135,25 @@ pub fn field_label(locale : Locale, key : String) -> String? {
     "Level" => Some("Level")
     "Tier" => Some("Tier")
     "MaxCLL" => Some("Maximum content light level")
+    "RefFrames" => Some("Reference frames")
+    "MatrixDefault" => Some("Default quantizer matrix")
+    "Default" => Some("Default track")
+    "AlternateGroup" => Some("Alternate group")
+    "Cabac" => Some("CABAC")
+    "Forced" => Some("Forced")
+    "Mpeg2GopTimecode" => Some("First GOP timecode")
+    "Mpeg2FirstGopClosed" => Some("First GOP closed")
+    "Ac3Acmod" => Some("AC-3 acmod")
+    "Ac3Lfeon" => Some("AC-3 lfeon")
+    "Ac3Bsid" => Some("AC-3 bsid")
+    "MpegAudioVersion" => Some("MPEG audio version")
+    "MpegAudioLayer" => Some("MPEG audio layer")
+    "AacProfile" => Some("AAC profile")
+    "AacObjectType" => Some("AAC object type")
+    "SamplesPerFrame" => Some("Samples per frame")
+    "BlockAlign" => Some("Block alignment")
+    "Sbr" => Some("SBR")
+    "Encoder" => Some("Encoder")
     "MaxFALL" => Some("Maximum frame-average light level")
     // 音频
     "Channels" => Some("Channel(s)")
@@ -156,6 +181,12 @@ pub fn field_label(locale : Locale, key : String) -> String? {
     "DurationMs" => Some("时长（毫秒）")
     "OverallBitRate" => Some("总码率")
     "Streamable" => Some("可流式布局")
+    "ContainerVersion" => Some("容器版本")
+    "HeaderSize" => Some("文件头大小")
+    "DataSize" => Some("数据大小")
+    "FooterSize" => Some("尾部大小")
+    "StreamSize" => Some("结构字节数")
+    "BitrateMode" => Some("码率模式")
     "Created" => Some("创建时间")
     "Modified" => Some("修改时间")
     "TrackCount" => Some("轨道数")
@@ -187,6 +218,25 @@ pub fn field_label(locale : Locale, key : String) -> String? {
     "Level" => Some("层级")
     "Tier" => Some("档位层级")
     "MaxCLL" => Some("最大内容亮度")
+    "RefFrames" => Some("参考帧数")
+    "MatrixDefault" => Some("缺省量化矩阵")
+    "Default" => Some("默认轨")
+    "AlternateGroup" => Some("备用组")
+    "Cabac" => Some("CABAC")
+    "Forced" => Some("强制标志")
+    "Mpeg2GopTimecode" => Some("首个 GOP 时间码")
+    "Mpeg2FirstGopClosed" => Some("首个 GOP 闭合")
+    "Ac3Acmod" => Some("AC-3 声道模式码")
+    "Ac3Lfeon" => Some("AC-3 低频效应")
+    "Ac3Bsid" => Some("AC-3 流标识")
+    "MpegAudioVersion" => Some("MPEG 音频版本")
+    "MpegAudioLayer" => Some("MPEG 音频层")
+    "AacProfile" => Some("AAC 档位")
+    "AacObjectType" => Some("AAC 对象类型")
+    "SamplesPerFrame" => Some("每帧采样数")
+    "BlockAlign" => Some("块对齐")
+    "Sbr" => Some("SBR")
+    "Encoder" => Some("编码器")
     "MaxFALL" => Some("最大帧平均亮度")
     "Channels" => Some("声道数")
     "SampleRate" => Some("采样率")
@@ -220,6 +270,11 @@ pub fn supported_field_keys() -> Array[String] {
     "Transfer", "Matrix", "ColorSpace", "ColorRange", "AspectRatio", "FrameCount",
     "ConstantFrameRate", "Rotation", "Level", "Tier", "MaxCLL", "MaxFALL", "Channels",
     "SampleRate", "Samples", "StartTimecode", "TimecodeDropFrame", "StartFrame",
-    "Timescale", "FrameDuration", "Index", "Start", "End", "StartMs", "EndMs",
+    "Timescale", "FrameDuration", "Index", "Start", "End", "StartMs", "EndMs", "ContainerVersion",
+    "HeaderSize", "DataSize", "FooterSize", "StreamSize", "BitrateMode", "RefFrames",
+    "MatrixDefault", "Default", "AlternateGroup", "Cabac", "Forced", "Mpeg2GopTimecode",
+    "Mpeg2FirstGopClosed", "Ac3Acmod", "Ac3Lfeon", "Ac3Bsid", "MpegAudioVersion",
+    "MpegAudioLayer", "AacProfile", "AacObjectType", "SamplesPerFrame", "BlockAlign",
+    "Sbr", "Encoder",
   ]
 }

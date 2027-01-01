@@ -48,6 +48,17 @@ let zh = @i18n.render_text_localized(report, @i18n.parse_locale("zh-CN").unwrap(
 | Subtitle | `ID` `Kind` `Codec` `CodecID` `Title` `Language` `Handler` `BitRate` `Duration` `DurationMs` |
 | Data | 同 Subtitle（`ChapterTrack` 轨道也归这里，`Kind` 记 `chapter`） |
 | Timecode | `ID` `Codec` `CodecID` `StartTimecode` `TimecodeDropFrame` `StartFrame` `Timescale` `FrameDuration` `FrameCount` `Title` `Language` `BitRate` `Duration` `DurationMs` |
+
+### schema 1.1–1.4 新增字段键（纯加法；`None` → 整行省略）
+| 节 | 字段键 |
+|---|---|
+| General | `ContainerVersion` `HeaderSize` `DataSize` `FooterSize` `StreamSize`（字节数带单位）`BitrateMode`（原值） |
+| Video | `RefFrames` `MatrixDefault` `Default` `AlternateGroup` `StreamSize`（字节数带单位）`Cabac` `Forced` `BitrateMode` `Mpeg2GopTimecode` `Mpeg2FirstGopClosed` |
+| Audio | `Default` `AlternateGroup` `StreamSize`（字节数带单位）`BitrateMode` `Ac3Acmod` `Ac3Lfeon` `Ac3Bsid` `MpegAudioVersion` `MpegAudioLayer` `AacProfile` `AacObjectType` `SamplesPerFrame` `BlockAlign`（字节数带单位）`Sbr` `Encoder` |
+
+英文标签：Container version / Header size / Data size / Footer size / Stream size / Bitrate mode / Reference frames / Default quantizer matrix / Default track / Alternate group / CABAC / Forced / First GOP timecode / First GOP closed / AC-3 acmod / AC-3 lfeon / AC-3 bsid / MPEG audio version / MPEG audio layer / AAC profile / AAC object type / Samples per frame / Block alignment / SBR / Encoder；
+中文标签：容器版本 / 文件头大小 / 数据大小 / 尾部大小 / 结构字节数 / 码率模式 / 参考帧数 / 缺省量化矩阵 / 默认轨 / 备用组 / CABAC / 强制标志 / 首个 GOP 时间码 / 首个 GOP 闭合 / AC-3 声道模式码 / AC-3 低频效应 / AC-3 流标识 / MPEG 音频版本 / MPEG 音频层 / AAC 档位 / AAC 对象类型 / 每帧采样数 / 块对齐 / SBR / 编码器。同名键在不同节只有一个标签。测试 `i18n_newfields_test.mbt` 直接构造 `Report` 只核「Report → 文本」。
+
 | Chapter（`Report.chapters`） | `Index` `Title` `Start` `StartMs` `End` `EndMs` |
 | Tags | 不走字段键：键原样、值原样，每行一个 |
 

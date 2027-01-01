@@ -8,7 +8,8 @@
 fn tr_general_keys() -> Array[String] {
   [
     "Format", "Profile", "FileSize", "Duration", "DurationMs", "OverallBitRate",
-    "Streamable", "Created", "Modified", "TrackCount",
+    "Streamable", "Created", "Modified", "TrackCount", "ContainerVersion", "HeaderSize",
+    "DataSize", "FooterSize", "StreamSize", "BitrateMode",
   ]
 }
 
@@ -19,6 +20,8 @@ fn tr_video_keys() -> Array[String] {
     "FrameRate", "FrameRateRatio", "ScanType", "BitDepth", "ChromaSubsampling", "ColorPrimaries",
     "Transfer", "Matrix", "ColorRange", "Profile", "Level", "Tier", "MaxCLL", "MaxFALL",
     "FrameCount", "ConstantFrameRate", "Rotation", "BitRate", "Duration", "DurationMs",
+    "RefFrames", "MatrixDefault", "Default", "AlternateGroup", "StreamSize", "Cabac",
+    "Forced", "BitrateMode", "Mpeg2GopTimecode", "Mpeg2FirstGopClosed",
   ]
 }
 
@@ -26,7 +29,10 @@ fn tr_video_keys() -> Array[String] {
 fn tr_audio_keys() -> Array[String] {
   [
     "ID", "Codec", "CodecID", "Title", "Language", "Channels", "SampleRate", "BitDepth",
-    "Samples", "BitRate", "Duration", "DurationMs",
+    "Samples", "BitRate", "Duration", "DurationMs", "Default", "AlternateGroup",
+    "StreamSize", "BitrateMode", "Ac3Acmod", "Ac3Lfeon", "Ac3Bsid", "MpegAudioVersion",
+    "MpegAudioLayer", "AacProfile", "AacObjectType", "SamplesPerFrame", "BlockAlign",
+    "Sbr", "Encoder",
   ]
 }
 

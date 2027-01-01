@@ -377,6 +377,13 @@ fn tf_general_value(report : @moodiainfo.Report, name : String) -> String? {
     "Created" => report.created.map(tf_iso8601)
     "Modified" => report.modified.map(tf_iso8601)
     "TrackCount" => Some(report.tracks.length().to_string())
+    // schema 1.2 / 1.3 的容器级事实：字节数与版本原值，码率模式原值（cbr / vbr）
+    "ContainerVersion" => report.container_version
+    "HeaderSize" => report.header_size.map(fn(v) { v.to_string() })
+    "DataSize" => report.data_size.map(fn(v) { v.to_string() })
+    "FooterSize" => report.footer_size.map(fn(v) { v.to_string() })
+    "StreamSize" => report.stream_size.map(fn(v) { v.to_string() })
+    "BitrateMode" => report.bitrate_mode
     _ => None
   }
 }
@@ -455,6 +462,17 @@ fn tf_video_value(v : @moodiainfo.VideoTrack, name : String) -> String? {
       v.static_hdr.bind(fn(h) { h.max_cll }).map(fn(n) { n.to_string() })
     "MaxFALL" =>
       v.static_hdr.bind(fn(h) { h.max_fall }).map(fn(n) { n.to_string() })
+    // schema 1.1–1.4：码流层与容器层事实（整数 / 布尔 / 原值字串，None 不写）
+    "RefFrames" => v.ref_frames.map(fn(n) { n.to_string() })
+    "MatrixDefault" => v.matrix_default.map(tf_bool)
+    "Cabac" => v.cabac.map(tf_bool)
+    "Forced" => v.forced.map(tf_bool)
+    "Mpeg2GopTimecode" => v.mpeg2_gop_timecode
+    "Mpeg2FirstGopClosed" => v.mpeg2_first_gop_closed.map(tf_bool)
+    "Default" => v.default.map(tf_bool)
+    "AlternateGroup" => v.alternate_group.map(fn(n) { n.to_string() })
+    "StreamSize" => v.stream_size.map(fn(n) { n.to_string() })
+    "BitrateMode" => v.bitrate_mode
     _ =>
       tf_common_value(
         name,
@@ -478,6 +496,22 @@ fn tf_audio_value(a : @moodiainfo.AudioTrack, name : String) -> String? {
     "SampleRate" => a.sample_rate.map(fn(s) { s.to_string() })
     "BitDepth" => a.bit_depth.map(fn(b) { b.to_string() })
     "Samples" => a.samples.map(fn(n) { n.to_string() })
+    // schema 1.1–1.3：码流层与容器层事实（整数 / 布尔 / 原值字串，None 不写）
+    "Default" => a.default.map(tf_bool)
+    "AlternateGroup" => a.alternate_group.map(fn(n) { n.to_string() })
+    "StreamSize" => a.stream_size.map(fn(n) { n.to_string() })
+    "BitrateMode" => a.bitrate_mode
+    "Ac3Acmod" => a.ac3_acmod.map(fn(n) { n.to_string() })
+    "Ac3Lfeon" => a.ac3_lfeon.map(tf_bool)
+    "Ac3Bsid" => a.ac3_bsid.map(fn(n) { n.to_string() })
+    "MpegAudioVersion" => a.mp3_version.map(fn(n) { n.to_string() })
+    "MpegAudioLayer" => a.mp3_layer.map(fn(n) { n.to_string() })
+    "AacProfile" => a.aac_profile.map(fn(n) { n.to_string() })
+    "AacObjectType" => a.aac_object_type.map(fn(n) { n.to_string() })
+    "SamplesPerFrame" => a.samples_per_frame.map(fn(n) { n.to_string() })
+    "BlockAlign" => a.block_align.map(fn(n) { n.to_string() })
+    "Sbr" => a.sbr.map(tf_bool)
+    "Encoder" => a.encoder
     _ =>
       tf_common_value(
         name,

@@ -372,6 +372,13 @@ fn tr_general_value(
     "Created" => report.created.map(tr_iso8601)
     "Modified" => report.modified.map(tr_iso8601)
     "TrackCount" => Some(report.tracks.length().to_string())
+    // schema 1.2 / 1.3 的容器级事实：字节数带单位、版本与码率模式原值
+    "ContainerVersion" => report.container_version
+    "HeaderSize" => report.header_size.map(fn(v) { tr_unit_bytes(locale, v) })
+    "DataSize" => report.data_size.map(fn(v) { tr_unit_bytes(locale, v) })
+    "FooterSize" => report.footer_size.map(fn(v) { tr_unit_bytes(locale, v) })
+    "StreamSize" => report.stream_size.map(fn(v) { tr_unit_bytes(locale, v) })
+    "BitrateMode" => report.bitrate_mode
     _ => None
   }
 }
@@ -454,6 +461,17 @@ fn tr_video_value(
       v.static_hdr.bind(fn(h) { h.max_cll }).map(fn(n) { n.to_string() })
     "MaxFALL" =>
       v.static_hdr.bind(fn(h) { h.max_fall }).map(fn(n) { n.to_string() })
+    // schema 1.1–1.4：码流层与容器层事实（流字节数带单位，其余整数 / 布尔 / 原值）
+    "RefFrames" => v.ref_frames.map(fn(n) { n.to_string() })
+    "MatrixDefault" => v.matrix_default.map(tr_bool_text)
+    "Cabac" => v.cabac.map(tr_bool_text)
+    "Forced" => v.forced.map(tr_bool_text)
+    "Mpeg2GopTimecode" => v.mpeg2_gop_timecode
+    "Mpeg2FirstGopClosed" => v.mpeg2_first_gop_closed.map(tr_bool_text)
+    "Default" => v.default.map(tr_bool_text)
+    "AlternateGroup" => v.alternate_group.map(fn(n) { n.to_string() })
+    "StreamSize" => v.stream_size.map(fn(n) { tr_unit_bytes(locale, n) })
+    "BitrateMode" => v.bitrate_mode
     _ =>
       tr_track_common(
         key,
@@ -480,6 +498,23 @@ fn tr_audio_value(
     "SampleRate" => a.sample_rate.map(fn(s) { tr_unit_hz(locale, s) })
     "BitDepth" => a.bit_depth.map(fn(b) { tr_unit_bits(locale, b) })
     "Samples" => a.samples.map(fn(n) { n.to_string() })
+    // schema 1.1–1.3：码流层与容器层事实（流字节数 / 块对齐带单位，其余整数 / 布尔 / 原值）
+    "Default" => a.default.map(tr_bool_text)
+    "AlternateGroup" => a.alternate_group.map(fn(n) { n.to_string() })
+    "StreamSize" => a.stream_size.map(fn(n) { tr_unit_bytes(locale, n) })
+    "BitrateMode" => a.bitrate_mode
+    "Ac3Acmod" => a.ac3_acmod.map(fn(n) { n.to_string() })
+    "Ac3Lfeon" => a.ac3_lfeon.map(tr_bool_text)
+    "Ac3Bsid" => a.ac3_bsid.map(fn(n) { n.to_string() })
+    "MpegAudioVersion" => a.mp3_version.map(fn(n) { n.to_string() })
+    "MpegAudioLayer" => a.mp3_layer.map(fn(n) { n.to_string() })
+    "AacProfile" => a.aac_profile.map(fn(n) { n.to_string() })
+    "AacObjectType" => a.aac_object_type.map(fn(n) { n.to_string() })
+    "SamplesPerFrame" => a.samples_per_frame.map(fn(n) { n.to_string() })
+    "BlockAlign" =>
+      a.block_align.map(fn(n) { tr_unit_bytes(locale, n.to_int64()) })
+    "Sbr" => a.sbr.map(tr_bool_text)
+    "Encoder" => a.encoder
     _ =>
       tr_track_common(
         key,
