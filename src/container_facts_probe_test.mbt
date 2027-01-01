@@ -939,6 +939,8 @@ async test "cp11）ASF：File Properties（play 10⁷ − preroll 0 = 1 秒；ma
   let a = cp_audio(r, 0)
   assert_eq(a.codec, Some("wmav2"))
   assert_eq(a.sample_rate, Some(44100))
+  // WAVEFORMATEX 偏移 8 的 nAvgBytesPerSec = 16000 → 128000 bit/s（声明码率；仅 > 0 时给）
+  assert_eq(a.bitrate, Some(128000L))
   assert_eq(a.channels, Some(2))
   assert_eq(a.bit_depth, Some(16))
   cp_dur(a.duration, units=10000000L, timescale=10000000L)

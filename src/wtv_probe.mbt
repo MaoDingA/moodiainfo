@@ -469,6 +469,7 @@ fn wtv_audio_desc(
     tag: effective_tag,
     channels,
     sample_rate: rate,
+    byte_rate: bytes_per_sec,
     block_align,
     bits,
     valid_bits: None,

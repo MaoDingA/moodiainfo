@@ -15,6 +15,7 @@ Matroska、WebM、AVI、WAV、BWF、FLAC、MP3、ADTS、AC-3、E-AC-3、AIFF、C
 HEIF（含 HEIC）、AVIF 和 JPEG 2000 目前只按文件头识别容器。
 JPEG 2000 同时认 JP2 签名盒（`00 00 00 0C 6A 50 20 20 0D 0A 87 0A`）与原始码流（`FF 4F FF 51`）。独立的 SubRip（`.srt`）/ ASS（`.ass`）/ WebVTT（`.vtt`）字幕文件也只识别为容器（不出轨）；字幕内容经 `captions` 子包读取。
 裸 TrueHD（`.thd`）的采样率与声道数取 major sync（ratebits；主呈现 5 位声道图按组求和）；Matroska 内的 TrueHD 走容器元数据。
+IVF 的视频轨码率按文件大小（含 32 字节文件头与各帧的 12 字节帧头）折算，对照工具按去帧头的流字节数报，两者相差帧头开销；ASF 的音频轨码率取 WAVEFORMATEX 声明的平均字节率（WAV / BWF 的轨码率仍按实际数据载荷算）。
 
 报告结构是 Schema 1.0（`schema/report.schema.json`，`schema_version = "1.0"`，已冻结）：含 `is_streamable`（moov 在 mdat 前）、文件与各轨的 `created` / `modified`（Unix 秒）、容器 `profile`、视频轨的 `profile` / `level` / `tier`，以及视频轨 `color`（H.273 四元组：primaries / transfer / matrix / range）；取不到的键缺省 null。
 

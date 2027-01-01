@@ -49,6 +49,8 @@ priv struct WavFmt {
   channels : Int32
   /// nSamplesPerSec，按 u32 读成 Int64。
   sample_rate : Int64
+  /// nAvgBytesPerSec（偏移 8），按 u32 读成 Int64；WAV / BWF 自己的轨码率按实际载荷算，这个值只给按声明码率报的容器（ASF）用。
+  byte_rate : Int64
   /// nBlockAlign。
   block_align : Int32
   /// wBitsPerSample。
@@ -288,11 +290,17 @@ fn wav_parse_fmt(body : Bytes, be~ : Bool) -> WavFmt? {
   }
   let tag = wav_u16(body, at=0, be~)
   let channels = wav_u16(body, at=2, be~)
-  // 偏移 8 的 nAvgBytesPerSec 不进报告（AudioTrack 没有这个字段，码率按实际 data 载荷算），不读
   let rate = wav_u32(body, at=4, be~)
+  // 偏移 8 的 nAvgBytesPerSec：WAV 自己不按它报码率（按实际 data 载荷算），ASF 的音频轨按它报声明码率
+  let byte_rate = wav_u32(body, at=8, be~)
   let align = wav_u16(body, at=12, be~)
   let bits = wav_u16(body, at=14, be~)
-  if tag < 0 || channels < 0 || rate < 0L || align < 0 || bits < 0 {
+  if tag < 0 ||
+    channels < 0 ||
+    rate < 0L ||
+    byte_rate < 0L ||
+    align < 0 ||
+    bits < 0 {
     return None
   }
   let mut valid : Int32? = None
@@ -316,6 +324,7 @@ fn wav_parse_fmt(body : Bytes, be~ : Bool) -> WavFmt? {
     tag,
     channels,
     sample_rate: rate,
+    byte_rate,
     block_align: align,
     bits,
     valid_bits: valid,

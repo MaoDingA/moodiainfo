@@ -139,6 +139,29 @@ fn ivf_make_report(head : Bytes, size : Int64) -> Report {
   } else {
     None
   }
+  // 轨码率：单视频轨、无音频 → 四舍五入((文件大小 − 32 字节头) × 8 ÷ 时长)；时长未知或文件只有头时不给。
+  // 分两步先比后加防溢出：载荷 × 8，再 × 时基（timescale = rate），最后 ÷ ticks（num_frames × scale）
+  let bitrate = match duration {
+    None => None
+    Some(d) => {
+      let payload = size - 32L
+      let int64_max = 9223372036854775807L
+      if d.units > 0L &&
+        d.timescale > 0L &&
+        payload > 0L &&
+        payload <= int64_max / 8L &&
+        payload * 8L <= int64_max / d.timescale {
+        let numer = payload * 8L * d.timescale
+        let denom = d.units
+        let q = numer / denom
+        let rem = numer - q * denom
+        // 四舍五入：余数 × 2 与分母比较（rem < denom ≤ Int64 上限，× 2 不溢出）
+        Some(if rem * 2L >= denom { q + 1L } else { q })
+      } else {
+        None
+      }
+    }
+  }
   let track = cf_video(
     id=1,
     codec~,
@@ -146,6 +169,7 @@ fn ivf_make_report(head : Bytes, size : Int64) -> Report {
     width~,
     height~,
     frame_rate=cf_rate(rate, den=scale),
+    bitrate~,
     duration~,
   )
   Report::{

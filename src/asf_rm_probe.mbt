@@ -226,6 +226,12 @@ async fn asf_make_report(
                         sample_rate=cf_i32(fmt.sample_rate),
                         channels=Some(fmt.channels),
                         bit_depth=Some(fmt.bits),
+                        bitrate=if fmt.byte_rate > 0L {
+                          // WAVEFORMATEX 声明的平均字节率 → bit/s（u32 × 8 不溢出 Int64）
+                          Some(fmt.byte_rate * 8L)
+                        } else {
+                          None
+                        },
                         duration=facts.duration,
                       ),
                     ),
