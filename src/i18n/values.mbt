@@ -471,6 +471,10 @@ fn tr_video_value(
     "VbvBufferSize" => v.vbv_buffer_size.map(fn(n) { tr_unit_bytes(locale, n) })
     "Mpeg2GopLength" => v.mpeg2_gop_length.map(fn(n) { n.to_string() })
     "Mpeg2BFrames" => v.mpeg2_b_frames.map(tr_bool_text)
+    "StoredWidth" => v.stored_width.map(fn(n) { n.to_string() })
+    "StoredHeight" => v.stored_height.map(fn(n) { n.to_string() })
+    "MxfWrapping" => v.mxf_wrapping
+    "FirstPacketOrder" => v.first_packet_order.map(fn(n) { n.to_string() })
     "Default" => v.default.map(tr_bool_text)
     "AlternateGroup" => v.alternate_group.map(fn(n) { n.to_string() })
     "StreamSize" => v.stream_size.map(fn(n) { tr_unit_bytes(locale, n) })
@@ -519,6 +523,8 @@ fn tr_audio_value(
     "Sbr" => a.sbr.map(tr_bool_text)
     "Encoder" => a.encoder
     "Ac3ServiceKind" => a.ac3_service_kind
+    "MxfWrapping" => a.mxf_wrapping
+    "FirstPacketOrder" => a.first_packet_order.map(fn(n) { n.to_string() })
     _ =>
       tr_track_common(
         key,

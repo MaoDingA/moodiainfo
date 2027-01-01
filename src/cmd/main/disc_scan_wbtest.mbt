@@ -83,7 +83,7 @@ async test "分发·Blu-ray 盘根：BDMV/index.bdmv 有据 → Blu-ray（文本
   let j = disc_report(root, json=true).unwrap()
   assert_true(j.contains("\"kind\":\"bdmv\""), msg=j)
   assert_true(j.contains("\"label\":\"Blu-ray\""), msg=j)
-  assert_true(j.contains("\"schema_version\":\"1.6\""), msg=j)
+  assert_true(j.contains("\"schema_version\":\"1.7\""), msg=j)
   assert_true(j.contains("\"path\":\"BDMV/index.bdmv\""), msg=j)
   assert_true(j.contains("\"size\":90"), msg=j)
   assert_false(j.contains("file_size"), msg=j)

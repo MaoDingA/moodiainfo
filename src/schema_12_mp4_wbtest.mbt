@@ -297,5 +297,5 @@ async test "1.2 容器级四尺寸：非分片 + 尾部 free → 四个都有值
   assert_false(jc.contains("\"chapters\":[],\"stream_size\""), msg=jc)
   // 1.3：四个尺寸省略键之后只剩容器级 bitrate_mode（本夹具视频 stsz 齐次 cbr、音频 esds 声明 vbr → vbr）
   assert_true(jc.contains("\"chapters\":[],\"bitrate_mode\":\"vbr\"}"), msg=jc)
-  assert_true(jc.has_prefix("{\"schema_version\":\"1.6\","), msg=jc)
+  assert_true(jc.has_prefix("{\"schema_version\":\"1.7\","), msg=jc)
 }

@@ -299,6 +299,8 @@ fn flac_report(
           bitrate_mode: None,
           encoder: None,
           ac3_service_kind: None,
+          mxf_wrapping: None,
+          first_packet_order: None,
         }),
       )
     }

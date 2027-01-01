@@ -25,8 +25,11 @@
 /// CM / ME / VI / HI / D / C / E，7 按 acmod 分 VO（1/0）或 K；E-AC-3 标准帧头无此字段，不给）。
 /// 1.6（加法，缺证省略键）：视频轨 `mpeg2_gop_length`（MPEG-2 图像头扫描：第 1 个 I 到第 2 个 I 之间的图像数，含首 I，
 /// 如 I P×11 I → 12）与 `mpeg2_b_frames`（期间有没有 B 帧）；PS / MXF / GXF 逐 PES / 逐元素 / 逐包有界扫头窗，
-/// 没扫到第 2 个 I、非法 coding_type、场图像、截断 → 不给；裸流只看 512 字节头窗，不给。既有键名与语义一字不变。
-pub let schema_version : String = "1.6"
+/// 没扫到第 2 个 I、非法 coding_type、场图像、截断 → 不给；裸流只看 512 字节头窗，不给。
+/// 1.7（加法，缺证省略键）：视频轨 `stored_width` / `stored_height`（AVC/HEVC 的编码尺寸，只在等于显示尺寸时不写）、
+/// `mxf_wrapping`（MXF 本质封装，按 Essence UL 精确匹配：frame / frame_aes；视频 / 音频轨都可有）、`first_packet_order`
+///（MPEG-PS 每条流首个 PES 包在「不同流首次出现」里的序号，视频 / 音频轨都可有）。既有键名与语义一字不变。
+pub let schema_version : String = "1.7"
 
 ///|
 /// 一个文件的读取结果：容器、文件级的事实、标签、轨道、章节。
@@ -163,6 +166,14 @@ pub(all) struct VideoTrack {
   width : Int32
   /// 编码高度，像素。
   height : Int32
+  /// 1.7（可选，缺证省略键）：AVC/HEVC 的编码尺寸（SPS 裁剪前：AVC 为 (w_mbs+1)*16 × (h_mbs+1)*16·fmo，HEVC 为 pic_width/height_in_luma_samples）；
+  /// 与显示尺寸相同（无裁剪）时不写——对照工具对无裁剪样片也不报 Stored_Width / Height
+  stored_width : Int32?
+  stored_height : Int32?
+  /// 1.7（可选）：MXF 本质封装（按描述符 Essence UL 精确匹配：SMPTE 386M D-10 Picture → "frame"、SMPTE 382M AES3/BWF → "frame_aes"）；其它 UL 不给
+  mxf_wrapping : String?
+  /// 1.7（可选）：MPEG-PS 该流首个 PES 包在「不同 stream_id 首次出现」里的序号（第 0 条新流 0、第 1 条 1）；其它容器不给
+  first_packet_order : Int32?
   /// 帧率。MP4 从采样表算（时间基 / 常见增量）；变帧率的文件这里是常见值。
   frame_rate : Rational?
   /// 位深，位。
@@ -290,6 +301,10 @@ pub(all) struct AudioTrack {
   /// 1.5（可选，缺证省略键）：AC-3 的服务类型（同步帧头 bsmod 3 位按 A/52 表 5.7）：CM / ME / VI / HI / D / C / E，
   /// 7 在 acmod = 1（1/0）时为 VO、acmod ≥ 2 时为 K；acmod = 0（1+1）且 bsmod = 7 不给；E-AC-3 标准帧头无 bsmod，不给
   ac3_service_kind : String?
+  /// 1.7（可选）：MXF 本质封装（与视频轨同口径：frame / frame_aes）
+  mxf_wrapping : String?
+  /// 1.7（可选）：MPEG-PS 该流首个 PES 包在「不同 stream_id 首次出现」里的序号
+  first_packet_order : Int32?
 }
 
 ///|

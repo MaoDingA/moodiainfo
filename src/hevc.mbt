@@ -15,6 +15,9 @@ priv struct HevcInfo {
   /// SPS 显示尺寸（编码尺寸减 conformance window，裁剪单位按色度格式）
   width : Int32
   height : Int32
+  /// SPS 编码尺寸（pic_width / pic_height_in_luma_samples，裁剪前）
+  stored_width : Int32
+  stored_height : Int32
   /// SPS 的 general_profile_idc / general_level_idc / general_tier_flag（false = Main / true = High）与兼容标志 flag[4]
   profile_idc : Int32
   level_idc : Int32
@@ -161,6 +164,8 @@ fn hevc_parse_config(cp : Bytes) -> HevcInfo? {
     bit_depth: bd_luma,
     width: s.width,
     height: s.height,
+    stored_width: s.coded_width,
+    stored_height: s.coded_height,
     profile_idc: s.profile_idc,
     level_idc: s.level_idc,
     tier: s.tier,
@@ -174,6 +179,16 @@ fn hevc_parse_config(cp : Bytes) -> HevcInfo? {
 /// 把 SPS 事实补进 MKV 轨的缺值槽：轨里写了的（PixelWidth / Height、Colour > BitsPerChannel）一律优先；
 /// 帧率、隔行、色彩（原色 / 传递 / 矩阵 / 范围）没有可采信的来源，不补、不猜。
 fn hevc_apply(t : MkvTrack, info : HevcInfo) -> Unit {
+  if t.stored_width is None {
+    let (sw, sh) = vc_stored_dims(
+      info.stored_width,
+      info.stored_height,
+      info.width,
+      info.height,
+    )
+    t.stored_width = sw
+    t.stored_height = sh
+  }
   if t.grade is None {
     t.grade = Some({
       profile: info.profile_idc,

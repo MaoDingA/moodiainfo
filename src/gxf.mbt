@@ -1603,6 +1603,10 @@ fn gxf_report(
           cabac: None,
           forced: None,
           bitrate_mode: None,
+          stored_width: None,
+          stored_height: None,
+          mxf_wrapping: None,
+          first_packet_order: None,
         }),
       )
     } else if gxf_is_audio(t.media_type) {
@@ -1666,6 +1670,8 @@ fn gxf_report(
           bitrate_mode: None,
           encoder: None,
           ac3_service_kind: None,
+          mxf_wrapping: None,
+          first_packet_order: None,
         }),
       )
     } else if gxf_is_timecode(t.media_type) {

@@ -12,6 +12,9 @@ priv struct AvcInfo {
   /// 显示宽 / 高（编码尺寸减去裁剪偏移），像素
   width : Int32
   height : Int32
+  /// 编码宽 / 高（裁剪前：(w_mbs+1)*16 × (h_mbs+1)*16·fmo），像素
+  stored_width : Int32
+  stored_height : Int32
   /// 0 单色 / 1 4:2:0 / 2 4:2:2 / 3 4:4:4
   chroma : Int32
   /// 亮度位深
@@ -509,6 +512,8 @@ fn avc_parse_sps(nal : Bytes) -> AvcInfo? {
   Some({
     width: dw.to_int(),
     height: dh.to_int(),
+    stored_width: width.to_int(),
+    stored_height: height.to_int(),
     chroma,
     bit_depth: bd_luma,
     primaries,
@@ -596,6 +601,8 @@ fn avc_be16(data : Bytes, at : Int32) -> Int64 {
 fn avc_same(a : AvcInfo, b : AvcInfo) -> Bool {
   a.width == b.width &&
   a.height == b.height &&
+  a.stored_width == b.stored_width &&
+  a.stored_height == b.stored_height &&
   a.chroma == b.chroma &&
   a.bit_depth == b.bit_depth &&
   a.primaries == b.primaries &&
@@ -783,6 +790,24 @@ fn avc_parse_config(cp : Bytes) -> AvcInfo? {
 /// 把 SPS 事实补进 MKV 轨的缺值槽：轨里写了的（PixelWidth / Height、Colour > BitsPerChannel、原色 / 传递 /
 /// 矩阵 / Range、FlagInterlaced）一律优先；-2（未定义）和 None 不互相覆盖。
 /// frame_mbs_only_flag=1 是「只含帧」= 逐行，所以 interlaced 填 Some(false)；=0 时可能 MBAFF / PAFF，不猜。
+
+///|
+/// AVC/HEVC 的编码尺寸 → 对外的 stored_width / stored_height：只在编码尺寸 ≠ 显示尺寸（有裁剪）时给；
+/// 对照工具对无裁剪样片也不报 Stored_Width / Stored_Height（扩展语料 18 份 AVC/HEVC 样片仅 1 份有裁剪的报）
+fn vc_stored_dims(
+  stored_width : Int32,
+  stored_height : Int32,
+  width : Int32,
+  height : Int32,
+) -> (Int32?, Int32?) {
+  if stored_width != width || stored_height != height {
+    (Some(stored_width), Some(stored_height))
+  } else {
+    (None, None)
+  }
+}
+
+///|
 fn avc_apply(t : MkvTrack, info : AvcInfo) -> Unit {
   if t.grade is None {
     t.grade = Some({
@@ -794,6 +819,16 @@ fn avc_apply(t : MkvTrack, info : AvcInfo) -> Unit {
       ref_frames: info.ref_frames,
       cabac: info.cabac,
     })
+  }
+  if t.stored_width is None {
+    let (sw, sh) = vc_stored_dims(
+      info.stored_width,
+      info.stored_height,
+      info.width,
+      info.height,
+    )
+    t.stored_width = sw
+    t.stored_height = sh
   }
   if t.width == 0 {
     t.width = info.width

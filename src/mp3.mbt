@@ -765,6 +765,8 @@ fn mp3_report(
             },
             encoder: layout.encoder,
             ac3_service_kind: None,
+            mxf_wrapping: None,
+            first_packet_order: None,
           }),
         )
       }

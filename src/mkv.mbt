@@ -815,6 +815,9 @@ priv struct MkvTrack {
   mut codec_id : String?
   mut width : Int32
   mut height : Int32
+  /// 1.7：SPS 编码尺寸（只在 ≠ 显示尺寸时给；None = 无裁剪 / 未读到）
+  mut stored_width : Int32?
+  mut stored_height : Int32?
   /// FlagInterlaced 规范：0 未指定、1 隔行、2 逐行；缺省或非法为 None。1 → Some(true)、2 → Some(false)。
   mut interlaced : Bool?
   /// SamplingFrequency / OutputSamplingFrequency 的原值（Hz）。
@@ -944,6 +947,8 @@ fn mkv_track_default() -> MkvTrack {
     interlaced_conflict: false,
     payload: None,
     grade: None,
+    stored_width: None,
+    stored_height: None,
   }
 }
 
@@ -3380,6 +3385,9 @@ fn mkv_make_tracks(
           },
           width: t.width,
           height: t.height,
+          // 1.7：SPS 编码尺寸（只在 ≠ 显示尺寸时给）
+          stored_width: t.stored_width,
+          stored_height: t.stored_height,
           // 帧率：轨声明的 DefaultDuration（1e9 / 纳秒，精确有理数）；轨没写时 SPS VUI timing 补；冲突则 None
           frame_rate: t.frame_rate,
           // 位深：Video > Colour > BitsPerChannel 优先，其次 CodecPrivate 里可证的（AV1 配置记录 / H.264 SPS）；都没有 None
@@ -3418,6 +3426,8 @@ fn mkv_make_tracks(
           vbv_buffer_size: None,
           mpeg2_gop_length: None,
           mpeg2_b_frames: None,
+          mxf_wrapping: None,
+          first_packet_order: None,
         }),
       )
     } else if t.track_type == 2 {
@@ -3468,6 +3478,8 @@ fn mkv_make_tracks(
           sbr: None,
           bitrate_mode: None,
           encoder: None,
+          mxf_wrapping: None,
+          first_packet_order: None,
         }),
       )
     } else if t.track_type == 17 {

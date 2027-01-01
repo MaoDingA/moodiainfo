@@ -22,7 +22,8 @@ fn tr_video_keys() -> Array[String] {
     "FrameCount", "ConstantFrameRate", "Rotation", "BitRate", "Duration", "DurationMs",
     "RefFrames", "MatrixDefault", "Default", "AlternateGroup", "StreamSize", "Cabac",
     "Forced", "BitrateMode", "Mpeg2GopTimecode", "Mpeg2FirstGopClosed", "VbvBufferSize",
-    "Mpeg2GopLength", "Mpeg2BFrames",
+    "Mpeg2GopLength", "Mpeg2BFrames", "StoredWidth", "StoredHeight", "MxfWrapping",
+    "FirstPacketOrder",
   ]
 }
 
@@ -33,7 +34,7 @@ fn tr_audio_keys() -> Array[String] {
     "Samples", "BitRate", "Duration", "DurationMs", "Default", "AlternateGroup",
     "StreamSize", "BitrateMode", "Ac3Acmod", "Ac3Lfeon", "Ac3Bsid", "MpegAudioVersion",
     "MpegAudioLayer", "AacProfile", "AacObjectType", "SamplesPerFrame", "BlockAlign",
-    "Sbr", "Encoder", "Ac3ServiceKind",
+    "Sbr", "Encoder", "Ac3ServiceKind", "MxfWrapping", "FirstPacketOrder",
   ]
 }
 

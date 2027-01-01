@@ -29,7 +29,7 @@
 ///     report.to_json_string(),
 ///     content=(
 ///       #|{
-///       #|  "schema_version": "1.6",
+///       #|  "schema_version": "1.7",
 ///       #|  "container": {
 ///       #|    "kind": "isobmff",
 ///       #|    "label": "QuickTime",
@@ -395,6 +395,10 @@ pub extend VideoSampling with ToJson::{to_json}
 ///     vbv_buffer_size: None,
 ///     mpeg2_gop_length: None,
 ///     mpeg2_b_frames: None,
+///     stored_width: None,
+///     stored_height: None,
+///     mxf_wrapping: None,
+///     first_packet_order: None,
 ///   }
 ///   inspect(
 ///     ToJson::to_json(v).stringify(),
@@ -452,7 +456,12 @@ pub impl ToJson for VideoTrack with fn to_json(self) {
     json_opt_i64_key("vbv_buffer_size", self.vbv_buffer_size) +
     // 1.6：MPEG-2 图像头 GOP 长度与 B 帧标志，只在有值时输出
     json_opt_i32_key("mpeg2_gop_length", self.mpeg2_gop_length) +
-    json_opt_bool_key("mpeg2_b_frames", self.mpeg2_b_frames),
+    json_opt_bool_key("mpeg2_b_frames", self.mpeg2_b_frames) +
+    // 1.7：编码尺寸（只在 ≠ 显示尺寸时写）、MXF 封装、PS 首包序，只在有值时输出
+    json_opt_i32_key("stored_width", self.stored_width) +
+    json_opt_i32_key("stored_height", self.stored_height) +
+    json_opt_str_key("mxf_wrapping", self.mxf_wrapping) +
+    json_opt_i32_key("first_packet_order", self.first_packet_order),
   )
 }
 
@@ -497,6 +506,8 @@ pub extend VideoTrack with ToJson::{to_json}
 ///     bitrate_mode: None,
 ///     encoder: None,
 ///     ac3_service_kind: None,
+///     mxf_wrapping: None,
+///     first_packet_order: None,
 ///   }
 ///   inspect(
 ///     ToJson::to_json(a).stringify(),
@@ -550,7 +561,10 @@ pub impl ToJson for AudioTrack with fn to_json(self) {
     json_opt_str_key("bitrate_mode", self.bitrate_mode) +
     json_opt_str_key("encoder", self.encoder) +
     // 1.5：AC-3 的服务类型（bsmod），只在有值时输出
-    json_opt_str_key("ac3_service_kind", self.ac3_service_kind),
+    json_opt_str_key("ac3_service_kind", self.ac3_service_kind) +
+    // 1.7：MXF 封装、PS 首包序，只在有值时输出
+    json_opt_str_key("mxf_wrapping", self.mxf_wrapping) +
+    json_opt_i32_key("first_packet_order", self.first_packet_order),
   )
 }
 

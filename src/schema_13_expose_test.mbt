@@ -33,7 +33,7 @@ async test "1.3 MP4 AAC 显式 SBR 否定：codec_id mp4a-40-2、aac_object_type
   )
   assert_false(j.contains("\"encoder\""), msg=j)
   assert_false(j.contains("\"container_version\""), msg=j)
-  assert_true(j.has_prefix("{\"schema_version\":\"1.6\","), msg=j)
+  assert_true(j.has_prefix("{\"schema_version\":\"1.7\","), msg=j)
   // 没有 esds：asc 不解析成功就不拼、不给 aac_object_type / sbr / samples_per_frame，码率模式也不判
   let r2 = probe_bytes(a4_file(a4_entry(0, 0, b"")))
   guard r2.tracks[0] is Audio(a2) else { fail("应有一条音频轨") }

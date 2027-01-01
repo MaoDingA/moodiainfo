@@ -64,6 +64,10 @@ fn tr_video(
     vbv_buffer_size: None,
     mpeg2_gop_length: None,
     mpeg2_b_frames: None,
+    stored_width: None,
+    stored_height: None,
+    mxf_wrapping: None,
+    first_packet_order: None,
   })
 }
 
@@ -105,6 +109,8 @@ fn tr_audio(
     bitrate_mode: None,
     encoder: None,
     ac3_service_kind: None,
+    mxf_wrapping: None,
+    first_packet_order: None,
   })
 }
 
@@ -688,7 +694,7 @@ test "sp-7）MXF 时间码：drop_frame 全段一致才判；edit_rate 精确；
 }
 
 ///|
-test "sp-8）to_json 契约：schema_version=报告 1.6、spec_version、actual null、passed 布尔" {
+test "sp-8）to_json 契约：schema_version=报告 1.7、spec_version、actual null、passed 布尔" {
   let s = @spec.parse_spec(
     tr_base_spec() +
     ",\"track_counts\":{\"video\":{\"min\":1}},\"video\":{\"width\":{\"min\":1}}}",
@@ -699,7 +705,7 @@ test "sp-8）to_json 契约：schema_version=报告 1.6、spec_version、actual 
     path="p.mov",
   )
   let j = r.to_json_string()
-  assert_true(j.contains("\"schema_version\": \"1.6\""))
+  assert_true(j.contains("\"schema_version\": \"1.7\""))
   assert_true(j.contains("\"spec_version\": \"1.0.0\""))
   assert_true(j.contains("\"spec_id\": \"t\""))
   assert_true(j.contains("\"path\": \"p.mov\""))

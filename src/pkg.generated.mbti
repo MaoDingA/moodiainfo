@@ -61,6 +61,8 @@ pub(all) struct AudioTrack {
   bitrate_mode : String?
   encoder : String?
   ac3_service_kind : String?
+  mxf_wrapping : String?
+  first_packet_order : Int32?
 }
 pub fn AudioTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for AudioTrack
@@ -366,6 +368,10 @@ pub(all) struct VideoTrack {
   bitrate : Int64?
   width : Int32
   height : Int32
+  stored_width : Int32?
+  stored_height : Int32?
+  mxf_wrapping : String?
+  first_packet_order : Int32?
   frame_rate : Rational?
   bit_depth : Int32?
   chroma_subsampling : ChromaFormat?

@@ -339,6 +339,8 @@ fn aiff_report(
             sbr: None,
             encoder: None,
             ac3_service_kind: None,
+            mxf_wrapping: None,
+            first_packet_order: None,
           }),
         )
       }

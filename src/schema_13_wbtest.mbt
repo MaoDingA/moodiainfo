@@ -143,6 +143,10 @@ test "1.3 容器级 bitrate_mode 合成规则" {
     vbv_buffer_size: None,
     mpeg2_gop_length: None,
     mpeg2_b_frames: None,
+    stored_width: None,
+    stored_height: None,
+    mxf_wrapping: None,
+    first_packet_order: None,
   }
   let a : AudioTrack = {
     id: 2,
@@ -175,6 +179,8 @@ test "1.3 容器级 bitrate_mode 合成规则" {
     samples_per_frame: None,
     block_align: None,
     ac3_service_kind: None,
+    mxf_wrapping: None,
+    first_packet_order: None,
   }
   assert_eq(
     report_bitrate_mode([Video({ ..v, bitrate_mode: Some("cbr"), }), Audio(a)]),

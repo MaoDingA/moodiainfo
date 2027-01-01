@@ -865,6 +865,10 @@ fn avi_report(
           vbv_buffer_size: None,
           mpeg2_gop_length: None,
           mpeg2_b_frames: None,
+          stored_width: None,
+          stored_height: None,
+          mxf_wrapping: None,
+          first_packet_order: None,
         }),
       )
     } else if stream.fcc_type == "auds" {
@@ -939,6 +943,8 @@ fn avi_report(
           bitrate_mode: None,
           encoder: None,
           ac3_service_kind: None,
+          mxf_wrapping: None,
+          first_packet_order: None,
         }),
       )
     } else {

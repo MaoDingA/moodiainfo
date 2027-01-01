@@ -441,7 +441,7 @@ fn ps_audio_samples(a : PsAudio, h : Ac3Info) -> Int64? {
 ///|
 /// 回退音轨：id 0xBD / ac3 / 采样率与声道（帧头）；码率 / 播放时长 / 位深留空，不推断；
 /// ps_audio_clock1：帧链完整闭合且终止码后无字节 → 每声道源采样数与源时长（同源：采样数 / 帧头采样率），否则留空
-fn ps_audio_track(a : PsAudio) -> Track {
+fn ps_audio_track(a : PsAudio, layout : PsLayout) -> Track {
   let (sr, ch) = match a.first {
     Some(h) => (Some(h.sample_rate.to_int()), h.channels)
     None => (None, None)
@@ -490,6 +490,8 @@ fn ps_audio_track(a : PsAudio) -> Track {
       None => None
       Some(f) => ac3_service_kind(f.bsmod, f.acmod)
     },
+    // 1.7：PS 音频轨是私有流 1（stream_id 0xBD）里的 AC-3：首包序按 0xBD 计
+    first_packet_order: ps_first_order(layout, 0xBD),
     ac3_lfeon: match a.first {
       None => None
       Some(f) => Some(f.lfe)
@@ -524,6 +526,7 @@ fn ps_audio_track(a : PsAudio) -> Track {
       None
     },
     encoder: None,
+    mxf_wrapping: None,
   })
 }
 

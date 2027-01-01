@@ -491,6 +491,9 @@ priv struct MdiaInfo {
   mut vc_chroma : Int32
   mut vc_width : Int32
   mut vc_height : Int32
+  /// 1.7：SPS 编码尺寸（只在 ≠ 显示尺寸时给；None = 无裁剪 / 未读到）
+  mut vc_stored_width : Int32?
+  mut vc_stored_height : Int32?
   mut vc_vui : Bool
   mut vc_primaries : Int32
   mut vc_transfer : Int32
@@ -791,6 +794,8 @@ fn iso_default_mdia() -> MdiaInfo {
     vc_bit_depth: -1,
     vc_chroma: -1,
     vc_width: 0,
+    vc_stored_width: None,
+    vc_stored_height: None,
     vc_height: 0,
     vc_vui: false,
     vc_primaries: -1,
@@ -3097,6 +3102,15 @@ fn iso_make_track(
             iso_vc_size(info, d).1
           }
         },
+        // 1.7：SPS 编码尺寸（只在 ≠ SPS 显示尺寸时给；与 width / height 同一道描述选择）
+        stored_width: {
+          let d = iso_first_desc_applies(info) && iso_frag_desc_applies(info)
+          iso_vc_stored(info, d).0
+        },
+        stored_height: {
+          let d = iso_first_desc_applies(info) && iso_frag_desc_applies(info)
+          iso_vc_stored(info, d).1
+        },
         frame_rate: if info.timescale > 0 && delta > 0L {
           Rational::make(num=info.timescale.to_int64(), den=delta)
         } else {
@@ -3218,6 +3232,8 @@ fn iso_make_track(
         vbv_buffer_size: None,
         mpeg2_gop_length: None,
         mpeg2_b_frames: None,
+        mxf_wrapping: None,
+        first_packet_order: None,
       })
     }
     // esds 里的 AAC-LC 采样率 / 声道数只在条目固定头没写（0）时补，且只在首条目确实适用时借（stsc + 分片描述选择 + stsd 可信，与视觉轨同口径）；
@@ -3303,6 +3319,8 @@ fn iso_make_track(
         bitrate_mode: iso_audio_bitrate_mode(info),
         encoder: None,
         ac3_service_kind: None,
+        mxf_wrapping: None,
+        first_packet_order: None,
       })
     }
     "tmcd" => {

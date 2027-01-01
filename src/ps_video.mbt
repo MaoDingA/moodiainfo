@@ -591,6 +591,9 @@ fn ps_video_track(v : PsVideo, layout : PsLayout) -> Track {
     bitrate: ps_payload_bitrate_sid(layout, v.sid),
     width: v.width,
     height: v.height,
+    stored_width: None,
+    stored_height: None,
+    mxf_wrapping: None,
     frame_rate: v.frame_rate,
     // 序列扩展里的事实：Simple / Main / High 档的 4:2:0 是 8 位（规范定义）；档位名见 mpeg2_profile_level
     bit_depth: if v.pal > 0 {
@@ -638,6 +641,8 @@ fn ps_video_track(v : PsVideo, layout : PsLayout) -> Track {
     // 1.6：图像头 GOP 长度与 B 帧标志（没收口 / 坏 → None）
     mpeg2_gop_length: v.gop.length(),
     mpeg2_b_frames: v.gop.b_frames(),
+    // 1.7：该流首个 PES 包在「不同 stream_id 首次出现」里的序号
+    first_packet_order: ps_first_order(layout, v.sid),
     alternate_group: None,
     stream_size: None,
     default: None,

@@ -6,7 +6,7 @@
 ```moonbit
 let report = @trace.trace_bytes(bytes)              // 同步纯函数
 let text = @trace.trace_to_text(report)             // 层级缩进 + 十六进制偏移 + 大小 + 字段
-let json = @trace.trace_to_json_string(report)      // 自家 Report 的 schema_version（随库，当前 1.6）
+let json = @trace.trace_to_json_string(report)      // 自家 Report 的 schema_version（随库，当前 1.7）
 let via_reader = @trace.trace_reader(reader)        // 异步：只做读取，解析复用 trace_bytes
 ```
 

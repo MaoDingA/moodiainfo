@@ -133,7 +133,7 @@ async test "FLAC 基本：STREAMINFO + VORBIS_COMMENT（多值、UTF-8、NUL 截
   let tbr = 16L * 8L * 48000L / 144000L
   assert_eq(
     report.to_json_string(indent=0),
-    "{\"schema_version\":\"1.6\",\"container\":{\"kind\":\"flac\",\"label\":\"FLAC\"}," +
+    "{\"schema_version\":\"1.7\",\"container\":{\"kind\":\"flac\",\"label\":\"FLAC\"}," +
     "\"file_size\":\{size},\"duration\":{\"units\":144000,\"timescale\":48000},\"bitrate\":\{br}," +
     "\"profile\":null,\"is_streamable\":null,\"created\":null,\"modified\":null," +
     "\"tags\":[{\"key\":\"vendor\",\"value\":\"libFLAC 1.4.3\"},{\"key\":\"TITLE\",\"value\":\"标题一\"}," +

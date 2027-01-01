@@ -91,6 +91,14 @@ fn iso_parse_entry_vc(
                       info.vc_chroma = a.chroma
                       info.vc_width = a.width
                       info.vc_height = a.height
+                      let (sw, sh) = vc_stored_dims(
+                        a.stored_width,
+                        a.stored_height,
+                        a.width,
+                        a.height,
+                      )
+                      info.vc_stored_width = sw
+                      info.vc_stored_height = sh
                       // 编码档位原值（mp4_facts.mbt 换规范名）
                       info.vc_profile = a.profile_idc
                       info.vc_constraints = a.constraint_flags
@@ -224,6 +232,18 @@ fn iso_parse_entry_fiel(
 
 ///|
 /// 配置盒可证、stsd 可信、首条目确实被样本使用时给 SPS 显示尺寸（条目没写宽高时才用，调用处决定）；冲突 / 损坏 / 没解析到 → (0, 0)。
+
+///|
+/// 配置盒可证、stsd 可信、首条目确实被样本使用时给 SPS 编码尺寸（与显示尺寸相同 → None）；其余 (None, None)。
+fn iso_vc_stored(info : MdiaInfo, desc_ok : Bool) -> (Int32?, Int32?) {
+  if !desc_ok || !iso_stsd_trusted(info) || info.vc_conflict || !info.vc_seen {
+    (None, None)
+  } else {
+    (info.vc_stored_width, info.vc_stored_height)
+  }
+}
+
+///|
 fn iso_vc_size(info : MdiaInfo, desc_ok : Bool) -> (Int32, Int32) {
   if !desc_ok || !iso_stsd_trusted(info) || info.vc_conflict || !info.vc_seen {
     (0, 0)

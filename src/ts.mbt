@@ -1675,6 +1675,15 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
           Some(e) => e.height
           None => 0
         },
+        // 1.7：SPS 编码尺寸（只在 ≠ 显示尺寸时给）
+        stored_width: match s.es {
+          Some(e) => e.stored_width
+          None => None
+        },
+        stored_height: match s.es {
+          Some(e) => e.stored_height
+          None => None
+        },
         // 帧率：SPS VUI timing_info 优先（精确声明），没有就取 PES 呈现时间戳节奏（ts_payload_frame_rate）
         frame_rate: match s.es {
           Some(e) =>
@@ -1744,6 +1753,8 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
         vbv_buffer_size: None,
         mpeg2_gop_length: None,
         mpeg2_b_frames: None,
+        mxf_wrapping: None,
+        first_packet_order: None,
       })
     1 =>
       Track::Audio({
@@ -1856,6 +1867,8 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
           None
         },
         encoder: None,
+        mxf_wrapping: None,
+        first_packet_order: None,
       })
     _ =>
       Track::Data({

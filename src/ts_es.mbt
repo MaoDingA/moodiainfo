@@ -69,6 +69,9 @@ fn mp3_samples_per_frame_i32(version : Int32, layer : Int32) -> Int32? {
 priv struct TsEsFacts {
   width : Int32
   height : Int32
+  /// 1.7 透传（缺证 None）：AVC/HEVC 的 SPS 编码尺寸（只在 ≠ 显示尺寸时给）
+  stored_width : Int32?
+  stored_height : Int32?
   /// -1 = 无；0 单色 / 1 4:2:0 / 2 4:2:2 / 3 4:4:4
   chroma : Int32
   /// -1 = 无
@@ -837,6 +840,18 @@ fn ts_es_find_sps(e : TsEs) -> TsEsFacts? {
           return Some({
             width: info.width,
             height: info.height,
+            stored_width: vc_stored_dims(
+              info.stored_width,
+              info.stored_height,
+              info.width,
+              info.height,
+            ).0,
+            stored_height: vc_stored_dims(
+              info.stored_width,
+              info.stored_height,
+              info.width,
+              info.height,
+            ).1,
             chroma: info.chroma,
             bit_depth: info.bit_depth,
             progressive: match info.frame_only {
@@ -921,6 +936,18 @@ fn ts_es_find_hevc_sps(e : TsEs) -> (TsEsFacts?, Bool) {
           let f : TsEsFacts = {
             width: s.width,
             height: s.height,
+            stored_width: vc_stored_dims(
+              s.coded_width,
+              s.coded_height,
+              s.width,
+              s.height,
+            ).0,
+            stored_height: vc_stored_dims(
+              s.coded_width,
+              s.coded_height,
+              s.width,
+              s.height,
+            ).1,
             chroma: s.chroma,
             bit_depth: s.bit_depth_luma,
             // VUI 的 field_seq_flag = 0 是「编码图像为帧」→ 逐行（ISO/IEC 23008-2 7.3.4.1）
@@ -1084,6 +1111,8 @@ fn ts_es_check_ac3(e : TsEs) -> TsEsFacts?? {
         Some(h1.blocks.to_int64() * ac3_samples_per_block)
       },
       cabac: None,
+      stored_width: None,
+      stored_height: None,
     }),
   )
 }
@@ -1178,6 +1207,8 @@ fn ts_es_check_adts(e : TsEs) -> TsEsFacts?? {
       ac3_frame_len: None,
       ac3_samples_per_frame: None,
       cabac: None,
+      stored_width: None,
+      stored_height: None,
     }),
   )
 }
@@ -1265,6 +1296,8 @@ fn ts_es_check_mpa(e : TsEs, want_version : Int32) -> TsEsFacts?? {
       aac_profile: None,
       samples_per_frame: mp3_samples_per_frame_i32(h1.version, h1.layer),
       cabac: None,
+      stored_width: None,
+      stored_height: None,
     }),
   )
 }
@@ -1320,6 +1353,8 @@ fn ts_es_check_mpeg2(e : TsEs) -> TsEsFacts?? {
       aac_profile: None,
       samples_per_frame: None,
       cabac: None,
+      stored_width: None,
+      stored_height: None,
     }),
   )
 }

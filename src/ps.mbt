@@ -363,6 +363,8 @@ priv struct PsLayout {
   mut bytes : Int64
   mut packs : Int64
   mut packets : Int64
+  /// 1.7：PES stream_id 按首次出现的顺序（文件顺序；每条流只记一次）—— FirstPacketOrder 的依据
+  order_sids : Array[Int32]
   /// pack 头 marker / 填充 / 速率不合规，或 pack 位置上不是 pack 起始码
   mut bad_pack : Int64
   mut bad_sys : Int64
@@ -432,6 +434,7 @@ fn ps_layout_default() -> PsLayout {
     bytes: 0L,
     packs: 0L,
     packets: 0L,
+    order_sids: [],
     bad_pack: 0L,
     bad_sys: 0L,
     bad_psm: 0L,
@@ -923,7 +926,24 @@ async fn ps_ensure(
 ///|
 /// 记一条真实出现且头合法的 PES：有生效映射 → 按流 ID 记类型 / 语言 / 注册（多变留给报告判冲突）；
 /// 映射里被丢的流 ID（禁用 / 扩展）不计；无映射计 unmapped
+
+///|
+/// 1.7：该 stream_id 在「不同流首次出现」里的序号（第 0 条新流 0、第 1 条 1）；没见过 → None。
+/// 语义按语料实证（PS / VOB 两份：视频 0xE0 首包 → 0、私有流 0xBD 的 AC-3 → 1）；同一流连续多包不多占序号。
+fn ps_first_order(layout : PsLayout, sid : Int32) -> Int32? {
+  for i, s in layout.order_sids {
+    if s == sid {
+      return Some(i.to_int())
+    }
+  }
+  None
+}
+
+///|
 fn ps_observe(sid : Int32, layout : PsLayout) -> Unit {
+  if ps_first_order(layout, sid) is None && layout.order_sids.length() < 64 {
+    layout.order_sids.push(sid)
+  }
   if layout.has_map {
     if ps_map_dropped(layout.map, sid) {
       return
@@ -1562,6 +1582,10 @@ fn ps_track(s : PsStream, layout : PsLayout) -> Track? {
         vbv_buffer_size: None,
         mpeg2_gop_length: None,
         mpeg2_b_frames: None,
+        stored_width: None,
+        stored_height: None,
+        mxf_wrapping: None,
+        first_packet_order: None,
       }),
     )
   } else {
@@ -1598,6 +1622,8 @@ fn ps_track(s : PsStream, layout : PsLayout) -> Track? {
         bitrate_mode: None,
         encoder: None,
         ac3_service_kind: None,
+        mxf_wrapping: None,
+        first_packet_order: None,
       }),
     )
   }
@@ -1769,7 +1795,7 @@ fn ps_report(
   // 无 PSM 的 0xBD AC-3 帧链——走包结束后结算（链闭合 + ≥ 2 帧 + 走包完整）才追加一条音轨
   ps_audio_finish(layout)
   if ps_audio_ready(layout) {
-    tracks.push(ps_audio_track(layout.audio))
+    tracks.push(ps_audio_track(layout.audio, layout))
   }
   // 诊断：见过无映射的视频 / 0xBD PES 就记依据或拒绝原因（在扫描说明之前）；见过 PSM（含迟到）就不记——回退本就不生效
   if !layout.psm_seen {

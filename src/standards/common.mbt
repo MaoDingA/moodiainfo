@@ -615,6 +615,19 @@ fn std_nf_video(v : @moodiainfo.VideoTrack) -> StdNewFacts {
     v.mpeg2_gop_length.bind(fn(x) { Some(x.to_int64()) }),
   )
   f.add_bool(label="MPEG-2 B frames present", v.mpeg2_b_frames)
+  f.add_i64(
+    label="stored width (coded, before cropping)",
+    v.stored_width.bind(fn(x) { Some(x.to_int64()) }),
+  )
+  f.add_i64(
+    label="stored height (coded, before cropping)",
+    v.stored_height.bind(fn(x) { Some(x.to_int64()) }),
+  )
+  f.add_str(label="MXF essence wrapping", v.mxf_wrapping)
+  f.add_i64(
+    label="first packet order (MPEG-PS)",
+    v.first_packet_order.bind(fn(x) { Some(x.to_int64()) }),
+  )
   f.add_bool(label="CABAC", v.cabac)
   f
 }
@@ -660,5 +673,10 @@ fn std_nf_audio(a : @moodiainfo.AudioTrack) -> StdNewFacts {
   )
   f.add_str(label="encoder", a.encoder)
   f.add_str(label="AC-3 service kind", a.ac3_service_kind)
+  f.add_str(label="MXF essence wrapping", a.mxf_wrapping)
+  f.add_i64(
+    label="first packet order (MPEG-PS)",
+    a.first_packet_order.bind(fn(x) { Some(x.to_int64()) }),
+  )
   f
 }

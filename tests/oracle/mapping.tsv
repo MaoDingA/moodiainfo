@@ -208,7 +208,7 @@ video	Video	Duration_String2	-	text	longtail	out_of_scope	Duration 的显示版�
 video	Video	Duration_String3	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
 video	Video	Duration_String4	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
 video	Video	Duration_String5	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
-video	Video	FirstPacketOrder	-	text	longtail	pending	交织里首包顺序统计；解析器未统计
+video	Video	FirstPacketOrder	track.first_packet_order	int	longtail	map	MPEG-PS：该流首个 PES 包在「不同 stream_id 首次出现」里的序号（第 0 条新流 0、第 1 条 1，同流连续多包不多占）；只做 PS / VOB
 video	Video	Forced	-	text	longtail	map	轨道的默认 / 强制标志（Matroska FlagDefault / FlagForced、ISO BMFF tkhd flags）；Report 无 default / forced 字段（与 Audio.Default 同一写法）
 video	Video	Format_Commercial	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
 video	Video	Format_Settings_BVOP	track.mpeg2_b_frames	yes_no	longtail	map	MPEG-2 图像头扫描：第 1 个 I 到第 2 个 I 之间有没有 B 帧（picture_coding_type = 3）；只认帧图像；PS / MXF / GXF 逐 PES / 逐元素 / 逐包有界扫头窗，没收口 / 非法 / 截断不给
@@ -216,7 +216,7 @@ video	Video	Format_Settings_BVOP_String	-	text	longtail	out_of_scope	Format_Sett
 video	Video	Format_Settings_GOP	track.mpeg2_gop_length	mpeg2_gop_text	longtail	map	MPEG-2 图像头扫描：第 1 个 I 到第 2 个 I 之间的图像数（含首 I）→ "N=n"；只在无 B 帧时给（有 B 帧的 "M=…, N=…" 写法无样片可核，不臆造）
 video	Video	Format_Settings_Matrix	track.matrix_default	matrix_default_text	longtail	map	MPEG-2 序列头两个量化矩阵装载标志都为 0 → Default，任一装载 → Custom；裸流 / GXF / MXF 已读（GXF、MXF 两份与对照工具一致）；MPEG-PS 的序列头 +11 字节未读 → 记漏报，后续源码批补
 video	Video	Format_Settings_Matrix_String	-	text	longtail	out_of_scope	Format_Settings_Matrix 的显示版（同一事实，Format_Settings_Matrix 行进分母）
-video	Video	Format_Settings_Wrapping	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
+video	Video	Format_Settings_Wrapping	track.mxf_wrapping	mxf_wrapping_text	longtail	map	MXF 描述符 Essence UL 精确匹配：SMPTE 386M D-10 Picture → Frame；其它 UL（含 clip）无样片不给
 video	Video	Format_String	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
 video	Video	FrameRate_String	-	text	longtail	out_of_scope	FrameRate 的显示版（同一事实，FrameRate 行进分母）
 video	Video	Gop_OpenClosed	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
@@ -229,8 +229,8 @@ video	Video	InternetMediaType	-	text	longtail	out_of_scope	MediaInfo 的名字�
 video	Video	MenuID	-	text	longtail	pending	MPEG-PS 的 DVD 复用模式与菜单关联；解析器未读
 video	Video	ScanType_String	-	text	longtail	out_of_scope	ScanType 的显示版（同一事实，ScanType 行进分母）
 video	Video	Standard	-	text	longtail	out_of_scope	由尺寸与帧率推出的制式名（Width / Height / FrameRate 行进分母），同一事实不重复计
-video	Video	Stored_Height	-	text	longtail	pending	GXF 媒体描述里的存储尺寸；Report 未外露
-video	Video	Stored_Width	-	text	longtail	pending	GXF 媒体描述里的存储尺寸；Report 未外露
+video	Video	Stored_Height	track.stored_height	int	longtail	map	AVC/HEVC 的 SPS 编码高度（裁剪前）；与显示高度相同（无裁剪）时不给
+video	Video	Stored_Width	track.stored_width	int	longtail	map	AVC/HEVC 的 SPS 编码宽度（裁剪前）；与显示宽度相同（无裁剪）时不给
 video	Video	StreamCount	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
 video	Video	StreamKind	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
 video	Video	StreamKindID	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
@@ -298,12 +298,12 @@ audio	Audio	Duration_String2	-	text	longtail	out_of_scope	Duration 的显示版�
 audio	Audio	Duration_String3	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
 audio	Audio	Duration_String5	-	text	longtail	out_of_scope	Duration 的显示版（同一事实，Duration 行进分母）
 audio	Audio	Encoded_Library	-	text	longtail	map	音频流自带的编码器字串（Matroska 轨元数据 / 编码器私有段）；与 General / Video 的 Encoded_Library 同一写法
-audio	Audio	FirstPacketOrder	-	text	longtail	pending	交织里首包顺序统计；解析器未统计
+audio	Audio	FirstPacketOrder	track.first_packet_order	int	longtail	map	MPEG-PS：该流首个 PES 包在「不同 stream_id 首次出现」里的序号（PS 音频轨 = 私有流 1 / 0xBD）；只做 PS / VOB
 audio	Audio	Forced	-	text	longtail	map	轨道的强制标志（Matroska FlagForced、ISO BMFF tkhd flags）；Report 无 forced 字段（与 Audio.Default 同一写法）
 audio	Audio	Format_Commercial	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
 audio	Audio	Format_Commercial_IfAny	-	text	longtail	map	与视频轨同名行同一写法（商业名表按 codec 可查，Report 不出）
 audio	Audio	Format_Profile	track.mp3_layer	mp3_layer_text	longtail	map	MPEG 音频的层：1 / 2 / 3 → Layer 1 / Layer 2 / Layer 3；PCM 的 Float、AAC 的版本写法我方无对应字段 → 记漏报
-audio	Audio	Format_Settings_Wrapping	-	text	longtail	pending	MXF 本质数据的包封装方式（Frame (AES)）；解析器未外露
+audio	Audio	Format_Settings_Wrapping	track.mxf_wrapping	mxf_wrapping_text	longtail	map	MXF 描述符 Essence UL 精确匹配：SMPTE 382M AES3 / BWF PCM → Frame (AES)；其它 UL（含 clip）无样片不给
 audio	Audio	Format_String	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
 audio	Audio	Format_Version	track.mp3_version	mp3_version_text	longtail	map	MPEG 音频版本归一值 1 / 2 / 25 → 1 / 2 / 2.5（不是帧头 2 位原值）；AAC 的版本 4 不硬凑 → 记漏报
 audio	Audio	FrameRate_Den	track.frame_duration	rational_den	longtail	map	同上

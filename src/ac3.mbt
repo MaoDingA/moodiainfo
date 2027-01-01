@@ -906,6 +906,8 @@ fn ac3_report(
           None
         },
         encoder: None,
+        mxf_wrapping: None,
+        first_packet_order: None,
       }),
     )
   }

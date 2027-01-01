@@ -17,7 +17,7 @@ JPEG 2000 同时认 JP2 签名盒（`00 00 00 0C 6A 50 20 20 0D 0A 87 0A`）与�
 裸 TrueHD（`.thd`）的采样率与声道数取 major sync（ratebits；主呈现 5 位声道图按组求和）；Matroska 内的 TrueHD 走容器元数据。
 IVF 的视频轨码率按文件大小（含 32 字节文件头与各帧的 12 字节帧头）折算，对照工具按去帧头的流字节数报，两者相差帧头开销；ASF 的音频轨码率取 WAVEFORMATEX 声明的平均字节率（WAV / BWF 的轨码率仍按实际数据载荷算）。
 
-报告结构是 Schema 1.6（`schema/report.schema.json`，`schema_version = "1.6"`；1.0 冻结，1.1–1.6 **只新增可选键**（`T?`、缺证省略键、进 `properties` 不进 `required`），消费方按「未知键忽略」即兼容；**值变化**：GXF 时间码轨 `kind` 自 1.4 起为 `timecode`，此前 `data`）：含 `is_streamable`（moov 在 mdat 前）、文件与各轨的 `created` / `modified`（Unix 秒）、容器 `profile`、视频轨的 `profile` / `level` / `tier`，以及视频轨 `color`（H.273 四元组：primaries / transfer / matrix / range）；取不到的键缺省 null。1.1–1.4 新增的可选键按版次：1.1 的 `ref_frames` / `matrix_default` / `stream_size` 等；1.2 的 ISO BMFF 容器层（轨 `default` / `alternate_group` / `stream_size`，Report 的 `header_size` / `data_size` / `footer_size` / `stream_size`）；1.3 的码流层与 Matroska（`aac_object_type` / `sbr` / `bitrate_mode` / `encoder` / `cabac` / `forced` / `container_version`）；1.4 的 MPEG-2 首 GOP（`mpeg2_gop_timecode` / `mpeg2_first_gop_closed`）；1.5 的 MPEG-1/2 `vbv_buffer_size`（VBV 缓冲区字节数）与 AC-3 `ac3_service_kind`（bsmod 服务类型）；1.6 的 MPEG-2 `mpeg2_gop_length` / `mpeg2_b_frames`（图像头扫描的 GOP 长度与 B 帧标志）。变更日志见 `CHANGELOG.md`。
+报告结构是 Schema 1.7（`schema/report.schema.json`，`schema_version = "1.7"`；1.0 冻结，1.1–1.7 **只新增可选键**（`T?`、缺证省略键、进 `properties` 不进 `required`），消费方按「未知键忽略」即兼容；**值变化**：GXF 时间码轨 `kind` 自 1.4 起为 `timecode`，此前 `data`）：含 `is_streamable`（moov 在 mdat 前）、文件与各轨的 `created` / `modified`（Unix 秒）、容器 `profile`、视频轨的 `profile` / `level` / `tier`，以及视频轨 `color`（H.273 四元组：primaries / transfer / matrix / range）；取不到的键缺省 null。1.1–1.4 新增的可选键按版次：1.1 的 `ref_frames` / `matrix_default` / `stream_size` 等；1.2 的 ISO BMFF 容器层（轨 `default` / `alternate_group` / `stream_size`，Report 的 `header_size` / `data_size` / `footer_size` / `stream_size`）；1.3 的码流层与 Matroska（`aac_object_type` / `sbr` / `bitrate_mode` / `encoder` / `cabac` / `forced` / `container_version`）；1.4 的 MPEG-2 首 GOP（`mpeg2_gop_timecode` / `mpeg2_first_gop_closed`）；1.5 的 MPEG-1/2 `vbv_buffer_size`（VBV 缓冲区字节数）与 AC-3 `ac3_service_kind`（bsmod 服务类型）；1.6 的 MPEG-2 `mpeg2_gop_length` / `mpeg2_b_frames`（图像头扫描的 GOP 长度与 B 帧标志）；1.7 的 AVC/HEVC `stored_width` / `stored_height`（编码尺寸，仅裁剪时）、MXF `mxf_wrapping`、MPEG-PS `first_packet_order`。变更日志见 `CHANGELOG.md`。
 
 ## 子包
 
@@ -58,7 +58,7 @@ IVF 的视频轨码率按文件大小（含 32 字节文件头与各帧的 12 �
 | 选项 | 做什么 |
 |---|---|
 | `<文件>...` | 逐个打印中文媒体报告 |
-| `--json <文件>` | 只输出 JSON 报告（Schema 1.6） |
+| `--json <文件>` | 只输出 JSON 报告（Schema 1.7） |
 | `--Output=JSON\|CSV\|HTML\|XML` | 对应格式的报告 |
 | `--Inform=<字段清单>` / `--Full` | 字段清单 / 全字段 |
 | `--Language=<en\|zh>` / `--ParseSpeed` | 显示语言 / 解析速度档（兼容常见工具的开关名） |
@@ -79,7 +79,7 @@ IVF 的视频轨码率按文件大小（含 32 字节文件头与各帧的 12 �
 
 ## 对照与边界
 
-`tests/oracle/` 下有一套逐字段对照工装（基线版本 26.12，字段名只出现在该目录、不进公开 API，说明见 `tests/oracle/README.md`）。默认 14 份语料核心表 533/546、长尾 177/363，扩展 37 份语料核心表 786/861、长尾 231/687（相等 ÷ 可验证，只算映射表里 map / pending 的行；0 格变差逐批推进）。按对照工具 26.12 官方 **1825 个参数条目**逐条计（按（流类型, 参数名）数）：等值对齐 **67**、有差异已登记 **17**、缺证或待接 **105**、无样本未验证 **5**、无规则或按设计不比对 **1631**（其中语料出现但未登记 **0**；五类之和 1825 = 被规则覆盖 263 + 没规则 1562；映射规则 385 = map 192 + pending 30 + out_of_scope 163）。有意差异登记在 `tests/oracle/KNOWN_DIFFERENCES.md`，取不到的事实一律留空、不补默认值、不猜。
+`tests/oracle/` 下有一套逐字段对照工装（基线版本 26.12，字段名只出现在该目录、不进公开 API，说明见 `tests/oracle/README.md`）。默认 14 份语料核心表 533/546、长尾 177/363，扩展 37 份语料核心表 786/861、长尾 239/687（相等 ÷ 可验证，只算映射表里 map / pending 的行；0 格变差逐批推进）。按对照工具 26.12 官方 **1825 个参数条目**逐条计（按（流类型, 参数名）数）：等值对齐 **73**、有差异已登记 **17**、缺证或待接 **99**、无样本未验证 **5**、无规则或按设计不比对 **1631**（其中语料出现但未登记 **0**；五类之和 1825 = 被规则覆盖 263 + 没规则 1562；映射规则 385 = map 198 + pending 24 + out_of_scope 163）。有意差异登记在 `tests/oracle/KNOWN_DIFFERENCES.md`，取不到的事实一律留空、不补默认值、不猜。
 
 ## 许可证
 

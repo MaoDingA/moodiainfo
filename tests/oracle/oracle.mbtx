@@ -2239,6 +2239,15 @@ fn convert_ours(
       _ => ConvNone
     }
   }
+  if convert == "mxf_wrapping_text" {
+    // MXF 本质封装的显示名：frame → Frame、frame_aes → Frame (AES)；其它写法原样
+    let s = py_str(v)
+    return match s {
+      "frame" => ConvText("Frame")
+      "frame_aes" => ConvText("Frame (AES)")
+      _ => ConvText(s)
+    }
+  }
   if convert == "mpeg2_gop_text" {
     // MPEG-2 图像头 GOP 长度 → "N=n"；只在同一轨的 B 帧标志为 false 时给（有 B 帧的 "M=…, N=…" 写法无样片可核，不臆造）
     guard jint(Some(v)) is Some(n) else { return ConvNone }

@@ -196,6 +196,32 @@ let mxf_ul_frame_layout : Bytes = b"\x06\x0E\x2B\x34\x01\x01\x01\x01\x04\x01\x03
 let mxf_ul_sample_rate : Bytes = b"\x06\x0E\x2B\x34\x01\x01\x01\x01\x04\x06\x01\x01\x00\x00\x00\x00" // 30.01 Sample Rate（10603；行 8473、G.2.2 行 9379–9396）
 
 ///|
+
+///|
+/// 1.7：MXF 本质封装，按描述符的 Essence UL **精确匹配**本语料逐字节证实的两条（SMPTE 386M D-10 Picture 的帧封装
+/// 06 0E 2B 34 04 01 01 02 0D 01 03 01 02 04 60 01 → "frame"；SMPTE 382M AES3 / BWF PCM 的帧封装
+/// 06 0E 2B 34 04 01 01 01 0D 01 03 01 02 06 03 00 → "frame_aes"）。clip 封装与其它 UL 无样片可核 → 不给（不按字节位臆造通配）。
+let mxf_ul_essence_d10_frame : Bytes = b"\x06\x0E\x2B\x34\x04\x01\x01\x02\x0D\x01\x03\x01\x02\x04\x60\x01"
+
+///|
+let mxf_ul_essence_aes3_frame : Bytes = b"\x06\x0E\x2B\x34\x04\x01\x01\x01\x0D\x01\x03\x01\x02\x06\x03\x00"
+
+///|
+fn mxf_wrapping_of(essence_ul : Bytes?) -> String? {
+  let u = match essence_ul {
+    None => return None
+    Some(v) => v
+  }
+  if u == mxf_ul_essence_d10_frame {
+    Some("frame")
+  } else if u == mxf_ul_essence_aes3_frame {
+    Some("frame_aes")
+  } else {
+    None
+  }
+}
+
+///|
 let mxf_ul_picture_coding : Bytes = b"\x06\x0E\x2B\x34\x01\x01\x01\x02\x04\x01\x06\x01\x00\x00\x00\x00" // 32.01 Picture Essence Coding（10609；行 8747）
 
 ///|
@@ -3842,12 +3868,17 @@ fn mxf_report(
                         layout,
                         tr.track_number,
                       ).1,
+                      // 1.7：本质封装（描述符 Essence UL 精确匹配：D-10 Picture → frame）
+                      mxf_wrapping: mxf_wrapping_of(desc.essence_ul),
                       alternate_group: None,
                       stream_size: None,
                       default: None,
                       cabac: None,
                       forced: None,
                       bitrate_mode: None,
+                      stored_width: None,
+                      stored_height: None,
+                      first_packet_order: None,
                     }),
                   )
                   longest = mxf_longest_of(longest, duration)
@@ -3908,6 +3939,8 @@ fn mxf_report(
             alternate_group: None,
             // 1.3：本质容器该轨 GC 元素载荷字节（与码率同一来源）
             stream_size: mxf_essence_payload_bytes(layout, tr.track_number),
+            // 1.7：本质封装（描述符 Essence UL 精确匹配：AES3 / BWF PCM → frame_aes）
+            mxf_wrapping: mxf_wrapping_of(desc.essence_ul),
             aac_object_type: None,
             sbr: None,
             // 1.3：PCM 且采样数可算（整除）→ 块对齐恒定 → 恒定码率；其它不判
@@ -3926,6 +3959,7 @@ fn mxf_report(
             },
             encoder: None,
             ac3_service_kind: None,
+            first_packet_order: None,
           }),
         )
         longest = mxf_longest_of(longest, duration)

@@ -326,6 +326,9 @@ priv struct FlvFacts {
   mut video_codec : String?
   mut video_id : String?
   mut vwidth : Int32
+  /// 1.7：SPS 编码尺寸（只在 ≠ 显示尺寸时给）
+  mut vstored_width : Int32?
+  mut vstored_height : Int32?
   mut vheight : Int32
   mut vbit_depth : Int32?
   mut vchroma : ChromaFormat?
@@ -380,6 +383,14 @@ fn flv_video_facts(facts : FlvFacts, d : Bytes) -> Unit {
         Some(h) => {
           facts.vwidth = h.width
           facts.vheight = h.height
+          let (sw, sh) = vc_stored_dims(
+            h.stored_width,
+            h.stored_height,
+            h.width,
+            h.height,
+          )
+          facts.vstored_width = sw
+          facts.vstored_height = sh
           facts.vbit_depth = Some(h.bit_depth)
           facts.vchroma = cf_chroma(h.chroma)
         }
@@ -425,6 +436,14 @@ fn flv_video_facts(facts : FlvFacts, d : Bytes) -> Unit {
         Some(a) => {
           facts.vwidth = a.width
           facts.vheight = a.height
+          let (sw, sh) = vc_stored_dims(
+            a.stored_width,
+            a.stored_height,
+            a.width,
+            a.height,
+          )
+          facts.vstored_width = sw
+          facts.vstored_height = sh
           facts.vbit_depth = Some(a.bit_depth)
           facts.vchroma = cf_chroma(a.chroma)
           // 序列头没写 / 不可知的分量在解析器里是 -1：这里按 None 接线（与 ISO / MKV 的 colr 口径一致），不把 -1 当值
@@ -442,6 +461,14 @@ fn flv_video_facts(facts : FlvFacts, d : Bytes) -> Unit {
         Some(h) => {
           facts.vwidth = h.width
           facts.vheight = h.height
+          let (sw, sh) = vc_stored_dims(
+            h.stored_width,
+            h.stored_height,
+            h.width,
+            h.height,
+          )
+          facts.vstored_width = sw
+          facts.vstored_height = sh
           facts.vbit_depth = Some(h.bit_depth)
           facts.vchroma = cf_chroma(h.chroma)
         }
@@ -630,6 +657,8 @@ async fn flv_make_report(
     video_codec: None,
     video_id: None,
     vwidth: 0,
+    vstored_width: None,
+    vstored_height: None,
     vheight: 0,
     vbit_depth: None,
     vchroma: None,
@@ -786,6 +815,9 @@ async fn flv_make_report(
       Video({
         ..v,
         sampling: flv_video_sampling(vstats, frame_rate~, complete~),
+        // 1.7：SPS 编码尺寸（只在 ≠ 显示尺寸时给）
+        stored_width: facts.vstored_width,
+        stored_height: facts.vstored_height,
       }),
     )
   }

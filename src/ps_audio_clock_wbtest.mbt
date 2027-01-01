@@ -47,7 +47,7 @@ test "ps_audio_clock 白盒·ps_audio_track 的计时归属：clock 假 → samp
   a.first = Some(h)
   a.sub = 0x80
   a.frames = 63L
-  guard ps_audio_track(a)
+  guard ps_audio_track(a, ps_layout_default())
     is Track::Audio(
       {
         samples,
@@ -66,7 +66,7 @@ test "ps_audio_clock 白盒·ps_audio_track 的计时归属：clock 假 → samp
   assert_eq(duration, None)
   assert_eq((sample_rate, channels), (Some(48000), Some(2)))
   a.clock = true
-  guard ps_audio_track(a)
+  guard ps_audio_track(a, ps_layout_default())
     is Track::Audio({ samples, duration, playback_duration, bitrate, .. }) else {
     fail("应是音频轨")
   }

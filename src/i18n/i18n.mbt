@@ -146,6 +146,10 @@ pub fn field_label(locale : Locale, key : String) -> String? {
     "VbvBufferSize" => Some("VBV buffer size")
     "Mpeg2GopLength" => Some("MPEG-2 GOP length")
     "Mpeg2BFrames" => Some("MPEG-2 B frames")
+    "StoredWidth" => Some("Stored width")
+    "StoredHeight" => Some("Stored height")
+    "MxfWrapping" => Some("MXF essence wrapping")
+    "FirstPacketOrder" => Some("First packet order")
     "Ac3Acmod" => Some("AC-3 acmod")
     "Ac3Lfeon" => Some("AC-3 lfeon")
     "Ac3Bsid" => Some("AC-3 bsid")
@@ -233,6 +237,10 @@ pub fn field_label(locale : Locale, key : String) -> String? {
     "VbvBufferSize" => Some("VBV 缓冲区大小")
     "Mpeg2GopLength" => Some("MPEG-2 GOP 长度")
     "Mpeg2BFrames" => Some("MPEG-2 B 帧")
+    "StoredWidth" => Some("编码宽度")
+    "StoredHeight" => Some("编码高度")
+    "MxfWrapping" => Some("MXF 本质封装")
+    "FirstPacketOrder" => Some("首包顺序")
     "Ac3Acmod" => Some("AC-3 声道模式码")
     "Ac3Lfeon" => Some("AC-3 低频效应")
     "Ac3Bsid" => Some("AC-3 流标识")
@@ -281,8 +289,9 @@ pub fn supported_field_keys() -> Array[String] {
     "Timescale", "FrameDuration", "Index", "Start", "End", "StartMs", "EndMs", "ContainerVersion",
     "HeaderSize", "DataSize", "FooterSize", "StreamSize", "BitrateMode", "RefFrames",
     "MatrixDefault", "Default", "AlternateGroup", "Cabac", "Forced", "Mpeg2GopTimecode",
-    "Mpeg2FirstGopClosed", "VbvBufferSize", "Mpeg2GopLength", "Mpeg2BFrames", "Ac3Acmod",
-    "Ac3Lfeon", "Ac3Bsid", "MpegAudioVersion", "MpegAudioLayer", "AacProfile", "AacObjectType",
-    "SamplesPerFrame", "BlockAlign", "Sbr", "Encoder", "Ac3ServiceKind",
+    "Mpeg2FirstGopClosed", "VbvBufferSize", "Mpeg2GopLength", "Mpeg2BFrames", "StoredWidth",
+    "StoredHeight", "MxfWrapping", "FirstPacketOrder", "Ac3Acmod", "Ac3Lfeon", "Ac3Bsid",
+    "MpegAudioVersion", "MpegAudioLayer", "AacProfile", "AacObjectType", "SamplesPerFrame",
+    "BlockAlign", "Sbr", "Encoder", "Ac3ServiceKind",
   ]
 }
