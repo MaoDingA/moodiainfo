@@ -89,7 +89,7 @@ container	General	extra.OverallBitRate_Precision_Min	-	text	longtail	out_of_scop
 container	*	@type	track.kind	text_map:track_kind	core	map	轨道类型：Video→video、Audio→audio、Text→subtitle、Other(Time code)→timecode、Menu→chapter；一条规则管所有轨，不按流类型再写一条
 container	*	StreamOrder	-	int	longtail	out_of_scope	数组顺序就是顺序，不是文件里的事实；七个流类型里都有 StreamOrder，这一条全覆盖，不按流类型再写
 container	Other	Type	track.kind	text_map:tc_type	core	map	MI 的 "Time code" → 我们的 timecode
-container	Other	Format	track.codec	text_map:timecode_codec	core	map	QuickTime TC ↔ tmcd；显式 codec 优先；可靠 ISO tmcd 轨（isobmff ∧ kind=timecode ∧ codec_id=tmcd）且 codec 为 null 时由 compare_row 窄门临时接 codec_id，非 ISO / data 轨 / 非 tmcd 不接
+container	Other	Format	track.codec	text_map:timecode_codec	core	map	QuickTime TC ↔ tmcd；GXF 时间码轨 ↔ 我方 codec=timecode（MI 写 SMPTE TC）；显式 codec 优先；可靠 ISO tmcd 轨（isobmff ∧ kind=timecode ∧ codec_id=tmcd）且 codec 为 null 时由 compare_row 窄门临时接 codec_id，非 ISO / data 轨 / 非 tmcd 不接
 container	Other	ID	track.id	track_id_role	core	map	轨道号；MXF 时间码轨对照工具写成「轨 ID-包角色」（1-Material / 1-Source），我方 id 只放数字、角色在 track.mxf.package_role，按同一事实拼接；没有包角色的轨只写 ID
 container	Other	Duration	track.duration	duration_ms	core	map	毫秒
 container	Other	FrameRate	track.frame_rate	fps	core	map	帧率 = timescale / frame_duration，按 MI 的三位小数比；显式 frame_rate 优先；可靠 ISO tmcd 轨（isobmff ∧ kind=timecode ∧ codec_id=tmcd）缺显式值时由 compare_row 窄门临时接 timescale 走 tc_rational（与 FrameRate_Num 同源），非 ISO / 非 tmcd 不接
@@ -104,7 +104,7 @@ container	Other	Default	-	text	longtail	map	tkhd 的默认标记，暂无字段
 container	Other	extra.Encoded_Date	track.created	unix_date_utc	core	map	时间码轨 tkhd 的 creation_time（1904 纪元换 Unix 秒，原值 0 视为未写）
 container	Other	extra.Tagged_Date	track.modified	unix_date_utc	core	map	时间码轨 tkhd 的 modification_time（1904 纪元换 Unix 秒，原值 0 视为未写）
 container	Other	@typeorder	-	text	longtail	out_of_scope	MediaInfo 的轨序号 / 轨类型名，结构信息，不是文件里的事实
-container	Other	CodecID	track.codec_id	text	core	map	GXF 媒体类型号；我方写成 media_type N，MediaInfo 只写 N（见 KNOWN_DIFFERENCES）
+container	Other	CodecID	track.codec_id	codec_id_dec	core	map	GXF 媒体类型号：我方写成 media_type N / media_type 0xNN，对照工具只写十进制 N（codec_id_dec 去前缀；MXF 的时间码 Data Definition UL 与其它原样）
 container	Other	Count	-	text	longtail	out_of_scope	与 FrameCount 是同一事实（FrameCount 行进分母），不重复计
 container	Other	Format_Commercial	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
 container	Other	Format_String	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
@@ -117,7 +117,7 @@ container	Other	StreamKind_String	-	text	longtail	out_of_scope	StreamKind 的显
 container	Other	TimeCode_DropFrame	-	text	longtail	map	时间码丢帧标志；Report 无对应字段
 container	Other	TimeCode_Settings	track.mxf.package_role	text_map:mxf_package_role	longtail	map	MXF 时间码轨所在包的角色（Material / Source Package）；我方 track.mxf.package_role 出 material / source
 container	Other	TimeCode_Stripped_String	-	text	longtail	out_of_scope	TimeCode_Stripped 的显示版（TimeCode_Stripped 行进分母）
-container	Other	Title	track.title	text	longtail	map	GXF UMF 时间码轨媒体名（我方 kind=data、codec=timecode）
+container	Other	Title	track.title	text	longtail	map	GXF UMF 时间码轨媒体名（我方 kind=timecode、codec=timecode）
 container	Menu	Delay	-	text	longtail	pending	MPEG-TS 的 DVB SDT 服务描述（Service01 等）；解析器未读 SDT
 container	Menu	List_StreamKind	-	text	longtail	pending	MPEG-TS 的 DVB SDT 服务描述（Service01 等）；解析器未读 SDT
 container	Menu	List_StreamPos	-	text	longtail	pending	MPEG-TS 的 DVB SDT 服务描述（Service01 等）；解析器未读 SDT
@@ -220,7 +220,7 @@ video	Video	Format_Settings_Wrapping	-	text	longtail	pending	MPEG-2 序列头 / 
 video	Video	Format_String	-	text	longtail	out_of_scope	MediaInfo 的名字表 / 由轨字段汇总的列表，不是文件里的事实
 video	Video	FrameRate_String	-	text	longtail	out_of_scope	FrameRate 的显示版（同一事实，FrameRate 行进分母）
 video	Video	Gop_OpenClosed	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
-video	Video	Gop_OpenClosed_FirstFrame	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
+video	Video	Gop_OpenClosed_FirstFrame	track.mpeg2_first_gop_closed	text_map:closed_open	longtail	map	首个 GOP 头的 closed_gop_flag（Closed ↔ True、Open ↔ False）；没有 GOP 头 → 我方省略键 → missing。末 GOP 不做
 video	Video	Gop_OpenClosed_FirstFrame_String	-	text	longtail	out_of_scope	Gop_OpenClosed_FirstFrame 的显示版（同一事实，Gop_OpenClosed_FirstFrame 行进分母）
 video	Video	Gop_OpenClosed_String	-	text	longtail	out_of_scope	Gop_OpenClosed 的显示版（同一事实，Gop_OpenClosed 行进分母）
 video	Video	Height_String	-	text	longtail	out_of_scope	Height 的显示版（同一事实，Height 行进分母）
@@ -243,7 +243,7 @@ video	Video	StreamSize_String3	-	text	longtail	out_of_scope	StreamSize 的显示
 video	Video	StreamSize_String4	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
 video	Video	StreamSize_String5	-	text	longtail	out_of_scope	StreamSize 的显示版（同一事实，StreamSize 行进分母）
 video	Video	TimeCode_DropFrame	-	text	longtail	map	时间码丢帧标志；Report 无对应字段
-video	Video	TimeCode_FirstFrame	-	text	longtail	pending	MPEG-2 序列头 / 图像头级事实（VBV、GOP、矩阵、 intra 精度、GOP 时间码等）；解析器未外露
+video	Video	TimeCode_FirstFrame	track.mpeg2_gop_timecode	text	longtail	map	首个 GOP 头的 time_code（MPEG-1 布局解出、格式化 HH:MM:SS:FF，裸流 / MXF / GXF / PS 同一解析）；没有 GOP 头 → missing
 video	Video	TimeCode_Source	-	text	longtail	out_of_scope	MI 标注自己从哪算的，不是文件里的事实
 video	Video	Title	track.title	text	longtail	map	GXF UMF 媒体名（MediaInfo 截到 . 之前，见 KNOWN_DIFFERENCES）
 video	Video	UniqueID	-	text	longtail	out_of_scope	MediaInfo 自算的标识串，不是文件里的事实

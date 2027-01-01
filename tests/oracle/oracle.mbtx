@@ -255,7 +255,9 @@ fn text_map(name : String, v : String) -> String {
     "video_profile" => Some(video_profile_map)
     "track_kind" => Some(track_kind_map)
     "tc_type" => Some({ "Time code": "timecode" })
-    "timecode_codec" => Some({ "QuickTime TC": "tmcd", "MXF TC": "mxf_tc" })
+    "timecode_codec" => Some({ "QuickTime TC": "tmcd", "MXF TC": "mxf_tc", "SMPTE TC": "timecode" })
+    // MPEG-2 首个 GOP 头的 closed_gop_flag：我方是 JSON 布尔，py_str 渲染为 True / False
+    "closed_open" => Some({ "Closed": "True", "Open": "False" })
     "mxf_package_role" => Some({ "Material Package": "material", "Source Package": "source" })
     "h273_name" => Some(h273_name_map)
     "video_codec" => Some(video_codec_map)
@@ -6995,6 +6997,84 @@ async fn cmd_selftest(ctx : Ctx, only_g : Bool) -> Unit {
       "H12 端到端：mpeg_audio 轨 dur 46080/44100、pb 44100/44100 ↔ MI Duration 1.000 / SamplingCount 44100 → 两行 equal（按播放时长改判）",
       find(res_mp3, "Duration", mi_type="Audio")[0].result == "equal" &&
       find(res_mp3, "SamplingCount")[0].result == "equal",
+    ),
+  )
+  // H13 schema 1.4 两键 + GXF 时间码轨两格的纯函数与端到端（映射行由 pending 正式接线）：
+  //   closed_open：Closed ↔ 我方 True、Open ↔ False；timecode_codec 增 SMPTE TC ↔ timecode（GXF）；Other.CodecID 走 codec_id_dec 去 media_type 前缀。
+  //   端到端一：MPEG-2 视频轨 mpeg2_gop_timecode / mpeg2_first_gop_closed ↔ MI TimeCode_FirstFrame / Gop_OpenClosed_FirstFrame → equal；
+  //   两键缺省（没有 GOP 头）→ missing（不是 diff）；非 MPEG-2 轨（h264）带了同名键不触发窄门（仍按映射比，不误伤）。
+  //   端到端二：GXF 时间码轨 kind=timecode、codec=timecode、codec_id=media_type 8 ↔ MI Other 轨 Time code / SMPTE TC / 8 → 四行 equal；
+  //   ISO tmcd 轨（QuickTime TC ↔ tmcd）不受 SMPTE TC 新表项影响。
+  let tc_of = fn(x : String) -> String {
+    match convert_mi("text_map:timecode_codec", pj("\"" + x + "\""), pj("{}")) {
+      Some(s) => s
+      None => "?"
+    }
+  }
+  let gop_of = fn(b : Json) -> String {
+    match convert_ours("text_map:closed_open", Some(b), None) {
+      ConvText(s) => s
+      _ => "?"
+    }
+  }
+  let mi_gop_s =
+    #|{"media": {"track": [
+    #|  {"@type": "General", "Format": "MPEG Video"},
+    #|  {"@type": "Video", "ID": "1", "Format": "MPEG Video", "CodecID": "MPEG-2 Video", "TimeCode_FirstFrame": "00:00:00:00", "Gop_OpenClosed_FirstFrame": "Closed"}]}}
+  let ours_gop_s =
+    #|{"schema_version": "1.4", "container": {"kind": "mpeg_video", "label": "MPEG Video"}, "file_size": 10, "duration": null,
+    #| "bitrate": null, "tags": [], "chapters": [], "tracks": [
+    #|  {"kind": "video", "id": 1, "codec": "mpeg2video", "codec_id": null, "duration": null,
+    #|   "mpeg2_gop_timecode": "00:00:00:00", "mpeg2_first_gop_closed": true, "width": 720, "height": 576}]}
+  let res_gop = compare_sample(ctx, pj(mi_gop_s), Some(pj(ours_gop_s)), "")
+  // 去掉两个键（保留 width / height，轨仍可配对）
+  let ours_nogop_s = ours_gop_s.replace(old="\"mpeg2_gop_timecode\": \"00:00:00:00\", \"mpeg2_first_gop_closed\": true, ", new="")
+  let res_nogop = compare_sample(ctx, pj(mi_gop_s), Some(pj(ours_nogop_s)), "")
+  let mi_gxf_s =
+    #|{"media": {"track": [
+    #|  {"@type": "General", "Format": "GXF"},
+    #|  {"@type": "Other", "Type": "Time code", "Format": "SMPTE TC", "CodecID": "8", "ID": "2", "Title": "ES.T0"}]}}
+  let ours_gxf_s =
+    #|{"schema_version": "1.4", "container": {"kind": "gxf", "label": "GXF"}, "file_size": 10, "duration": null,
+    #| "bitrate": null, "tags": [], "chapters": [], "tracks": [
+    #|  {"kind": "timecode", "id": 2, "codec": "timecode", "codec_id": "media_type 8", "title": "ES.T0",
+    #|   "duration": null, "playback_duration": null, "bitrate": null}]}
+  let res_gxf = compare_sample(ctx, pj(mi_gxf_s), Some(pj(ours_gxf_s)), "")
+  let res_tc_iso = compare_sample(
+    ctx,
+    pj("{\"media\": {\"track\": [{\"@type\": \"Other\", \"Type\": \"Time code\", \"Format\": \"QuickTime TC\"}]}}"),
+    Some(pj("{\"schema_version\": \"1.4\", \"container\": {\"kind\": \"isobmff\", \"label\": \"MOV\"}, \"tracks\": [{\"kind\": \"timecode\", \"id\": 1, \"codec\": null, \"codec_id\": \"tmcd\"}]}")),
+    "",
+  )
+  checks.push(
+    (
+      "H13 closed_open / timecode_codec / codec_id_dec 纯函数：Closed → True、Open → False；SMPTE TC → timecode、QuickTime TC → tmcd 不变；media_type 8 → 8",
+      text_map("closed_open", "Closed") == "True" &&
+      text_map("closed_open", "Open") == "False" &&
+      gop_of(pj("true")) == "True" &&
+      gop_of(pj("false")) == "False" &&
+      tc_of("SMPTE TC") == "timecode" &&
+      tc_of("QuickTime TC") == "tmcd" &&
+      cid_of("media_type 8") == "8",
+    ),
+  )
+  checks.push(
+    (
+      "H13 端到端一：MPEG-2 首 GOP 两键 ↔ MI TimeCode_FirstFrame / Gop_OpenClosed_FirstFrame → equal；两键缺省 → missing（非 diff）",
+      find(res_gop, "TimeCode_FirstFrame", mi_type="Video")[0].result == "equal" &&
+      find(res_gop, "Gop_OpenClosed_FirstFrame", mi_type="Video")[0].result == "equal" &&
+      find(res_nogop, "TimeCode_FirstFrame", mi_type="Video")[0].result == "missing" &&
+      find(res_nogop, "Gop_OpenClosed_FirstFrame", mi_type="Video")[0].result == "missing",
+    ),
+  )
+  checks.push(
+    (
+      "H13 端到端二：GXF 时间码轨 timecode / SMPTE TC / media_type 8 ↔ MI Other 轨 Time code / SMPTE TC / 8 → Type / Format / CodecID / ID 四行 equal；ISO tmcd 的 QuickTime TC 不受影响",
+      find(res_gxf, "Type", mi_type="Other")[0].result == "equal" &&
+      find(res_gxf, "Format", mi_type="Other")[0].result == "equal" &&
+      find(res_gxf, "CodecID", mi_type="Other")[0].result == "equal" &&
+      find(res_gxf, "ID", mi_type="Other")[0].result == "equal" &&
+      find(res_tc_iso, "Format", mi_type="Other")[0].result == "equal",
     ),
   )
   // K. 映射补接三行的兼容性窄门（M2）：只在可靠 ISO 轨上改判；显式值优先；非 ISO / data 轨 / 非 tmcd 一律保根原判定。
