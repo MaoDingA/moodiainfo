@@ -6,7 +6,7 @@ minor version; a change to an existing key's value or meaning is called out expl
 
 ## [Unreleased]
 
-### Report Schema 1.0 → 1.4（加法升版；1.0 的键名、语义与 `required` 一字不变）
+### Report Schema 1.0 → 1.7（加法升版；1.0 的键名、语义与 `required` 一字不变）
 
 - **Schema 1.1**：十个已读事实以可选键外露（`T?`、缺证省略键、进 `properties` 不进 `required`），含 AVC 的 `ref_frames`、
   MPEG-2 序列头的 `matrix_default`、ISO BMFF 轨的 `stream_size` / `frame_count` 等；四个子包（`dir` / `codecs` / `tags` /
@@ -22,6 +22,17 @@ minor version; a change to an existing key's value or meaning is called out expl
   `bitrate_mode`（各轨合成）。
 - **Schema 1.4**：视频轨 `mpeg2_gop_timecode`（MPEG-1/2 码流首个 GOP 头的 time_code，`HH:MM:SS:FF`）与
   `mpeg2_first_gop_closed`（closed_gop）；裸流、MXF、GXF、PS 同一解析，marker 位不为 1 / 时分秒越界不给。
+- **Schema 1.5**：视频轨 `vbv_buffer_size`（MPEG-1/2 序列头 10 位 value 与 sequence_extension 8 位 extension 拼成 18 位，
+  `((extension << 10) | value) × 2048` 字节；全 0 不给；裸流、MXF、GXF、PS 同一解析）与音频轨 `ac3_service_kind`
+  （AC-3 同步帧头 `bsmod` 按 A/52 表 5.7：CM / ME / VI / HI / D / C / E，7 依 `acmod` 分 VO / K；E-AC-3 标准帧头无该字段，
+  诚实留空；裸流、TS、M2TS、PS、MKV 都透传）。
+- **Schema 1.6**：视频轨 `mpeg2_gop_length`（第 1 个 I 到第 2 个 I 之间的图像数，含首 I）与 `mpeg2_b_frames`（期间有无 B 帧）：
+  有界流式扫描图像头（`00 00 01 00` 的 picture_coding_type）并核图像编码扩展的 `picture_structure`，只认帧图像；未见第二个 I、
+  非法类型、截断 → 留空；PS / MXF / GXF 逐 PES / 逐元素 / 逐包读头窗续喂，裸流 512 字节头窗不给。
+- **Schema 1.7**：视频轨 `stored_width` / `stored_height`（AVC/HEVC 的 SPS 编码尺寸，仅在与显示尺寸不同即有裁剪时输出；
+  MKV、ISO BMFF、TS、FLV 透传）、`mxf_wrapping`（MXF 描述符 Essence UL 精确匹配两条已证 16 字节 UL：`frame` / `frame_aes`，
+  其它 UL 留空；音频轨同口径）、`first_packet_order`（MPEG-PS 按不同 `stream_id` 首次出现的顺序记账，上限 64 条，音频按
+  `0xBD` 计；音频轨同口径）。以上 10 个新键均已同步接入 JSON Schema、`template`、`i18n`（中英文）与 `standards`（外部标准输出）。
 
 ### Breaking
 
@@ -45,6 +56,11 @@ minor version; a change to an existing key's value or meaning is called out expl
 - Matroska 内嵌字幕轨（`S_TEXT/UTF8` / `S_TEXT/ASS`）外露 `duration`：读 `Cluster > BlockGroup` 末块的 `BlockDuration`，
   时长 = 末块时间戳 + 末块 BlockDuration − 首块时间戳（末 cue 的结束时间）；没有 BlockDuration 时沿用块间隔口径；字幕块不参与码率。
 - 命令行接入标签块、编码码流与目录包三个子包。
+- 对照工装接入 Schema 1.5–1.7 的全部新键（`BufferSize` / `ServiceKind` / `Format_Settings_GOP` / `Format_Settings_BVOP` /
+  `Stored_Width` / `Stored_Height` / `Format_Settings_Wrapping` / `FirstPacketOrder`，GOP 仅在无 B 帧时写 `N=n`）；按主线实测，
+  扩展 37 份语料长尾覆盖率由 212/687 升到 239/687（核心 786/861 不变；默认 14 份 533/546 · 177/363 不变，0 格变差）；
+  官方 1825 个参数条目的五类实测为 A 等值对齐 73 / B 有差异已登记 17 / C 缺证或待接 99 / D 无样本未验证 5 / E 无规则 1631
+  （映射规则 map 198 / pending 24 / out_of_scope 163）。
 - 对照工装（`tests/oracle/`，字段名只出现在该目录、不进公开 API）：映射表登记扩展语料里对照工具报过的 217 键；接入
   Schema 1.1–1.4 的全部新键（含 `ChannelPositions` / `ChannelLayout` / 显示比换算、TS CodecID、PS Audio.ID、MXF 包角色、
   ColorSpace、MPEG Audio 播放时长窄门、MPEG-2 首 GOP 两键、GXF 时间码轨两格）；工装自测 231 条全过（`selftest --only-g` 139 条）。
@@ -60,6 +76,8 @@ minor version; a change to an existing key's value or meaning is called out expl
 
 ### Fixed
 
+- `vbv_buffer_size` 的两处注释（`report.mbt` 字段注释与对照工装映射表 `BufferSize` 行）里遗留的「value + 32 × extension」
+  改为与实现一致的 `(extension << 10) | value`。
 - 裸 TrueHD / MLP 的采样率与声道数：此前读在 major sync 的签名字节，现按 sync 后第 1 字节高 4 位读采样率码，声道按主呈现
   5 位声道图（每组 1–2 声道求和）。
 - NISO-MIX 输出对 `mix:formatVersion` 的误读。
