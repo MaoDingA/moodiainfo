@@ -316,7 +316,28 @@ fn aiff_report(
             block_align: None,
             default: None,
             alternate_group: None,
-            stream_size: None,
+            // 1.3：每声道采样数 × 声道 × 每样本字节（sample_size 为 8 的倍数且 ≥ 8 时）
+            stream_size: match
+              (
+                samples,
+                if bits >= 8 && bits % 8 == 0 {
+                  Some(bits / 8)
+                } else {
+                  None
+                },
+              ) {
+              (Some(n), Some(step)) => Some(n * ch.to_int64() * step.to_int64())
+              _ => None
+            },
+            // 1.3：PCM 每样本字节数恒定 → 恒定码率（采样数有值时）
+            bitrate_mode: if samples is Some(_) && bits >= 8 && bits % 8 == 0 {
+              Some("cbr")
+            } else {
+              None
+            },
+            aac_object_type: None,
+            sbr: None,
+            encoder: None,
           }),
         )
       }
@@ -338,5 +359,7 @@ fn aiff_report(
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
 }

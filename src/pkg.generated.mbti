@@ -56,6 +56,10 @@ pub(all) struct AudioTrack {
   aac_profile : Int32?
   samples_per_frame : Int32?
   block_align : Int32?
+  aac_object_type : Int32?
+  sbr : Bool?
+  bitrate_mode : String?
+  encoder : String?
 }
 pub fn AudioTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for AudioTrack
@@ -261,6 +265,8 @@ pub(all) struct Report {
   data_size : Int64?
   footer_size : Int64?
   stream_size : Int64?
+  container_version : String?
+  bitrate_mode : String?
 }
 pub fn Report::to_json(Self) -> @json.Json
 pub fn Report::to_json_string(Self, indent? : Int32) -> String
@@ -373,6 +379,9 @@ pub(all) struct VideoTrack {
   default : Bool?
   alternate_group : Int32?
   stream_size : Int64?
+  cabac : Bool?
+  forced : Bool?
+  bitrate_mode : String?
 }
 pub fn VideoTrack::to_json(Self) -> @json.Json
 pub impl @json.ToJson for VideoTrack

@@ -97,6 +97,10 @@ priv struct Mp3Layout {
   mut index_bytes : Int64
   /// 索引（Xing / Info）后面有效的 LAME 扩展给的编码器延迟 / 填充（采样数）；只有索引采信了才看它。
   mut trim : (Int64, Int64)?
+  /// 1.3：索引是 Info（LAME 约定 = CBR 带）还是 Xing / VBRI（VBR）；索引采信了才有意义
+  mut index_is_info : Bool
+  /// 1.3：LAME 扩展起点起的编码器串（只采信 LAME / Lavc / Lavf 前缀，到首个非可打印或 NUL 止）；没有 → None
+  mut encoder : String?
   /// 标签（ID3v2 帧 + ID3v1 字段）。
   mut tags : Array[Tag]
   /// ID3v2 之后接的是 ADTS（AAC）而不是 MPEG 音频帧：有界帧链的首帧头 + 链，由 probe 层改按 ADTS 报。
@@ -117,6 +121,8 @@ fn mp3_layout_default() -> Mp3Layout {
     index_frames: 0L,
     index_bytes: 0L,
     trim: None,
+    index_is_info: false,
+    encoder: None,
     tags: [],
     adts: None,
     adts_shape: false,
@@ -400,6 +406,56 @@ fn mp3_parse_xing(win : Bytes, at~ : Int32) -> (Int64, Int64)? {
 }
 
 ///|
+/// 1.3：LAME 扩展起点（与 mp3_parse_lame 同一偏移算法）起的编码器串：前 4 字节必须是 LAME / Lavc / Lavf 之一，
+/// 取满 9 字节到首个 NUL / 非可打印（0x20..0x7E）止；索引起点无效 / 扩展不在窗内 / 前缀未知 → None
+fn mp3_lame_encoder(win : Bytes, xing_at~ : Int32) -> String? {
+  if xing_at < 0 || xing_at + 8 > win.length() {
+    return None
+  }
+  let flags = iso_uint(win, xing_at + 4, 4)
+  let mut need = 8
+  if (flags & 1L) != 0L {
+    need = need + 4
+  }
+  if (flags & 2L) != 0L {
+    need = need + 4
+  }
+  if (flags & 4L) != 0L {
+    need = need + 100
+  }
+  if (flags & 8L) != 0L {
+    need = need + 4
+  }
+  let at = xing_at + need
+  if at + 9 > win.length() {
+    return None
+  }
+  let known = wav_bytes_eq(win, at~, pattern=b"LAME") ||
+    wav_bytes_eq(win, at~, pattern=b"Lavc") ||
+    wav_bytes_eq(win, at~, pattern=b"Lavf")
+  if !known {
+    return None
+  }
+  // 9 字节内的可打印前缀（与仓库其它文本字段的取法一致：按 UTF-8 解码，这里只会出现 ASCII）
+  let mut len = 0
+  for i in 0..<9 {
+    let c = win[at + i].to_int()
+    if c == 0 || c < 0x20 || c > 0x7E {
+      break
+    }
+    len = len + 1
+  }
+  if len == 0 {
+    None
+  } else {
+    // ASCII 可打印前缀，按仓库既有取法用 @utf8.decode 解码
+    Some(@utf8.decode(win[at:at + len].to_owned()[:])) catch {
+      _ => None
+    }
+  }
+}
+
+///|
 /// Xing / Info 之后紧跟的 LAME 扩展（LAME / Lavc / Lavf 编码器写的 120 字节私有区）里的编码器延迟 / 填充：
 /// 位置 = Xing / Info 起点 + 按 flags 算的字段总长；前 4 字节必须是已知编码器前缀（LAME / Lavc / Lavf）；
 /// 偏移 0x15 起 3 字节是延迟（12 位）+ 填充（12 位）。只认自洽的：用到的 mp3_lame_fields_len 字节必须落在窗口里
@@ -499,6 +555,9 @@ fn mp3_feed_index(layout : Mp3Layout, win : Bytes, audio_span~ : Int64) -> Unit 
             layout.indexed = true
             layout.index_frames = fr
             layout.index_bytes = by
+            layout.index_is_info = wav_bytes_eq(win, at=xoff, pattern=b"Info")
+            // 1.3：LAME 扩展起点起的编码器串（只在索引采信且前缀已知时）
+            layout.encoder = mp3_lame_encoder(win, xing_at=xoff)
             // 只有 Xing / Info（VBRI 没有这个扩展）且索引采信了，才看它后面的 LAME 延迟 / 填充
             if wav_bytes_eq(win, at=xoff, pattern=b"Xing") ||
               wav_bytes_eq(win, at=xoff, pattern=b"Info") {
@@ -650,7 +709,27 @@ fn mp3_report(
             block_align: None,
             default: None,
             alternate_group: None,
+            // 链字节含 Info / Xing 索引帧而 MediaInfo 不含（17135 − 16718 = 417 / 4942 − 4760 = 182），口径未核清 → 不给
             stream_size: None,
+            aac_object_type: None,
+            sbr: None,
+            // 1.3：索引采信 → Info 为 CBR、Xing / VBRI 为 VBR；无索引按帧链是否严格同码率（cbr）
+            bitrate_mode: if layout.indexed {
+              if layout.index_is_info {
+                Some("cbr")
+              } else {
+                Some("vbr")
+              }
+            } else if layout.chain is Some(c) {
+              if c.cbr {
+                Some("cbr")
+              } else {
+                Some("vbr")
+              }
+            } else {
+              None
+            },
+            encoder: layout.encoder,
           }),
         )
       }
@@ -672,5 +751,7 @@ fn mp3_report(
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
 }

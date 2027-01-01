@@ -478,5 +478,7 @@ async fn ogg_make_report(
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
 }

@@ -291,7 +291,13 @@ fn flac_report(
           block_align: None,
           default: None,
           alternate_group: None,
-          stream_size: None,
+          // 1.3：音频帧区字节（末块之后到文件尾；与码率同一来源）
+          stream_size: flac_audio_bytes(file_size, layout),
+          aac_object_type: None,
+          sbr: None,
+          // 帧长是否逐帧恒定本库未读（只走块结构不读帧头序列）→ 不判
+          bitrate_mode: None,
+          encoder: None,
         }),
       )
     }
@@ -313,5 +319,7 @@ fn flac_report(
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
 }

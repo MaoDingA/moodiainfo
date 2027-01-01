@@ -97,6 +97,12 @@ fn iso_parse_entry_vc(
                       info.vc_level = a.level_idc
                       // SPS 的 max_num_ref_frames 原值（avc_parse_config 已读）
                       info.vc_ref_frames = a.ref_frames
+                      // 1.3：PPS 的 entropy_coding_mode_flag（avc_parse_config 逐条 PPS 读，多条一致才给）
+                      info.vc_cabac = match a.cabac {
+                        Some(true) => 1
+                        Some(false) => 0
+                        None => -1
+                      }
                       // 扫描类型（mp4_avc_scan1）：同一可信 avcC 的 SPS frame_mbs_only_flag=1 才记「只含帧」；=0 可能 MBAFF / PAFF 不记
                       if a.frame_only is Some(true) {
                         info.vc_frame_only = true

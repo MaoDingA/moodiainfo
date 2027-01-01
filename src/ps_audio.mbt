@@ -504,7 +504,21 @@ fn ps_audio_track(a : PsAudio) -> Track {
     block_align: None,
     default: None,
     alternate_group: None,
-    stream_size: None,
+    // 1.3：走包累加的 AC-3 帧字节（每 PES 载荷减 4 字节子流头）；链闭合（samples 有值）时才给
+    stream_size: if samples is Some(_) && a.bytes > 0L {
+      Some(a.bytes)
+    } else {
+      None
+    },
+    aac_object_type: None,
+    sbr: None,
+    // 1.3：AC-3 帧链闭合 → 恒定码率
+    bitrate_mode: if samples is Some(_) {
+      Some("cbr")
+    } else {
+      None
+    },
+    encoder: None,
   })
 }
 

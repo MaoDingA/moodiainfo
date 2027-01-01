@@ -43,6 +43,9 @@ test "完整音视频报告：精确帧率、色彩、源和播放时长、原�
         default: None,
         alternate_group: None,
         stream_size: None,
+        cabac: None,
+        forced: None,
+        bitrate_mode: None,
       }),
       Audio({
         id: 9,
@@ -70,6 +73,10 @@ test "完整音视频报告：精确帧率、色彩、源和播放时长、原�
         default: None,
         alternate_group: None,
         stream_size: None,
+        aac_object_type: None,
+        sbr: None,
+        bitrate_mode: None,
+        encoder: None,
       }),
     ],
     profile: None,
@@ -80,6 +87,8 @@ test "完整音视频报告：精确帧率、色彩、源和播放时长、原�
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
   inspect(
     text_report("示例.mov", report),
@@ -181,6 +190,8 @@ test "其他轨种、重复标签和开放章节：保留零值，转义控制�
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
   inspect(
     text_report("a\tb", report),
@@ -221,6 +232,8 @@ test "空报告没有轨道信息，不推算时长和码率" {
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
   inspect(
     text_report("empty", report),
@@ -295,6 +308,8 @@ test "MXF 时间码：材料包 / 源包同号两轨（都是 #1）、编辑率 
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
   inspect(
     text_report("tc.mxf", report),
@@ -355,6 +370,8 @@ test "MXF 时间码：非连续多段、负起始帧与超 2^53 起始帧原样�
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
   inspect(
     text_report("seg.mxf", report),
@@ -395,6 +412,8 @@ test "MXF 时间码：换行 / 终端控制字符注入到包角色与 Instance 
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
   inspect(
     text_report("inj.mxf", report),
@@ -477,6 +496,8 @@ test "MP4 时间码不变：mxf 留空 → 文本与以前逐字相同、不出�
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
   inspect(
     text_report("mix.mov", mp4),

@@ -726,7 +726,28 @@ fn wav_report(
           },
           default: None,
           alternate_group: None,
-          stream_size: None,
+          // 1.3：每声道采样数 × 块对齐（fmt 的 block_align > 0 且有采样数时）
+          stream_size: match
+            (
+              samples,
+              if fmt.block_align > 0 {
+                Some(fmt.block_align.to_int64())
+              } else {
+                None
+              },
+            ) {
+            (Some(n), Some(ba)) => Some(n * ba)
+            _ => None
+          },
+          // 1.3：PCM 块对齐恒定 → 恒定码率（采样数有值时）
+          bitrate_mode: if samples is Some(_) && fmt.block_align > 0 {
+            Some("cbr")
+          } else {
+            None
+          },
+          aac_object_type: None,
+          sbr: None,
+          encoder: None,
         }),
       )
     }
@@ -748,5 +769,7 @@ fn wav_report(
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
 }

@@ -794,6 +794,8 @@ fn ac3_report(
       data_size: None,
       footer_size: None,
       stream_size: None,
+      container_version: None,
+      bitrate_mode: None,
     }
   }
   guard layout.chain is Some(chain) else {
@@ -813,6 +815,8 @@ fn ac3_report(
       data_size: None,
       footer_size: None,
       stream_size: None,
+      container_version: None,
+      bitrate_mode: None,
     }
   }
   if chain.frames >= 2L ||
@@ -856,7 +860,21 @@ fn ac3_report(
         block_align: None,
         default: None,
         alternate_group: None,
-        stream_size: None,
+        // 1.3：链正好收完音频区间时的帧字节和（每帧按首帧头声明的帧长跳读、逐帧校验）；链不完整 → None
+        stream_size: if ac3_chain_complete(chain) && chain.bytes > 0L {
+          Some(chain.bytes)
+        } else {
+          None
+        },
+        aac_object_type: None,
+        sbr: None,
+        // 1.3：同步帧链闭合 = 每帧长度由帧头确定且逐帧同步字成立 → 恒定码率；不闭合不判
+        bitrate_mode: if ac3_chain_complete(chain) && chain.samples > 0L {
+          Some("cbr")
+        } else {
+          None
+        },
+        encoder: None,
       }),
     )
   }
@@ -876,6 +894,8 @@ fn ac3_report(
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
 }
 

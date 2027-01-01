@@ -36,6 +36,8 @@ priv struct PsVideo {
   mut pal : Int32
   mut chroma : Int32
   mut progressive : Int32
+  /// 1.3：序列头量化矩阵装载标志都为 0（默认矩阵）；未读到 → None
+  mut matrix_default : Bool?
   /// 帧率（表值 × (n+1)/(d+1)，精确有理数；只在序列头有 frame_rate_code 时有）
   mut frame_rate : Rational?
   /// 放弃原因（诊断）
@@ -58,6 +60,7 @@ fn ps_video_default() -> PsVideo {
     pal: 0,
     chroma: -1,
     progressive: -1,
+    matrix_default: None,
     frame_rate: None,
     reject: None,
     others: 0L,
@@ -88,6 +91,8 @@ priv struct PsVideoParsed {
   ext_n : Int32
   ext_d : Int32
   reason : String
+  /// 1.3：序列头两个量化矩阵装载标志都为 0（= 默认矩阵）；头不足 / 装载时矩阵体不全 → None
+  matrix_default : Bool?
 }
 
 ///|
@@ -106,6 +111,7 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       ext_n: 0,
       ext_d: 0,
       reason: "",
+      matrix_default: None,
     }
   }
   if b[0].to_int() != 0 ||
@@ -123,6 +129,7 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       ext_n: 0,
       ext_d: 0,
       reason: "no_sequence_header",
+      matrix_default: None,
     }
   }
   // 序列头 marker（正文第 6 字节 bit 5）
@@ -138,6 +145,7 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       ext_n: 0,
       ext_d: 0,
       reason: "sequence_header_marker",
+      matrix_default: None,
     }
   }
   let hs = ((b[4].to_int() << 4) | (b[5].to_int() >> 4)) & 0xFFF
@@ -163,6 +171,7 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
         ext_n: 0,
         ext_d: 0,
         reason: "",
+        matrix_default: None,
       }
     }
     let load_non_after = b[75].to_int() & 1
@@ -183,6 +192,7 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       ext_n: 0,
       ext_d: 0,
       reason: "",
+      matrix_default: None,
     }
   }
   if b[ext_at].to_int() != 0 ||
@@ -200,6 +210,7 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       ext_n: 0,
       ext_d: 0,
       reason: "no_sequence_extension",
+      matrix_default: None,
     }
   }
   // identifier 0001 才是 sequence_extension（也是 MPEG-2 的依据）
@@ -215,6 +226,7 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       ext_n: 0,
       ext_d: 0,
       reason: "no_sequence_extension",
+      matrix_default: None,
     }
   }
   // 扩展 marker（正文第 3 字节 bit 0）
@@ -230,6 +242,7 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       ext_n: 0,
       ext_d: 0,
       reason: "sequence_extension_marker",
+      matrix_default: None,
     }
   }
   // 序列头：horizontal 12 / vertical 12 / aspect 4 / frame_rate_code 4 位 → 从 00 00 01 B3 起第 60 位 = b[7] 低 4 位
@@ -260,6 +273,7 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
       ext_n: 0,
       ext_d: 0,
       reason: "zero_size",
+      matrix_default: None,
     }
   }
   {
@@ -273,6 +287,8 @@ fn ps_video_parse(b : Bytes) -> PsVideoParsed {
     ext_n,
     ext_d,
     reason: "",
+    // 1.3：与裸 MPEG-2 / GXF / MXF 同一助手读序列头的矩阵装载标志
+    matrix_default: mpeg12_matrix_default(b),
   }
 }
 
@@ -344,6 +360,7 @@ async fn ps_video_feed(
     v.pal = p.pal
     v.chroma = p.chroma
     v.progressive = p.progressive
+    v.matrix_default = p.matrix_default
     // 帧率：序列头表值 × 扩展倍数（与裸流 m12_facts 同一口径）
     v.frame_rate = match m12_frame_rate(p.fps_code) {
       Some((num, den)) =>
@@ -520,10 +537,14 @@ fn ps_video_track(v : PsVideo, layout : PsLayout) -> Track {
     created: None,
     modified: None,
     ref_frames: None,
-    matrix_default: None,
+    // 1.3：序列头量化矩阵装载标志（ps_video_parse 已读）
+    matrix_default: v.matrix_default,
     alternate_group: None,
     stream_size: None,
     default: None,
+    cabac: None,
+    forced: None,
+    bitrate_mode: None,
   })
 }
 

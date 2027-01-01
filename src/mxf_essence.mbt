@@ -204,6 +204,21 @@ fn mxf_essence_bitrate(
 }
 
 ///|
+/// 1.3：该轨本质载荷字节（与 mxf_essence_bitrate 同一来源；走查不完整 / 没有本质 → None）
+fn mxf_essence_payload_bytes(
+  layout : MxfLayout,
+  track_number : Bytes?,
+) -> Int64? {
+  if !layout.essence_complete {
+    return None
+  }
+  match mxf_essence_of(layout, track_number) {
+    None => None
+    Some(e) => if e.units > 0L && e.bytes > 0L { Some(e.bytes) } else { None }
+  }
+}
+
+///|
 /// 视频采样计时：GC 元素数（一元素一帧）、间隔恒定 = 编辑率分之一（OP1a 的本质元素按编辑单元排布）。
 fn mxf_essence_sampling(
   layout : MxfLayout,

@@ -36,6 +36,8 @@ let caf_pakt_cap : Int32 = 64
 ///|
 /// CAF 遍历收集的事实（私有结构，不进报告接口）。
 priv struct CafLayout {
+  /// 1.3：文件头 caff 之后的 16 位版本（caf_walk 核过 == 1 才走块；报告 container_version）；没核到 → None
+  mut header_version : Int64?
   /// 整数采样率 Hz；非整数、非正、超范围为 None。
   mut sample_rate : Int64?
   /// 格式 ID（4 字符，如 lpcm / aac 空格）。
@@ -87,6 +89,7 @@ priv struct CafLayout {
 ///|
 fn caf_layout_default() -> CafLayout {
   {
+    header_version: None,
     sample_rate: None,
     format_id: None,
     format_flags: None,
@@ -660,6 +663,10 @@ fn caf_report(
             default: None,
             alternate_group: None,
             stream_size: None,
+            aac_object_type: None,
+            sbr: None,
+            bitrate_mode: None,
+            encoder: None,
           }),
         )
       }
@@ -686,5 +693,12 @@ fn caf_report(
     data_size: None,
     footer_size: None,
     stream_size: None,
+
+    // 1.3：文件头版本（caf_walk 已核 == 1 才走到这里）；头没读到 → None
+    container_version: match layout.header_version {
+      Some(v) => Some(v.to_string())
+      None => None
+    },
+    bitrate_mode: None,
   }
 }

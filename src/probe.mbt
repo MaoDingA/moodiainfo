@@ -1042,6 +1042,8 @@ async fn caf_walk(
   if ver != 1 {
     return
   }
+  // 1.3：头版本已核为 1，带到报告的 container_version
+  layout.header_version = Some(ver.to_int64())
   let mut pos = 8L
   let mut n = 0
   // 先核剩余量再进循环：pos 贴近 Int64 最大时 pos + 12 会回绕成负数
@@ -1499,6 +1501,55 @@ async fn mp3_frame_chain_capped(
 /// }
 /// ```
 pub async fn probe(r : &Reader) -> Report {
+  let rep = probe_report(r)
+  // 1.3：容器级码率模式由各轨合成（任一 vbr → vbr；全 cbr → cbr；有轨无判 → None）；各容器的报告不单独填
+  let mode = report_bitrate_mode(rep.tracks)
+  if mode is None {
+    rep
+  } else {
+    { ..rep, bitrate_mode: mode, }
+  }
+}
+
+///|
+/// 1.3：各轨 bitrate_mode 合成容器级：没有任何轨给了判定 → None；任一 "vbr" → "vbr"；全部 "cbr" → "cbr"；
+/// 有轨给了判定、另有音视频轨没判（None）→ 不判（不猜）；非音视频轨不参与
+fn report_bitrate_mode(tracks : Array[Track]) -> String? {
+  let mut any = false
+  let mut undecided = false
+  let mut vbr = false
+  for t in tracks {
+    let m = match t {
+      Video(v) => v.bitrate_mode
+      Audio(a) => a.bitrate_mode
+      _ => None
+    }
+    match m {
+      Some("vbr") => {
+        any = true
+        vbr = true
+      }
+      Some("cbr") => any = true
+      _ =>
+        match t {
+          Video(_) | Audio(_) => undecided = true
+          _ => ()
+        }
+    }
+  }
+  if !any {
+    None
+  } else if vbr {
+    Some("vbr")
+  } else if undecided {
+    None
+  } else {
+    Some("cbr")
+  }
+}
+
+///|
+async fn probe_report(r : &Reader) -> Report {
   let size = r.length()
   let budget = { left: probe_total_cap, }
   let head = probe_read_head(r, size, budget)
@@ -1558,6 +1609,8 @@ pub async fn probe(r : &Reader) -> Report {
         layout.mdats,
         scan_complete=layout.top_scan_complete,
       )
+      // 1.2：四个尺寸一次解构
+      let sizes = iso_file_sizes(layout, size)
       Report::{
         container,
         file_size: size,
@@ -1584,10 +1637,12 @@ pub async fn probe(r : &Reader) -> Report {
         tracks,
         chapters,
         // 1.2：ISO BMFF 容器级四个尺寸（首个 mdat 前 / 唯一 mdat 整盒 / 末 mdat 后 / 文件减载荷），走查不恰好到尾时全空
-        header_size: iso_file_sizes(layout, size).0,
-        data_size: iso_file_sizes(layout, size).1,
-        footer_size: iso_file_sizes(layout, size).2,
-        stream_size: iso_file_sizes(layout, size).3,
+        header_size: sizes.0,
+        data_size: sizes.1,
+        footer_size: sizes.2,
+        stream_size: sizes.3,
+        container_version: None,
+        bitrate_mode: None,
       }
     }
     Riff("WAVE") => {
@@ -1645,6 +1700,8 @@ pub async fn probe(r : &Reader) -> Report {
               data_size: None,
               footer_size: None,
               stream_size: None,
+              container_version: None,
+              bitrate_mode: None,
             }
         }
       } else {
@@ -1680,6 +1737,8 @@ pub async fn probe(r : &Reader) -> Report {
             data_size: None,
             footer_size: None,
             stream_size: None,
+            container_version: None,
+            bitrate_mode: None,
           }
       }
     }
@@ -1777,6 +1836,8 @@ pub async fn probe(r : &Reader) -> Report {
         data_size: None,
         footer_size: None,
         stream_size: None,
+        container_version: None,
+        bitrate_mode: None,
       }
     }
     Riff("WEBP") => webp_make_report(r, head, size, budget)
@@ -1820,6 +1881,8 @@ pub async fn probe(r : &Reader) -> Report {
         data_size: None,
         footer_size: None,
         stream_size: None,
+        container_version: None,
+        bitrate_mode: None,
       }
   }
 }
@@ -2003,6 +2066,9 @@ fn y4m_make_tracks(head : Bytes) -> Array[Track] {
       alternate_group: None,
       stream_size: None,
       default: None,
+      cabac: None,
+      forced: None,
+      bitrate_mode: None,
     }),
   ]
 }

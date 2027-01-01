@@ -531,6 +531,13 @@ priv struct MdiaInfo {
   mut mp4a_oti : Int32
   /// 同一遍 esds 走查里 ASC 的 audioObjectType（1.2；-1 = 没解析到 ASC）：oti 为 0x40 且本值 ≥ 1 时 codec_id 写 `mp4a-40-N`
   mut mp4a_aot : Int32
+  /// 1.3：ASC 的 SyncExtension 显式 SBR 标志（-1 无扩展 / 0 false / 1 true）、GASpecificConfig 的 frameLengthFlag（-1 / 0 / 1）、
+  /// DecoderConfig 的 maxBitrate 与 avgBitrate 关系（-1 不判 / 0 cbr / 1 vbr）
+  mut mp4a_sbr : Int32
+  mut mp4a_fl : Int32
+  mut esds_bitrate_mode : Int32
+  /// 1.3：avcC 里 PPS 的 entropy_coding_mode_flag（mp4_vc.mbt 经 avc_parse_config 读；-1 未读 / 0 / 1）
+  mut vc_cabac : Int32
   /// stsd 首条目的基本头（盒头 + 保留 6 + data_reference_index 2 = 16 字节）齐不齐（mp4_subtitle1：字幕轨 codec 只在它为真时填）
   mut entry_base_ok : Bool
   /// stsd 首条目的实际完整体长（不含盒头；按条目自己的声明与窗口取 min，相邻条目的字节不算；mp4_codec2：新编码名按 78 / 28 核）
@@ -809,6 +816,10 @@ fn iso_default_mdia() -> MdiaInfo {
     aac_channels: -1,
     mp4a_oti: -1,
     mp4a_aot: -1,
+    mp4a_sbr: -1,
+    mp4a_fl: -1,
+    esds_bitrate_mode: -1,
+    vc_cabac: -1,
     entry_base_ok: false,
     entry_body_len: 0,
     tmcd_gates_ok: false,
@@ -2656,6 +2667,42 @@ fn iso_track_payload(
 }
 
 ///|
+/// 1.3 音频轨码率模式（ISO BMFF）：esds 的 DecoderConfig 声明优先（maxBitrate 与 avgBitrate 相等 → cbr、不等 → vbr）；
+/// 没有 esds 时 PCM 按 stsz 齐次（恒定 → cbr）；分片轨（无 stsz）与其它不给
+fn iso_audio_bitrate_mode(info : MdiaInfo) -> String? {
+  match info.esds_bitrate_mode {
+    0 => Some("cbr")
+    1 => Some("vbr")
+    _ =>
+      if iso_is_pcm(info.codec_id) &&
+        info.stsz_seen &&
+        !info.stsz_bad &&
+        info.stsz_uniform > 0L {
+        Some("cbr")
+      } else {
+        None
+      }
+  }
+}
+
+///|
+/// 1.3 视频轨码率模式（ISO BMFF）：stsz 齐次（最小 = 最大）→ cbr、变化 → vbr；分片轨 / 坏表 / 未见 stsz 不给
+fn iso_video_bitrate_mode(info : MdiaInfo) -> String? {
+  if info.stsz_seen &&
+    !info.stsz_bad &&
+    info.stsz_count > 0L &&
+    info.stsz_min >= 0L {
+    if info.stsz_min == info.stsz_max {
+      Some("cbr")
+    } else {
+      Some("vbr")
+    }
+  } else {
+    None
+  }
+}
+
+///|
 /// 1.2 的音频 codec_id：mp4a 条目的 esds 可信（恰一张、结构走通）且 objectTypeIndication 为 0x40（MPEG-4 Audio）时，
 /// 按 MediaInfo 的写法拼 `mp4a-40-N`（N = ASC 的 audioObjectType）；其它对象 / 不可信时保持采样条目类型原值。
 fn iso_mp4a_codec_id(info : MdiaInfo, codec_id : String?) -> String? {
@@ -3155,6 +3202,14 @@ fn iso_make_track(
           None
         },
         matrix_default: None,
+        // 1.3：PPS 的 entropy_coding_mode_flag（avcC 经 avc_parse_config；多条不一致 / 未读 → None）
+        cabac: if info.vc_cabac >= 0 {
+          Some(info.vc_cabac == 1)
+        } else {
+          None
+        },
+        forced: None,
+        bitrate_mode: iso_video_bitrate_mode(info),
       })
     }
     // esds 里的 AAC-LC 采样率 / 声道数只在条目固定头没写（0）时补，且只在首条目确实适用时借（stsc + 分片描述选择 + stsd 可信，与视觉轨同口径）；
@@ -3214,8 +3269,29 @@ fn iso_make_track(
         mp3_version: None,
         mp3_layer: None,
         aac_profile: None,
-        samples_per_frame: None,
+        // 1.3：AAC-LC（AOT 2）、frameLengthFlag=0 且未显式声明 SBR → 1024 采样 / 帧；SBR 显式为真时 2048 属规范推断、无语料不猜
+        samples_per_frame: if info.mp4a_aot == 2 &&
+          info.mp4a_fl == 0 &&
+          info.mp4a_sbr != 1 {
+          Some(1024)
+        } else {
+          None
+        },
         block_align: None,
+        aac_object_type: if info.mp4a_aot >= 1 {
+          Some(info.mp4a_aot)
+        } else {
+          None
+        },
+        sbr: if info.mp4a_sbr == 0 {
+          Some(false)
+        } else if info.mp4a_sbr == 1 {
+          Some(true)
+        } else {
+          None
+        },
+        bitrate_mode: iso_audio_bitrate_mode(info),
+        encoder: None,
       })
     }
     "tmcd" => {

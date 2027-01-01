@@ -3214,6 +3214,8 @@ fn mxf_empty_report(container~ : Container, file_size~ : Int64) -> Report {
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
 }
 
@@ -3464,6 +3466,8 @@ fn mxf_report(
       data_size: None,
       footer_size: None,
       stream_size: None,
+      container_version: None,
+      bitrate_mode: None,
     }
   }
   mxf_attach(layout)
@@ -3485,6 +3489,8 @@ fn mxf_report(
       data_size: None,
       footer_size: None,
       stream_size: None,
+      container_version: None,
+      bitrate_mode: None,
     }
   }
   // 可证的包引用关系：Preface 的 3B.03 必须指向 ContentStorage 的 Instance UID，且它的 Packages 批非空；
@@ -3508,6 +3514,8 @@ fn mxf_report(
       data_size: None,
       footer_size: None,
       stream_size: None,
+      container_version: None,
+      bitrate_mode: None,
     }
   }
   let trusted_set : Map[Int64, Array[Bytes]] = Map([])
@@ -3814,6 +3822,9 @@ fn mxf_report(
                       alternate_group: None,
                       stream_size: None,
                       default: None,
+                      cabac: None,
+                      forced: None,
+                      bitrate_mode: None,
                     }),
                   )
                   longest = mxf_longest_of(longest, duration)
@@ -3872,7 +3883,25 @@ fn mxf_report(
             block_align: None,
             default: None,
             alternate_group: None,
-            stream_size: None,
+            // 1.3：本质容器该轨 GC 元素载荷字节（与码率同一来源）
+            stream_size: mxf_essence_payload_bytes(layout, tr.track_number),
+            aac_object_type: None,
+            sbr: None,
+            // 1.3：PCM 且采样数可算（整除）→ 块对齐恒定 → 恒定码率；其它不判
+            bitrate_mode: match
+              (
+                codec,
+                mxf_essence_pcm_samples(
+                  layout,
+                  tr.track_number,
+                  desc.channels,
+                  bit_depth,
+                ),
+              ) {
+              (Some("pcm"), Some(_)) => Some("cbr")
+              _ => None
+            },
+            encoder: None,
           }),
         )
         longest = mxf_longest_of(longest, duration)
@@ -3937,6 +3966,8 @@ fn mxf_report(
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
 }
 

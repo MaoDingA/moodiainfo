@@ -351,6 +351,8 @@ async fn read_report_m5(
             data_size: None,
             footer_size: None,
             stream_size: None,
+            container_version: None,
+            bitrate_mode: None,
           })
         } else if s < 1.0 {
           let base : &@moodiainfo.Reader = reader

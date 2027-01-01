@@ -215,6 +215,10 @@ async test "WAV PCM16：容器、轨道事实、时长按 data ÷ 帧长、码�
   assert_eq(a.title, None)
   assert_eq(a.language, None)
   assert_eq(report.duration, Some({ units: 400, timescale: 48000, }))
+  // 1.3：PCM 的 stream_size = 采样数 × 块对齐；块对齐恒定 → bitrate_mode cbr（轨级与容器级）
+  assert_eq(a.stream_size, Some(1600L))
+  assert_eq(a.bitrate_mode, Some("cbr"))
+  assert_eq(report.bitrate_mode, Some("cbr"))
   // 总码率：整个文件 × 8 ÷ 时长
   let total = data.length().to_int64()
   assert_eq(report.bitrate, Some(total * 8L * 120L))
@@ -222,11 +226,11 @@ async test "WAV PCM16：容器、轨道事实、时长按 data ÷ 帧长、码�
   assert_eq(report.chapters, [])
   assert_eq(
     report.to_json_string(indent=0),
-    "{\"schema_version\":\"1.2\",\"container\":{\"kind\":\"riff\",\"label\":\"WAV\",\"form_type\":\"WAVE\"}," +
+    "{\"schema_version\":\"1.3\",\"container\":{\"kind\":\"riff\",\"label\":\"WAV\",\"form_type\":\"WAVE\"}," +
     "\"file_size\":1644,\"duration\":{\"units\":400,\"timescale\":48000},\"bitrate\":1578240,\"profile\":null,\"is_streamable\":null,\"created\":null,\"modified\":null,\"tags\":[]," +
     "\"tracks\":[{\"kind\":\"audio\",\"id\":1,\"codec\":\"pcm_s16le\",\"codec_id\":\"0001\",\"title\":null," +
     "\"language\":null,\"duration\":{\"units\":400,\"timescale\":48000},\"playback_duration\":{\"units\":400,\"timescale\":48000}," +
-    "\"bitrate\":1536000,\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":48000,\"bit_depth\":16,\"samples\":400,\"block_align\":4}],\"chapters\":[]}",
+    "\"bitrate\":1536000,\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":48000,\"bit_depth\":16,\"samples\":400,\"block_align\":4,\"stream_size\":1600,\"bitrate_mode\":\"cbr\"}],\"chapters\":[],\"bitrate_mode\":\"cbr\"}",
   )
 }
 

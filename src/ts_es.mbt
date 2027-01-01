@@ -93,6 +93,8 @@ priv struct TsEsFacts {
   channels : Int32?
   /// 1.1 透传（缺证 None）：AVC SPS 的 max_num_ref_frames
   ref_frames : Int32?
+  /// 1.3 透传（缺证 None）：AVC PPS 的 entropy_coding_mode_flag（SPS 之后同一缓冲里首条边界清楚的 PPS；多条不一致 → None）
+  cabac : Bool?
   /// 1.1：MPEG-2 序列头两个量化矩阵装载标志都为 0
   matrix_default : Bool?
   /// 1.1：AC-3 / E-AC-3 的 acmod / lfeon / bsid 原值
@@ -747,6 +749,52 @@ fn ts_es_avc_color(a : AvcInfo) -> ColorInfo? {
 }
 
 ///|
+/// 1.3：SPS 之后（from 起）同一缓冲里找 PPS（类型 8、后面已出现下一起始码 = 边界清楚）：首条可解的 entropy_coding_mode_flag，
+/// 其后再有可解 PPS 且不一致 → None（与 avcC 多条 PPS 冲突同口径）；没有 / 都解不出 → None。有界：只扫当前缓冲。
+fn ts_es_find_pps_cabac(buf : Array[Byte], from~ : Int32) -> Bool? {
+  let n = buf.length()
+  let mut k = ts_es_start_code(buf, from~)
+  let mut got : Bool? = None
+  while k >= 0 {
+    let start = k + 3
+    if start >= n {
+      return got
+    }
+    let ntype = buf[start].to_int() & 0x1F
+    let mut j = start + 1
+    let mut end = -1
+    while j + 3 <= n {
+      if buf[j].to_int() == 0 &&
+        buf[j + 1].to_int() == 0 &&
+        buf[j + 2].to_int() == 1 {
+        end = j
+        if end > start && buf[end - 1].to_int() == 0 {
+          end = end - 1
+        }
+        break
+      }
+      j = j + 1
+    }
+    if end < 0 {
+      // 下一个起始码还没来：这条 PPS 边界不清楚，不读；已得的 got 原样带回
+      return got
+    }
+    if ntype == 8 && end > start {
+      match avc_parse_pps_cabac(Bytes::from_array(buf[start:end].to_owned())) {
+        Some(c) =>
+          match got {
+            None => got = Some(c)
+            Some(prev) => if prev != c { return None }
+          }
+        None => ()
+      }
+    }
+    k = ts_es_start_code(buf, from=j)
+  }
+  got
+}
+
+///|
 /// 视频负载里找第一个能解析的完整 SPS：起始码切 NAL，type 7 且后面已出现下一起始码（NAL 边界清楚）才交给 avc_parse_sps；
 /// 解析不出（伪起始 / 坏 SPS）就跳过继续找；找不到返回 None（scan 推进到最后一个已看完边界的起始码处）
 fn ts_es_find_sps(e : TsEs) -> TsEsFacts? {
@@ -780,6 +828,8 @@ fn ts_es_find_sps(e : TsEs) -> TsEsFacts? {
     e.scan = j
     if ntype == 7 && end > start {
       let nal = Bytes::from_array(buf[start:end].to_owned())
+      // 1.3：SPS 之后同一缓冲里的首条 PPS（类型 8、边界清楚）→ entropy_coding_mode_flag；多条不一致 → None；没扫到 → None
+      let pps_cabac = ts_es_find_pps_cabac(buf, from=j)
       match avc_parse_sps(nal) {
         Some(info) =>
           return Some({
@@ -803,6 +853,7 @@ fn ts_es_find_sps(e : TsEs) -> TsEsFacts? {
             sample_rate: None,
             channels: None,
             ref_frames: ts_ref_frames_i32(info.ref_frames),
+            cabac: pps_cabac,
             matrix_default: None,
             ac3_acmod: None,
             ac3_lfeon: None,
@@ -915,6 +966,7 @@ fn ts_es_find_hevc_sps(e : TsEs) -> (TsEsFacts?, Bool) {
             mp3_layer: None,
             aac_profile: None,
             samples_per_frame: None,
+            cabac: None,
           }
           match got {
             None => got = Some(f)
@@ -1026,6 +1078,7 @@ fn ts_es_check_ac3(e : TsEs) -> TsEsFacts?? {
       } else {
         Some(h1.blocks.to_int64() * ac3_samples_per_block)
       },
+      cabac: None,
     }),
   )
 }
@@ -1118,6 +1171,7 @@ fn ts_es_check_adts(e : TsEs) -> TsEsFacts?? {
       ac3_bitrate: None,
       ac3_frame_len: None,
       ac3_samples_per_frame: None,
+      cabac: None,
     }),
   )
 }
@@ -1203,6 +1257,7 @@ fn ts_es_check_mpa(e : TsEs, want_version : Int32) -> TsEsFacts?? {
       mp3_layer: Some(h1.layer),
       aac_profile: None,
       samples_per_frame: mp3_samples_per_frame_i32(h1.version, h1.layer),
+      cabac: None,
     }),
   )
 }
@@ -1256,6 +1311,7 @@ fn ts_es_check_mpeg2(e : TsEs) -> TsEsFacts?? {
       mp3_layer: None,
       aac_profile: None,
       samples_per_frame: None,
+      cabac: None,
     }),
   )
 }

@@ -24,6 +24,28 @@ fn m12_frame_rate(code : Int32) -> (Int64, Int64)? {
 }
 
 ///|
+/// 序列头（起点就是 00 00 01 B3）的两个量化矩阵装载标志：+11 的 bit1 intra、bit0 非 intra（intra 装载时非 intra 在 +75 最低位）；
+/// 两个都为 0 → Some(true)（默认矩阵），任一为 1 → Some(false)；头不足 12 字节或 intra 装载时矩阵体不完整（after < 0）→ None。
+/// 裸 MPEG-2 / GXF / MXF / PS 视频共用（1.3 的 matrix_default）。
+fn mpeg12_matrix_default(head : Bytes) -> Bool? {
+  let n = head.length()
+  if n < 12 {
+    return None
+  }
+  let after = mpeg12_after_matrices(head, s=0, n~)
+  if after < 0 {
+    return None
+  }
+  let load_intra = (head[11].to_int() >> 1) & 1
+  let load_non = if load_intra == 1 {
+    head[75].to_int() & 1
+  } else {
+    head[11].to_int() & 1
+  }
+  Some(load_intra == 0 && load_non == 0)
+}
+
+///|
 /// MPEG-1/2 裸流事实：序列头在 0；序列扩展（若有）用 next_start_code 定位
 fn m12_facts(head : Bytes) -> VideoTrack? {
   let n = head.length()
@@ -38,15 +60,10 @@ fn m12_facts(head : Bytes) -> VideoTrack? {
   if hs <= 0 || vs <= 0 || after < 0 {
     return None
   }
-  // 量化矩阵装载标志（序列头 +11：bit1 intra、bit0 非 intra；intra 装载时非 intra 在 +75 最低位）：
-  // 两个都为 0 即使用默认矩阵；after ≥ 0 已保证这些字节都在窗内
-  let load_intra = (head[11].to_int() >> 1) & 1
-  let load_non = if load_intra == 1 {
-    head[75].to_int() & 1
-  } else {
-    head[11].to_int() & 1
+  let matrix_default = match mpeg12_matrix_default(head) {
+    Some(v) => v
+    None => return None
   }
-  let matrix_default = load_intra == 0 && load_non == 0
   let mut width = hs
   let mut height = vs
   let mut codec = "mpeg1video"
@@ -281,6 +298,8 @@ fn m4_make_report(head : Bytes, size : Int64) -> Report {
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
 }
 
@@ -311,5 +330,7 @@ fn m12_make_report(head : Bytes, size : Int64) -> Report {
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
 }

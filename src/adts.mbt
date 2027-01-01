@@ -247,6 +247,10 @@ fn adts_report(
             default: None,
             alternate_group: None,
             stream_size: None,
+            aac_object_type: None,
+            sbr: None,
+            bitrate_mode: None,
+            encoder: None,
           }),
         )
       }
@@ -268,5 +272,7 @@ fn adts_report(
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
 }

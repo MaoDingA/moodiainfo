@@ -189,6 +189,7 @@ fn av1_apply(t : MkvTrack, info : Av1Info) -> Unit {
       tier: info.tier,
       compat_rext: false,
       ref_frames: -1L,
+      cabac: None,
     })
   }
   if t.bits_per_channel < 1 && t.cp_bit_depth < 1 {

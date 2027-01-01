@@ -20,7 +20,7 @@ async test "1.1 AC-3 裸流：acmod / lfeon / bsid 原值与每帧采样数 1536
   let j = x11_audio_json(r)
   assert_true(
     j.contains(
-      "\"samples\":3072,\"ac3_acmod\":2,\"ac3_lfeon\":false,\"ac3_bsid\":8,\"samples_per_frame\":1536}",
+      "\"samples\":3072,\"ac3_acmod\":2,\"ac3_lfeon\":false,\"ac3_bsid\":8,\"samples_per_frame\":1536,\"stream_size\":1024,\"bitrate_mode\":\"cbr\"}",
     ),
     msg=j,
   )
@@ -159,7 +159,7 @@ async test "1.1 MPEG-2 序列头：两个量化矩阵装载标志都为 0 → ma
 }
 
 ///|
-async test "1.1 省略键：FLAC 音轨无 AC-3 / MP3 / AAC / 块对齐事实 → 八个新键一个都不写；schema_version 1.2 且 1.0 的键序不变" {
+async test "1.1 省略键：FLAC 音轨无 AC-3 / MP3 / AAC / 块对齐事实 → 八个新键一个都不写；schema_version 1.3 且 1.0 的键序不变" {
   let data = fl_file(
     fl_block(typ=0, last=false, body=fl_streaminfo()) +
     fl_block(typ=4, last=false, body=fl_comment(comment=[])) +
@@ -183,8 +183,8 @@ async test "1.1 省略键：FLAC 音轨无 AC-3 / MP3 / AAC / 块对齐事实 �
     ] {
     assert_false(j.contains("\"\{k}\""), msg="不应写键 \{k}：\{j}")
   }
-  assert_true(j.has_prefix("{\"schema_version\":\"1.2\",\"container\":"))
-  assert_eq(@moodiainfo.schema_version, "1.2")
+  assert_true(j.has_prefix("{\"schema_version\":\"1.3\",\"container\":"))
+  assert_eq(@moodiainfo.schema_version, "1.3")
 }
 
 ///|
@@ -215,6 +215,8 @@ fn x11_track_json(t : @moodiainfo.Track) -> String {
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
   r.to_json_string(indent=0)
 }
@@ -247,6 +249,10 @@ test "1.1 同步·音轨八个新键：有值才写、按固定顺序紧跟 samp
     default: None,
     alternate_group: None,
     stream_size: None,
+    aac_object_type: None,
+    sbr: None,
+    bitrate_mode: None,
+    encoder: None,
   }
   let none_j = x11_track_json(Audio(base))
   assert_true(none_j.contains("\"samples\":1536}"), msg=none_j)
@@ -286,7 +292,7 @@ test "1.1 同步·音轨八个新键：有值才写、按固定顺序紧跟 samp
 }
 
 ///|
-test "1.1 同步·视频轨两个新键：有值才写且在 tier 之后；全 None 不写；schema_version 为 1.2、顶层键序不变" {
+test "1.1 同步·视频轨两个新键：有值才写且在 tier 之后；全 None 不写；schema_version 为 1.3、顶层键序不变" {
   let v : @moodiainfo.VideoTrack = {
     id: 1,
     codec: Some("h264"),
@@ -316,6 +322,9 @@ test "1.1 同步·视频轨两个新键：有值才写且在 tier 之后；全 N
     default: None,
     alternate_group: None,
     stream_size: None,
+    cabac: None,
+    forced: None,
+    bitrate_mode: None,
   }
   let j0 = x11_track_json(Video(v))
   assert_true(j0.contains("\"tier\":null}"), msg=j0)
@@ -331,8 +340,8 @@ test "1.1 同步·视频轨两个新键：有值才写且在 tier 之后；全 N
   )
   assert_true(
     j2.has_prefix(
-      "{\"schema_version\":\"1.2\",\"container\":{\"kind\":\"unknown\",\"label\":\"Unknown\"},\"file_size\":0,",
+      "{\"schema_version\":\"1.3\",\"container\":{\"kind\":\"unknown\",\"label\":\"Unknown\"},\"file_size\":0,",
     ),
   )
-  assert_eq(@moodiainfo.schema_version, "1.2")
+  assert_eq(@moodiainfo.schema_version, "1.3")
 }

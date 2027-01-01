@@ -1725,6 +1725,11 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
           Some(e) => e.ref_frames
           None => None
         },
+        // 1.3：PPS 的 entropy_coding_mode_flag（SPS 之后同一缓冲里的首条 PPS）
+        cabac: match s.es {
+          Some(e) => e.cabac
+          None => None
+        },
         matrix_default: match s.es {
           Some(e) => e.matrix_default
           None => None
@@ -1732,6 +1737,8 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
         alternate_group: None,
         stream_size: None,
         default: None,
+        forced: None,
+        bitrate_mode: None,
       })
     1 =>
       Track::Audio({
@@ -1824,7 +1831,21 @@ fn ts_track(s : TsStream, layout : TsLayout) -> Track {
         block_align: None,
         default: None,
         alternate_group: None,
-        stream_size: None,
+        // 1.3：AC-3 的闭合 PES 帧数据字节（ts_payload_bytes_of，与 E-AC-3 码率同一来源）；其它音频不给
+        stream_size: if ac3 {
+          ts_payload_bytes_of(layout, s.pid)
+        } else {
+          None
+        },
+        aac_object_type: None,
+        sbr: None,
+        // 1.3：AC-3 同步帧链闭合 → 恒定码率；E-AC-3 帧长逐帧可变、MPEG 音频 / ADTS 不判
+        bitrate_mode: if ac3 && !eac3 {
+          Some("cbr")
+        } else {
+          None
+        },
+        encoder: None,
       })
     _ =>
       Track::Data({
@@ -1899,5 +1920,7 @@ fn ts_report(
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
 }

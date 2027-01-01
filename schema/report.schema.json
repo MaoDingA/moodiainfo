@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "container", "file_size", "duration", "bitrate", "profile", "is_streamable", "created", "modified", "tags", "tracks", "chapters"],
   "properties": {
-    "schema_version": { "const": "1.2", "description": "自家输出格式的 schema 版本；1.0 冻结，之后改格式走版本号：加法走小版本（1.1、1.2 只新增可选键，消费方按「未知键忽略」即兼容），改 / 删既有键走大版本。" },
+    "schema_version": { "const": "1.3", "description": "自家输出格式的 schema 版本；1.0 冻结，之后改格式走版本号：加法走小版本（1.1、1.2 只新增可选键，消费方按「未知键忽略」即兼容），改 / 删既有键走大版本。" },
     "container": { "$ref": "#/$defs/Container" },
     "file_size": { "type": "integer", "description": "文件大小，字节；来自读取器的 length。" },
     "duration": { "$ref": "#/$defs/DurationNullable", "description": "容器层的时长。" },
@@ -22,7 +22,9 @@
     "header_size": { "type": "integer", "description": "1.2 可选（缺证省略键）：ISO BMFF 首个 mdat 盒（含盒头）之前的字节数；没有 mdat 或顶层盒走查未恰好到文件尾时不给。" },
     "data_size": { "type": "integer", "description": "1.2 可选：ISO BMFF 唯一 mdat 盒的整盒字节数（含盒头）；没有 mdat、多个 mdat、分片文件或走查不完整时不给。" },
     "footer_size": { "type": "integer", "description": "1.2 可选：ISO BMFF 末 mdat 载荷之后的字节数；不给的情形同 data_size。" },
-    "stream_size": { "type": "integer", "description": "1.2 可选：文件大小减全部 mdat 载荷字节；顶层盒走查未恰好到文件尾时不给。" }
+    "stream_size": { "type": "integer", "description": "1.2 可选：文件大小减全部 mdat 载荷字节；顶层盒走查未恰好到文件尾时不给。" },
+    "container_version": { "type": "string", "description": "1.3 可选（缺证省略键）：容器版本——Matroska / WebM 的 EBML DocTypeVersion（十进制）、CAF 文件头的版本（已校验为 1）；其它容器不给。" },
+    "bitrate_mode": { "type": "string", "enum": ["cbr", "vbr"], "description": "1.3 可选：容器级码率模式，由各轨合成——任一轨 vbr → vbr；全部轨 cbr → cbr；有轨无判 → 不给。" }
   },
   "$defs": {
     "Int64Nullable": {
@@ -204,7 +206,7 @@
         "modified": { "$ref": "#/$defs/Int64Nullable", "description": "这条轨的修改时间，Unix 秒（UTC）：ISO BMFF 的 tkhd modification_time。" },
         "id": { "type": "integer" },
         "codec": { "$ref": "#/$defs/StringNullable", "description": "自家的编码名（h264、hevc、prores、aac、pcm_s16le …），认不出就是 null。" },
-        "codec_id": { "$ref": "#/$defs/StringNullable", "description": "容器里的原始标识（MP4 的 avc1、MKV 的 V_MPEG4/ISO/AVC），容器没有标识就是 null。" },
+        "codec_id": { "$ref": "#/$defs/StringNullable", "description": "容器里的原始标识（MP4 的 avc1、MKV 的 V_MPEG4/ISO/AVC），容器没有标识就是 null。；MP4 的 AAC 写 mp4a-40-N（N = AudioSpecificConfig 的 audioObjectType，LC 为 2）" },
         "title": { "$ref": "#/$defs/StringNullable" },
         "language": { "$ref": "#/$defs/StringNullable", "description": "文件里存的语言代码（ISO 639-2 三字母），不翻译。" },
         "duration": { "$ref": "#/$defs/DurationNullable", "description": "源时长：容器时间基上这条轨的媒体时长。" },
@@ -245,6 +247,10 @@
         "matrix_default": { "type": "boolean", "description": "1.1 可选（缺证省略键）：MPEG-2 序列头的两个量化矩阵装载标志都为 0（使用默认矩阵）。" },
         "default": { "type": "boolean", "description": "1.2 可选（缺证省略键）：ISO BMFF 的 tkhd flags：track_enabled 且 track_in_movie 为 true；两者任一为假为 false。" },
         "alternate_group": { "type": "integer", "description": "1.2 可选：ISO BMFF 的 tkhd alternate_group 原值（0 = 不分组，不给）。" },
+        "stream_size": { "type": "integer", "description": "1.2 可选：这条轨的完整样本载荷字节数（ISO BMFF 渐进式轨按 stbl 索引、分片轨按分片载荷）。" },
+        "cabac": { "type": "boolean", "description": "1.3 可选（缺证省略键）：AVC 的 PPS entropy_coding_mode_flag（avcC / CodecPrivate / TS Annex-B 同一解析）；多条 PPS 不一致不给。" },
+        "forced": { "type": "boolean", "description": "1.3 可选：Matroska 的 FlagForced（元素缺省按规范默认 false）。" },
+        "bitrate_mode": { "type": "string", "enum": ["cbr", "vbr"], "description": "1.3 可选：视频轨码率模式——ISO BMFF 按 stsz 齐次（恒定 → cbr、变化 → vbr）；不可判不给。" },
         "stream_size": { "type": "integer", "description": "1.2 可选：这条轨的完整样本载荷字节数（ISO BMFF 渐进式轨按 stbl 索引、分片轨按分片载荷）。" }
       }
     },
@@ -278,6 +284,11 @@
         "block_align": { "type": "integer", "description": "1.1 可选：WAV fmt 块的块对齐字节数。" },
         "default": { "type": "boolean", "description": "1.2 可选（缺证省略键）：ISO BMFF 的 tkhd flags：track_enabled 且 track_in_movie 为 true；两者任一为假为 false。" },
         "alternate_group": { "type": "integer", "description": "1.2 可选：ISO BMFF 的 tkhd alternate_group 原值（0 = 不分组，不给）。" },
+        "stream_size": { "type": "integer", "description": "1.2 可选：这条轨的完整样本载荷字节数（ISO BMFF 渐进式轨按 stbl 索引、分片轨按分片载荷）。" },
+        "aac_object_type": { "type": "integer", "description": "1.3 可选（缺证省略键）：esds AudioSpecificConfig 的 audioObjectType 原值（2 = AAC LC）；与 ADTS 的 aac_profile 是两套编码。" },
+        "sbr": { "type": "boolean", "description": "1.3 可选：AudioSpecificConfig 的 SyncExtension（0x2B7，extAOT 5）给出的显式 SBR 标志；无扩展不给。" },
+        "bitrate_mode": { "type": "string", "enum": ["cbr", "vbr"], "description": "1.3 可选：音频轨码率模式——ISO BMFF 按 esds 声明（maxBitrate 与 avgBitrate 相等且 > 0 → cbr、不等 → vbr）或 PCM 的 stsz 齐次；AC-3 / E-AC-3 按同步帧链闭合；MPEG 音频按索引类型（Info → cbr、Xing / VBRI → vbr）或帧链同码率；PCM（WAV / AIFF / MXF）按块对齐恒定；不可判不给。" },
+        "encoder": { "type": "string", "description": "1.3 可选：MPEG 音频 LAME 扩展起点起的编码器串（只采信 LAME / Lavc / Lavf 前缀）。" },
         "stream_size": { "type": "integer", "description": "1.2 可选：这条轨的完整样本载荷字节数（ISO BMFF 渐进式轨按 stbl 索引、分片轨按分片载荷）。" }
       }
     },

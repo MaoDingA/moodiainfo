@@ -23,7 +23,7 @@ fn m2w_esds(children : Bytes, es_size_fix~ : Int32 = 0) -> Bytes {
 
 ///|
 fn m2w_ref() -> Mp4aOtiRef {
-  { oti: -1, aot: -1, }
+  { oti: -1, aot: -1, sbr: -1, fl: -1, bitrate_mode: -1, }
 }
 
 ///|

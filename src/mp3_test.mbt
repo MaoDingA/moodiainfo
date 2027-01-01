@@ -246,13 +246,13 @@ async test "MP3 CBR 带 Info 索引：索引帧数 / 字节数与音频区间自
   assert_eq(report.tracks.length(), 1)
   assert_eq(
     report.to_json_string(indent=0),
-    "{\"schema_version\":\"1.2\",\"container\":{\"kind\":\"mpeg_audio\",\"label\":\"MP3\"}," +
+    "{\"schema_version\":\"1.3\",\"container\":{\"kind\":\"mpeg_audio\",\"label\":\"MP3\"}," +
     "\"file_size\":\{data.length()}," +
     "\"duration\":{\"units\":115200,\"timescale\":44100},\"bitrate\":\{data.length().to_int64() * 8L * 44100L / 115200L}," +
     "\"profile\":null,\"is_streamable\":null,\"created\":null,\"modified\":null," +
     "\"tags\":[],\"tracks\":[{\"kind\":\"audio\",\"id\":1,\"codec\":\"mp3\",\"codec_id\":null,\"title\":null,\"language\":null," +
     "\"duration\":{\"units\":115200,\"timescale\":44100},\"playback_duration\":{\"units\":115200,\"timescale\":44100}," +
-    "\"bitrate\":\{41700L * 8L * 44100L / 115200L},\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":44100,\"bit_depth\":null,\"samples\":115200,\"mp3_version\":1,\"mp3_layer\":3,\"samples_per_frame\":1152}],\"chapters\":[]}",
+    "\"bitrate\":\{41700L * 8L * 44100L / 115200L},\"created\":null,\"modified\":null,\"channels\":2,\"sample_rate\":44100,\"bit_depth\":null,\"samples\":115200,\"mp3_version\":1,\"mp3_layer\":3,\"samples_per_frame\":1152,\"bitrate_mode\":\"cbr\"}],\"chapters\":[],\"bitrate_mode\":\"cbr\"}",
   )
 }
 

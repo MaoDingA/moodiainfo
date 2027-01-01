@@ -88,8 +88,8 @@ fn mp4a_parse_asc(b : Bytes, aot_out~ : Mp4aOtiRef? = None) -> (Int32, Int32)? {
     return None
   }
   let channels = if cc == 7L { 8 } else { cc.to_int() }
-  // GASpecificConfig：frameLengthFlag（1024 / 960 不报）→ dependsOnCoreCoder（置位跳 14 位）→ extensionFlag（置位 = 未支持扩展）
-  let _fl = match br.flag() {
+  // GASpecificConfig：frameLengthFlag（1.3 起保留：1024 / 960 之别只用于 samples_per_frame 规则）→ dependsOnCoreCoder（置位跳 14 位）→ extensionFlag（置位 = 未支持扩展）
+  let fl = match br.flag() {
     Some(v) => v
     None => return None
   }
@@ -110,6 +110,25 @@ fn mp4a_parse_asc(b : Bytes, aot_out~ : Mp4aOtiRef? = None) -> (Int32, Int32)? {
   if ext {
     return None
   }
+  // 1.3：SyncExtension（ISO/IEC 14496-3 AudioSpecificConfig 末尾，不要求 extensionFlag=1；ffmpeg aacenc 的「显式 SBR 否定」写法）：
+  // 剩余 ≥ 16 位且 11 位同步码 = 0x2B7 → 5 位 extensionAudioObjectType（只认 5 = SBR；22 = PS 本地无原文不认）→ 1 位 sbrPresentFlag。
+  // 不是同步码就回到原位，交给下面的长度校验按尾随字节拒。
+  let mut sbr_ext : Int32 = -1
+  if b.length() * 8 - br.pos >= 16 {
+    let save = br.pos
+    match br.u(11) {
+      Some(0x2B7) =>
+        match br.u(5) {
+          Some(5) =>
+            match br.flag() {
+              Some(v) => sbr_ext = if v { 1 } else { 0 }
+              None => return None
+            }
+          _ => return None
+        }
+      _ => br.pos = save
+    }
+  }
   // 消耗位数向上取整到字节后须恰等于 DSI 长度：多出的尾随字节 = 错位 / 混用
   let need = (br.pos + 7) / 8
   if need != b.length() {
@@ -117,7 +136,11 @@ fn mp4a_parse_asc(b : Bytes, aot_out~ : Mp4aOtiRef? = None) -> (Int32, Int32)? {
   }
   // 整个 ASC 核验通过才带出 audioObjectType（1.2：codec_id 拼法的最后一节）
   match aot_out {
-    Some(r) => r.aot = aot.to_int()
+    Some(r) => {
+      r.aot = aot.to_int()
+      r.sbr = sbr_ext
+      r.fl = if fl { 1 } else { 0 }
+    }
     None => ()
   }
   Some((adts_sample_rates[sfi.to_int()].to_int(), channels))
@@ -128,6 +151,15 @@ fn mp4a_parse_asc(b : Bytes, aot_out~ : Mp4aOtiRef? = None) -> (Int32, Int32)? {
 /// 0x6B（MP3，src/mp4_aac_test.mbt:231 / mp4_aac_wbtest.mbt:195 标注）/ 0x69（同列表）/ 0xA5（AC-3，同上）；
 /// 其它非 0x40 的 OTI 不一概归非 AAC（本地无原文，记证据不足、保旧 aac）。只用来**压掉 aac 误报**，不用来填子类型名
 let mp4a_oti_non_aac : Array[Int32] = [0x6B, 0x69, 0xA5]
+
+///|
+/// 大端 32 位无符号（DecoderConfig 的 maxBitrate / avgBitrate）
+fn mp4a_be32(b : Bytes, at : Int32) -> Int64 {
+  (b[at].to_int64() << 24) |
+  (b[at + 1].to_int64() << 16) |
+  (b[at + 2].to_int64() << 8) |
+  b[at + 3].to_int64()
+}
 
 ///|
 fn mp4a_oti_is_non_aac(oti : Int32) -> Bool {
@@ -145,6 +177,12 @@ priv struct Mp4aOtiRef {
   mut oti : Int32
   /// ASC 的 audioObjectType u(5) 原值（只在 ASC 整体解析成功时提交；1.2 的 codec_id `mp4a-40-N` 取用）
   mut aot : Int32
+  /// ASC 的 SyncExtension（0x2B7，extAOT 5）显式 SBR 标志：-1 无扩展 / 0 false / 1 true（1.3 的 sbr）
+  mut sbr : Int32
+  /// GASpecificConfig 的 frameLengthFlag：-1 未读 / 0 / 1（1.3 的 samples_per_frame 规则取用）
+  mut fl : Int32
+  /// DecoderConfig 的 maxBitrate / avgBitrate：两者 > 0 相等 → 0（cbr）、不等 → 1（vbr）；任一 0 → -1（1.3 的 bitrate_mode）
+  mut bitrate_mode : Int32
 }
 
 ///|
@@ -192,6 +230,7 @@ fn mp4a_parse_esds(b : Bytes, oti_out~ : Mp4aOtiRef? = None) -> (Int32, Int32)? 
   let mut dsi : Bytes? = None
   let mut dc_seen = false
   let mut oti_seen = -1
+  let mut dc_mode = -1
   while q < es_end {
     let (t2, s2, h2) = match mp4a_desc_header(b, q, es_end) {
       Some(v) => v
@@ -212,6 +251,19 @@ fn mp4a_parse_esds(b : Bytes, oti_out~ : Mp4aOtiRef? = None) -> (Int32, Int32)? 
       // streamType = 高 6 位须 5（audio）；upStream 位与保留位不判（本地无原文，不猜）
       if b[b2 + 1].to_int() >> 2 != 5 {
         return None
+      }
+      // 1.3：DecoderConfig 固定部分 objectTypeIndication(1) streamType(1) bufferSizeDB(3) maxBitrate(4) avgBitrate(4)：
+      // 两码率 > 0 相等 → cbr（0）、不等 → vbr（1）；任一 0 → 不判（-1）。与 MediaInfo 对 AAC 写 CBR 的来源同源
+      let max_br = mp4a_be32(b, b2 + 5)
+      let avg_br = mp4a_be32(b, b2 + 9)
+      dc_mode = if max_br > 0L && avg_br > 0L {
+        if max_br == avg_br {
+          0
+        } else {
+          1
+        }
+      } else {
+        -1
       }
       let mut r = b2 + 13
       let mut dsi_seen = false
@@ -247,7 +299,10 @@ fn mp4a_parse_esds(b : Bytes, oti_out~ : Mp4aOtiRef? = None) -> (Int32, Int32)? 
   // oti_out 只在整个 ES 父范围都验证完、恰一个合法音频 DecoderConfig 之后才提交（mp4_audio_id2：
   // Y 在循环里第一次遇到 DecoderConfig 就写，后面再来第二份 / 坏长度 / 尾残字节时函数返 None 却留下了残留值）
   match oti_out {
-    Some(r) => r.oti = oti_seen
+    Some(r) => {
+      r.oti = oti_seen
+      r.bitrate_mode = dc_mode
+    }
     None => ()
   }
   match dsi {
@@ -301,7 +356,13 @@ fn iso_parse_entry_esds(
               } else {
                 let body_bytes = data[body:body + body_len.to_int()].to_owned()
                 // 同一遍走查带出 DecoderConfig 的 oti（mp4_audio_id1：明确非 AAC 声明用来压掉 aac 误报）；结构走不通就什么都不带
-                let oti_ref : Mp4aOtiRef = { oti: -1, aot: -1, }
+                let oti_ref : Mp4aOtiRef = {
+                  oti: -1,
+                  aot: -1,
+                  sbr: -1,
+                  fl: -1,
+                  bitrate_mode: -1,
+                }
                 match mp4a_parse_esds(body_bytes, oti_out=Some(oti_ref)) {
                   Some((rate, ch)) => {
                     info.aac_rate = rate
@@ -314,6 +375,15 @@ fn iso_parse_entry_esds(
                 }
                 if oti_ref.aot >= 0 {
                   info.mp4a_aot = oti_ref.aot
+                }
+                if oti_ref.sbr >= 0 {
+                  info.mp4a_sbr = oti_ref.sbr
+                }
+                if oti_ref.fl >= 0 {
+                  info.mp4a_fl = oti_ref.fl
+                }
+                if oti_ref.bitrate_mode >= 0 {
+                  info.esds_bitrate_mode = oti_ref.bitrate_mode
                 }
               }
             }

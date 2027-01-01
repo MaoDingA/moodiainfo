@@ -451,7 +451,7 @@ async test "samples·JSON：键序 …bit_depth, samples 在 1.0 键末尾（1.1
     r
     .to_json_string(indent=0)
     .contains(
-      "\"channels\":2,\"sample_rate\":48000,\"bit_depth\":16,\"samples\":400,\"block_align\":4}]",
+      "\"channels\":2,\"sample_rate\":48000,\"bit_depth\":16,\"samples\":400,\"block_align\":4,\"stream_size\":1600,\"bitrate_mode\":\"cbr\"}]",
     ),
     msg=r.to_json_string(indent=0),
   )
@@ -514,6 +514,10 @@ test "samples·大整数序列化：直接构造 AudioTrack samples = 2^53 + 1 �
     default: None,
     alternate_group: None,
     stream_size: None,
+    aac_object_type: None,
+    sbr: None,
+    bitrate_mode: None,
+    encoder: None,
   }
   let j = @moodiainfo.Track::Audio(t).to_json().stringify()
   assert_true(

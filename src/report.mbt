@@ -13,7 +13,10 @@
 /// 0.5（audio_samples1 + mp4_timing1 同版合流）：音频轨新增 `samples`（每声道源采样数，Int64，缺省 null）；
 /// 视频轨新增可选嵌套对象 `sampling`（解码样本数 / 解码间隔是否固定 / 最后一个解码采样的 stts 间隔；三项各自缺证各自 null，都没有时整个是 null）。
 /// 0.4（mkv_hdr_joint1）：视频轨新增 `static_hdr`（MKV 的 MaxCLL / MaxFALL / MasteringMetadata 原值，缺省 null）；0.3 的时间码结构与其它键不变。
-pub let schema_version : String = "1.2"
+/// 1.3（加法，口径同 1.1 / 1.2，缺证省略键）：码流层与 Matroska 容器层事实——音频轨 `aac_object_type`（AudioSpecificConfig 的 audioObjectType）/ `sbr`（显式 SBR 标志）/
+/// `bitrate_mode`（"cbr" / "vbr"）/ `encoder`（MPEG 音频 LAME 扩展的编码器串）；视频轨 `cabac`（PPS 的 entropy_coding_mode_flag）/ `forced`（MKV FlagForced）/ `bitrate_mode`；
+/// Report 的 `container_version`（MKV / WebM 的 EBML DocTypeVersion、CAF 文件头的版本；Container 是带载荷的枚举，版本放 Report 级）；`stream_size` / `default` 复用 1.2。既有键名与语义一字不变。
+pub let schema_version : String = "1.3"
 
 ///|
 /// 一个文件的读取结果：容器、文件级的事实、标签、轨道、章节。
@@ -56,6 +59,10 @@ pub(all) struct Report {
   footer_size : Int64?
   /// 1.2：文件大小减全部 mdat 载荷字节；顶层盒走查未恰好到文件尾时不给
   stream_size : Int64?
+  /// 1.3（可选，缺证省略键）：容器版本——Matroska / WebM 的 EBML DocTypeVersion（十进制）、CAF 文件头的版本（解析时已核为 1）；其它容器没有可证的版本事实
+  container_version : String?
+  /// 1.3：容器级码率模式 "cbr" / "vbr"，由各轨合成：任一轨 vbr → vbr；全部轨 cbr → cbr；有轨无判 → None（在 probe 入口统一合成，各容器不单独填）
+  bitrate_mode : String?
 }
 
 ///|
@@ -186,6 +193,12 @@ pub(all) struct VideoTrack {
   alternate_group : Int32?
   /// 1.2：这条轨的完整样本载荷字节数（ISO BMFF 渐进式轨按 stbl 索引、分片轨按分片载荷）
   stream_size : Int64?
+  /// 1.3（可选，缺证省略键）：AVC 的 PPS entropy_coding_mode_flag（ISO BMFF avcC / MKV CodecPrivate / TS Annex-B 同一解析）；多条 PPS 不一致不给
+  cabac : Bool?
+  /// 1.3：Matroska 的 FlagForced（缺省元素时按规范默认 false）；其它容器没有
+  forced : Bool?
+  /// 1.3：码率模式 "cbr" / "vbr"：ISO BMFF 按 stsz 齐次（恒定 → cbr、变化 → vbr）与 esds 声明（maxBitrate 与 avgBitrate 相等 → cbr、不等 → vbr）；不可判不给
+  bitrate_mode : String?
 }
 
 ///|
@@ -242,7 +255,15 @@ pub(all) struct AudioTrack {
   /// 每帧采样数，只对帧长恒定的编码给（AC-3 块数 × 256、MPEG 音频按版本 / 层、AAC 1024）
   samples_per_frame : Int32?
   /// WAV fmt 块的块对齐字节数
+  /// 1.3（可选，缺证省略键）：ISO BMFF 的 esds AudioSpecificConfig 的 audioObjectType 原值（2 = AAC LC）；与 ADTS 的 aac_profile 是两套编码，不复用
   block_align : Int32?
+  aac_object_type : Int32?
+  /// 1.3：AudioSpecificConfig 的 SyncExtension（syncExtensionType 0x2B7，extAOT 5）给出的显式 SBR 标志；没有扩展不给
+  sbr : Bool?
+  /// 1.3：码率模式 "cbr" / "vbr"：ISO BMFF 按 esds 声明（maxBitrate 与 avgBitrate 相等且 > 0 → cbr、不等 → vbr）或 stsz 齐次；PCM 按 BPS 标志；AC-3 / E-AC-3 按同步帧链闭合；MPEG 音频按帧头 + VBR 索引；FLAC 按帧长变化；不可判不给
+  bitrate_mode : String?
+  /// 1.3：MPEG 音频 LAME 扩展起点起的编码器串（只采信 LAME / Lavc / Lavf 前缀，到首个非可打印或 NUL 止）
+  encoder : String?
 }
 
 ///|

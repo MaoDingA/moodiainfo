@@ -36,6 +36,8 @@ priv struct AvcInfo {
   level_idc : Int32
   /// max_num_ref_frames（SPS 已读的 ue(v) 原值；1.1 起保留并外露为视频轨 `ref_frames`）
   ref_frames : Int64
+  /// 1.3：PPS 的 entropy_coding_mode_flag（ISO/IEC 14496-10 7.3.2.2；avc_parse_config 逐条 PPS 读，多条不一致 / 没读 → None）
+  cabac : Bool?
 }
 
 ///|
@@ -522,6 +524,7 @@ fn avc_parse_sps(nal : Bytes) -> AvcInfo? {
     frame_rate,
     profile_idc: profile,
     ref_frames,
+    cabac: None,
     constraint_flags: constraints,
     level_idc,
   })
@@ -604,7 +607,29 @@ fn avc_same(a : AvcInfo, b : AvcInfo) -> Bool {
   a.frame_rate == b.frame_rate &&
   a.profile_idc == b.profile_idc &&
   a.constraint_flags == b.constraint_flags &&
-  a.level_idc == b.level_idc
+  a.level_idc == b.level_idc &&
+  a.cabac == b.cabac
+}
+
+///|
+/// PPS（ISO/IEC 14496-10 7.3.2.2）的 entropy_coding_mode_flag：去防竞争字节后 pic_parameter_set_id ue、seq_parameter_set_id ue、
+/// 第三字段 u(1) 就是它。NAL 类型须为 8、forbidden_zero_bit 0；位流读不满 → None。只读这一个字段，不猜其它。
+fn avc_parse_pps_cabac(nal : Bytes) -> Bool? {
+  if nal.length() < 2 {
+    return None
+  }
+  let h = nal[0].to_int()
+  if (h & 0x80) != 0 || (h & 0x1F) != 8 {
+    return None
+  }
+  let rbsp = match avc_rbsp(nal, 1) {
+    Some(r) => r
+    None => return None
+  }
+  let br : AvcBits = { data: rbsp, pos: 0, }
+  guard br.ue() is Some(_) else { return None } // pic_parameter_set_id
+  guard br.ue() is Some(_) else { return None } // seq_parameter_set_id
+  br.flag()
 }
 
 ///|
@@ -666,6 +691,8 @@ fn avc_parse_config(cp : Bytes) -> AvcInfo? {
   }
   let n_pps = cp[pos].to_int()
   pos = pos + 1
+  // 1.3：逐条 PPS 读 entropy_coding_mode_flag；多条必须一致（不一致 → 整份 None，与多条 SPS 冲突同口径）；读不出就当没读到（None）
+  let mut cabac : Bool? = None
   for _ in 0..<n_pps {
     if pos + 2 > n {
       return None
@@ -680,12 +707,21 @@ fn avc_parse_config(cp : Bytes) -> AvcInfo? {
     if (ph & 0x80) != 0 || (ph & 0x1F) != 8 {
       return None
     }
+    match avc_parse_pps_cabac(cp[pos:pos + pl.to_int()].to_owned()) {
+      Some(c) =>
+        match cabac {
+          None => cabac = Some(c)
+          Some(prev) => if prev != c { return None }
+        }
+      None => ()
+    }
     pos = pos + pl.to_int()
   }
-  let out = match info {
+  let out0 = match info {
     Some(x) => x
     None => return None
   }
+  let out : AvcInfo = { ..out0, cabac, }
   // 高档 profile 的扩展字段（14496-15）：只要记录还带字节就核（n_pps=0 不绕过）；掩码取值、保留位检查、
   // 与 SPS 冲突 → None；合法旧文件省略扩展（PPS 后没有字节）照常
   if (profile == 100 || profile == 110 || profile == 122 || profile == 144) &&
@@ -756,6 +792,7 @@ fn avc_apply(t : MkvTrack, info : AvcInfo) -> Unit {
       tier: -1,
       compat_rext: false,
       ref_frames: info.ref_frames,
+      cabac: info.cabac,
     })
   }
   if t.width == 0 {

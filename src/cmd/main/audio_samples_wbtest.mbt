@@ -37,6 +37,10 @@ test "文本：音频轨 samples 有值出一行「每声道采样数」在位�
         default: None,
         alternate_group: None,
         stream_size: None,
+        aac_object_type: None,
+        sbr: None,
+        bitrate_mode: None,
+        encoder: None,
       }),
     ],
     profile: None,
@@ -47,6 +51,8 @@ test "文本：音频轨 samples 有值出一行「每声道采样数」在位�
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
   inspect(
     text_report("a.wav", base),
@@ -93,6 +99,10 @@ test "文本：音频轨 samples 有值出一行「每声道采样数」在位�
         default: None,
         alternate_group: None,
         stream_size: None,
+        aac_object_type: None,
+        sbr: None,
+        bitrate_mode: None,
+        encoder: None,
       }),
     ],
     profile: None,
@@ -103,6 +113,8 @@ test "文本：音频轨 samples 有值出一行「每声道采样数」在位�
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
   let t = text_report("b.m4a", none)
   assert_false(t.contains("每声道采样数"))
@@ -155,6 +167,10 @@ test "文本：大整数采样数照原文（2^53+1、超 32 位），不加千�
           default: None,
           alternate_group: None,
           stream_size: None,
+          aac_object_type: None,
+          sbr: None,
+          bitrate_mode: None,
+          encoder: None,
         }),
       ],
       profile: None,
@@ -165,6 +181,8 @@ test "文本：大整数采样数照原文（2^53+1、超 32 位），不加千�
       data_size: None,
       footer_size: None,
       stream_size: None,
+      container_version: None,
+      bitrate_mode: None,
     }
     text_report("x.flac", r)
   }

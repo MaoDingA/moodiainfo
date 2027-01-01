@@ -1554,6 +1554,9 @@ fn ps_track(s : PsStream, layout : PsLayout) -> Track? {
         alternate_group: None,
         stream_size: None,
         default: None,
+        cabac: None,
+        forced: None,
+        bitrate_mode: None,
       }),
     )
   } else {
@@ -1585,6 +1588,10 @@ fn ps_track(s : PsStream, layout : PsLayout) -> Track? {
         default: None,
         alternate_group: None,
         stream_size: None,
+        aac_object_type: None,
+        sbr: None,
+        bitrate_mode: None,
+        encoder: None,
       }),
     )
   }
@@ -1793,5 +1800,7 @@ fn ps_report(
     data_size: None,
     footer_size: None,
     stream_size: None,
+    container_version: None,
+    bitrate_mode: None,
   }
 }

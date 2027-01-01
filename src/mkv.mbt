@@ -141,6 +141,10 @@ let mkv_id_seek_position : Int32 = 0x53AC
 let mkv_id_info : Int32 = 0x1549A966
 
 ///|
+/// 1.3：Info > DocTypeVersion（uint；Matroska / WebM 的文档类型版本，报告 container_version）
+let mkv_id_doctype_version : Int32 = 0x4287
+
+///|
 let mkv_id_timestamp_scale : Int32 = 0x2AD7B1
 
 ///|
@@ -161,6 +165,13 @@ let mkv_id_track_number : Int32 = 0xD7
 
 ///|
 let mkv_id_track_type : Int32 = 0x83
+
+///|
+/// 1.3：TrackEntry > FlagDefault / FlagForced（uint；规范缺省 1 / 0，但元素缺省时不假设，只有写了才给）
+let mkv_id_flag_default : Int32 = 0x88
+
+///|
+let mkv_id_flag_forced : Int32 = 0x89
 
 ///|
 let mkv_id_name : Int32 = 0x536E
@@ -606,6 +617,8 @@ priv struct MkvInfo {
   mut scale_seen : Bool
   /// Duration 的原值（tick 数）；None 表示没有或不是 4 / 8 字节浮点。
   mut ticks : Double?
+  /// 1.3：Info > DocTypeVersion 原值；没写 / 截断 / 非法 → None
+  mut doc_type_version : Int64?
   /// Info > Title 的文本；没有或为空是 None。
   mut title : String?
   /// Info 直系文本字段各自在 Info 体内的偏移（报告按文件位置排序；-1 = 没记到）：Title / MuxingApp / WritingApp。
@@ -680,6 +693,15 @@ fn mkv_parse_info(
     guard mkv_child(data, pos, end~) is Some((id, bs, be, _, ok)) else { break }
     if be <= pos {
       break
+    }
+    if id == mkv_id_doctype_version {
+      // 1.3：只认完整体（截断 / 空体 / 放不进 Int64 → 不给）；重复出现以首份合法值为准（与 TimestampScale 的「先到不碰」同口径）
+      if ok && be > bs && info.doc_type_version is None {
+        match mkv_uint(data, bs, be) {
+          Some(v) => if v >= 0L { info.doc_type_version = Some(v) }
+          None => ()
+        }
+      }
     }
     if id == mkv_id_timestamp_scale {
       // 只认完整的（mkv_info_guard1）：声明体没读全时 mkv_child 把终点夹到父体末，残字节会被 mkv_uint 当成短合法值
@@ -833,6 +855,9 @@ priv struct MkvTrack {
   mut default_duration_ns : Int64?
   /// DefaultDuration 出现过非法值或重复冲突：置位后整个槽不采信（后面的合法值也不补）。
   mut dd_conflict : Bool
+  /// 1.3：TrackEntry > FlagDefault / FlagForced 原值（0 / 1；元素缺省 / 截断 / 非法 → None，不按规范缺省假设）
+  mut flag_default : Int64?
+  mut flag_forced : Int64?
   /// 帧率槽（轨声明的默认帧间隔 1e9 / DefaultDuration；SPS VUI timing 只在轨没写时补，冲突则清空）。
   mut frame_rate : Rational?
   /// 轨写了时序但不可信（DD 重复冲突 / 0 / 空体 / 截断 / 溢出，或 FlagInterlaced=1 分不清帧 / 场）：
@@ -858,6 +883,8 @@ priv struct MkvGrade {
   compat_rext : Bool
   /// AVC 的 SPS max_num_ref_frames（ue(v) 原值）；HEVC / 未读为 -1。1.1 起外露为视频轨 ref_frames
   ref_frames : Int64
+  /// 1.3：AVC 的 PPS entropy_coding_mode_flag（avc_parse_config 读；未读 / 多条不一致 → None）
+  cabac : Bool?
 }
 
 ///|
@@ -910,6 +937,8 @@ fn mkv_track_default() -> MkvTrack {
     cp_bitrate: None,
     default_duration_ns: None,
     dd_conflict: false,
+    flag_default: None,
+    flag_forced: None,
     frame_rate: None,
     frame_rate_blocked: false,
     interlaced_conflict: false,
@@ -1073,6 +1102,22 @@ fn mkv_parse_track_entry(
     } else if id == mkv_id_codec_id {
       if ok {
         t.codec_id = Some(mkv_utf8(data, bs, end=be))
+      }
+    } else if (id == mkv_id_flag_default || id == mkv_id_flag_forced) &&
+      be > bs &&
+      ok {
+      // 1.3：FlagDefault / FlagForced 只认完整体的 0 / 1；其它值 / 截断 / 空体不采信（不按规范缺省假设）；重复以首份为准
+      let v = mkv_uint(data, bs, be)
+      match v {
+        Some(0L) | Some(1L) =>
+          if id == mkv_id_flag_default {
+            if t.flag_default is None {
+              t.flag_default = v
+            }
+          } else if t.flag_forced is None {
+            t.flag_forced = v
+          }
+        _ => ()
       }
     } else if id == mkv_id_video {
       mkv_parse_video(data, bs, be, t)
@@ -1470,6 +1515,7 @@ fn mkv_plan_new(file_size : Int64) -> MkvPlan {
       scale_bad: false,
       scale_seen: false,
       ticks: None,
+      doc_type_version: None,
       title: None,
       title_pos: -1,
       muxing_pos: -1,
@@ -3217,6 +3263,25 @@ fn mkv_ref_frames(g : MkvGrade?) -> Int32? {
 }
 
 ///|
+/// MkvGrade 里 AVC 的 PPS entropy_coding_mode_flag → 公开 Bool（未读 / 多条不一致 → None）
+fn mkv_cabac(g : MkvGrade?) -> Bool? {
+  match g {
+    None => None
+    Some(x) => x.cabac
+  }
+}
+
+///|
+/// 1.3：TrackEntry 的 FlagDefault / FlagForced 原值 → 公开 Bool（元素缺省 / 非法 → None，不按规范缺省假设）
+fn mkv_flag_bool(v : Int64?) -> Bool? {
+  match v {
+    Some(0L) => Some(false)
+    Some(1L) => Some(true)
+    _ => None
+  }
+}
+
+///|
 /// MKV 视频轨的编码档位 (profile, level, tier)：只按这条轨的 CodecID 用对应编码的规范名函数换算，
 /// CodecPrivate 没证出档位原值（grade 为 None）→ 全 None；VP9 的档位由首 Block 关键帧头补进 grade（mkv_cluster.mbt）。
 fn mkv_grade_names(t : MkvTrack) -> (String?, String?, String?) {
@@ -3343,7 +3408,11 @@ fn mkv_make_tracks(
           matrix_default: None,
           alternate_group: None,
           stream_size: None,
-          default: None,
+          // 1.3：FlagDefault / FlagForced 只在元素写了 0 / 1 时给
+          default: mkv_flag_bool(t.flag_default),
+          cabac: mkv_cabac(t.grade),
+          forced: mkv_flag_bool(t.flag_forced),
+          bitrate_mode: None,
         }),
       )
     } else if t.track_type == 2 {
@@ -3385,9 +3454,13 @@ fn mkv_make_tracks(
           aac_profile: None,
           samples_per_frame: None,
           block_align: None,
-          default: None,
+          default: mkv_flag_bool(t.flag_default),
           alternate_group: None,
           stream_size: None,
+          aac_object_type: None,
+          sbr: None,
+          bitrate_mode: None,
+          encoder: None,
         }),
       )
     } else if t.track_type == 17 {
@@ -3586,6 +3659,13 @@ fn mkv_report(p : MkvPlan, container : Container, file_size : Int64) -> Report {
     data_size: None,
     footer_size: None,
     stream_size: None,
+
+    // 1.3：Info > DocTypeVersion（MKV / WebM；没写 / 坏 → None）
+    container_version: match p.info.doc_type_version {
+      Some(v) => Some(v.to_string())
+      None => None
+    },
+    bitrate_mode: None,
   }
 }
 

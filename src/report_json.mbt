@@ -22,12 +22,14 @@
 ///     data_size: None,
 ///     footer_size: None,
 ///     stream_size: None,
+///     container_version: None,
+///     bitrate_mode: None,
 ///   }
 ///   inspect(
 ///     report.to_json_string(),
 ///     content=(
 ///       #|{
-///       #|  "schema_version": "1.2",
+///       #|  "schema_version": "1.3",
 ///       #|  "container": {
 ///       #|    "kind": "isobmff",
 ///       #|    "label": "QuickTime",
@@ -74,7 +76,11 @@ pub impl ToJson for Report with fn to_json(self) {
     json_opt_i64_key("header_size", self.header_size) +
     json_opt_i64_key("data_size", self.data_size) +
     json_opt_i64_key("footer_size", self.footer_size) +
-    json_opt_i64_key("stream_size", self.stream_size),
+    json_opt_i64_key("stream_size", self.stream_size) +
+    // 1.3：容器版本（MKV / WebM DocTypeVersion、CAF 文件头版本），只在有值时输出
+    json_opt_str_key("container_version", self.container_version) +
+    // 1.3：容器级码率模式（各轨合成），只在有值时输出
+    json_opt_str_key("bitrate_mode", self.bitrate_mode),
   )
 }
 
@@ -376,6 +382,9 @@ pub extend VideoSampling with ToJson::{to_json}
 ///     default: None,
 ///     alternate_group: None,
 ///     stream_size: None,
+///     cabac: None,
+///     forced: None,
+///     bitrate_mode: None,
 ///   }
 ///   inspect(
 ///     ToJson::to_json(v).stringify(),
@@ -421,7 +430,11 @@ pub impl ToJson for VideoTrack with fn to_json(self) {
     // 1.2：ISO BMFF 的 tkhd flags / alternate_group 与该轨载荷字节，只在有值时输出
     json_opt_bool_key("default", self.default) +
     json_opt_i32_key("alternate_group", self.alternate_group) +
-    json_opt_i64_key("stream_size", self.stream_size),
+    json_opt_i64_key("stream_size", self.stream_size) +
+    // 1.3：PPS 的 entropy_coding_mode_flag / MKV FlagForced / 码率模式，只在有值时输出
+    json_opt_bool_key("cabac", self.cabac) +
+    json_opt_bool_key("forced", self.forced) +
+    json_opt_str_key("bitrate_mode", self.bitrate_mode),
   )
 }
 
@@ -461,6 +474,10 @@ pub extend VideoTrack with ToJson::{to_json}
 ///     default: None,
 ///     alternate_group: None,
 ///     stream_size: None,
+///     aac_object_type: None,
+///     sbr: None,
+///     bitrate_mode: None,
+///     encoder: None,
 ///   }
 ///   inspect(
 ///     ToJson::to_json(a).stringify(),
@@ -507,7 +524,12 @@ pub impl ToJson for AudioTrack with fn to_json(self) {
     // 1.2：ISO BMFF 的 tkhd flags / alternate_group 与该轨载荷字节，只在有值时输出
     json_opt_bool_key("default", self.default) +
     json_opt_i32_key("alternate_group", self.alternate_group) +
-    json_opt_i64_key("stream_size", self.stream_size),
+    json_opt_i64_key("stream_size", self.stream_size) +
+    // 1.3：ASC 的 audioObjectType / 显式 SBR 标志 / 码率模式 / LAME 编码器串，只在有值时输出
+    json_opt_i32_key("aac_object_type", self.aac_object_type) +
+    json_opt_bool_key("sbr", self.sbr) +
+    json_opt_str_key("bitrate_mode", self.bitrate_mode) +
+    json_opt_str_key("encoder", self.encoder),
   )
 }
 
@@ -733,6 +755,18 @@ fn json_opt_i64_key(
 ) -> Array[(String, @json.Json)] {
   match value {
     Some(v) => [(key, @json.Json::number(v.to_double(), repr=v.to_string()))]
+    None => []
+  }
+}
+
+///|
+/// 1.3 可选字符串键：有值才给出一对，缺证给空数组
+fn json_opt_str_key(
+  key : String,
+  value : String?,
+) -> Array[(String, @json.Json)] {
+  match value {
+    Some(v) => [(key, @json.Json::string(v))]
     None => []
   }
 }
