@@ -6,6 +6,8 @@ minor version; a change to an existing key's value or meaning is called out expl
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-02
+
 ### Report Schema 1.0 → 1.7（加法升版；1.0 的键名、语义与 `required` 一字不变）
 
 - **Schema 1.1**：十个已读事实以可选键外露（`T?`、缺证省略键、进 `properties` 不进 `required`），含 AVC 的 `ref_frames`、
@@ -83,4 +85,5 @@ minor version; a change to an existing key's value or meaning is called out expl
 - NISO-MIX 输出对 `mix:formatVersion` 的误读。
 - Windows 上包扫描测试的临时目录路径（相对 `_build/` 而非绝对路径）。
 
-[Unreleased]: https://github.com/MaoDingA/moodiainfo/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/MaoDingA/moodiainfo/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/MaoDingA/moodiainfo/compare/v0.3.0...v0.4.0
